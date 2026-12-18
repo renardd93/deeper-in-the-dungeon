@@ -3,6 +3,7 @@
 
 import { DT, bougerJoueur } from '/shared/arene.js';
 import { creerRendu, COULEURS } from './rendu.js';
+import { creerCompteur } from './fps.js';
 
 const $ = id => document.getElementById(id);
 const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retard pour interpoler
@@ -361,10 +362,17 @@ function majHud(E, s) {
 
 // ---------- boucle ----------
 const rendu = creerRendu(scene);
+const compteur = creerCompteur($('fps'));
+// Banc d'essai de performances (/?banc, ou /?banc=auto pour lancer la montée tout de suite)
+const banc = params.has('banc') ? (await import('./banc.js')).creerBanc({ panneau: $('banc'), compteur }) : null;
+if (banc) { $('accueil').hidden = true; $('banc').hidden = false; }
 let avant = performance.now(), accu = 0;
 function boucle(now) {
   const dt = Math.min(0.1, (now - avant) / 1000); avant = now;
-  if (etat.enJeu && etat.dernier) {
+  const t0 = performance.now();
+  if (banc) {
+    rendu.image(now / 1000, dt, banc.etat(dt), 'banc', ['banc']);
+  } else if (etat.enJeu && etat.dernier) {
     accu += dt;
     let n = 0;
     while (accu >= DT && n < 4) { echantillonner(); accu -= DT; n++; }
@@ -391,12 +399,13 @@ function boucle(now) {
   } else {
     rendu.image(now / 1000, dt, { j: [], m: [], b: null, f: [], z: [] }, null, []);
   }
+  compteur.image(now, performance.now() - t0, rendu.infos());
   requestAnimationFrame(boucle);
 }
 requestAnimationFrame(boucle);
 
 // Pour les tests automatisés
-window.__jeu = { etat, rendu };
+window.__jeu = { etat, rendu, compteur, banc };
 
 // Lien d'invitation : on rejoint directement si on a déjà un nom
 if (params.get('salon') && profil.nom) $('rejoindre').click();
