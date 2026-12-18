@@ -1,0 +1,402 @@
+// Client : écrans (accueil, salon, level up), connexion WebSocket, entrées clavier/souris,
+// prédiction du joueur local + réconciliation, interpolation des autres entités, HUD.
+
+import { DT, bougerJoueur } from '/shared/arene.js';
+import { creerRendu, COULEURS } from './rendu.js';
+
+const $ = id => document.getElementById(id);
+const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retard pour interpoler
+
+// ---------- données de jeu (JSON partagé avec le serveur) ----------
+const [levelup, pouvoirsJ] = await Promise.all(['levelup', 'pouvoirs'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
+const OBJETS = Object.fromEntries(levelup.objets.map(o => [o.id, o]));
+const POUVOIRS = pouvoirsJ.pouvoirs;
+
+// ---------- profil sauvegardé (progression entre les sessions) ----------
+const CLE = 'deeper-profil';
+let profil = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || null; } catch { return null; } })();
+if (!profil || !profil.id) profil = { id: (crypto.randomUUID?.() || String(Math.random()).slice(2)), nom: '', perso: 'archer', choix: [], pouvoirs: [], niveau: 1, episode: 1 };
+const ID_PROFIL = profil.id;
+const sauver = () => localStorage.setItem(CLE, JSON.stringify({ ...profil, id: ID_PROFIL }));
+// Identité envoyée au serveur : celle du profil, ou celle de l'onglet si un autre onglet joue déjà avec ce profil
+const profilEnvoye = () => ({ ...profil, id: sessionStorage.getItem('deeper-onglet') || ID_PROFIL });
+sauver();
+
+function afficherProgression() {
+  const nb = (profil.choix || []).length;
+  $('progression').textContent = nb || profil.episode > 1
+    ? `Archer niveau ${profil.niveau || 1} · prochain épisode : ${profil.episode || 1} · ${nb} récompense${nb > 1 ? 's' : ''}`
+    : 'Nouvel archer · épisode 1';
+}
+$('nom').value = profil.nom || '';
+afficherProgression();
+const params = new URLSearchParams(location.search);
+if (params.get('salon')) $('code').value = params.get('salon').toUpperCase();
+
+// ---------- état ----------
+const etat = {
+  moi: null, code: null, salon: null, ordre: [], enJeu: false,
+  snaps: [], horloge: null, evs: [], dernier: null, perso: null,
+  pred: null, enAttente: [], decal: { x: 0, y: 0 }, seq: 0, cdTir: 0, ping: 0,
+};
+
+// ---------- réseau ----------
+let ws = null, fileEnvoi = [];
+function connecter() {
+  return new Promise((ok, ko) => {
+    if (ws && ws.readyState === 1) return ok();
+    ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+    ws.onopen = () => { for (const m of fileEnvoi) ws.send(m); fileEnvoi = []; ok(); };
+    ws.onerror = () => ko(new Error('Connexion impossible au serveur.'));
+    ws.onclose = () => {
+      if (etat.code) { erreur('Connexion perdue. Reconnexion…'); setTimeout(() => reconnecter(), 1500); }
+    };
+    ws.onmessage = e => recevoir(JSON.parse(e.data));
+  });
+}
+function envoyer(m) { const s = JSON.stringify(m); if (ws && ws.readyState === 1) ws.send(s); else fileEnvoi.push(s); }
+async function reconnecter() {
+  const code = etat.code; if (!code) return;
+  try { ws = null; await connecter(); envoyer({ t: 'rejoindre', code, profil: profilEnvoye() }); } catch { setTimeout(reconnecter, 3000); }
+}
+setInterval(() => { if (ws && ws.readyState === 1) envoyer({ t: 'ping', c: performance.now() }); }, 2000);
+
+function erreur(m) { $('erreur').textContent = m; $('s-erreur').textContent = m; }
+
+function recevoir(m) {
+  switch (m.t) {
+    case 'pong': etat.ping = Math.round(performance.now() - m.c); $('ping').textContent = `${etat.ping} ms`; break;
+    case 'erreur':
+      // Deux onglets du même navigateur partagent le profil : le 2e prend une identité propre à l'onglet
+      if (/déjà dans ce salon/.test(m.m) && !sessionStorage.getItem('deeper-onglet') && etat.derniereDemande) {
+        sessionStorage.setItem('deeper-onglet', 'o' + Math.random().toString(36).slice(2, 10));
+        return envoyer({ ...etat.derniereDemande, profil: profilEnvoye() });
+      }
+      erreur(m.m); break;
+    case 'bienvenue':
+      etat.moi = m.id; etat.code = m.code; erreur('');
+      Object.assign(profil, m.profil, { id: ID_PROFIL }); sauver();
+      history.replaceState(null, '', `?salon=${m.code}`);
+      montrer('salon');
+      break;
+    case 'salon': majSalon(m); break;
+    case 'debut': debutJeu(); break;
+    case 'profil': Object.assign(profil, m.profil, { id: ID_PROFIL }); sauver(); break;
+    case 's': instantane(m); break;
+  }
+}
+
+// ---------- écrans ----------
+function montrer(e) {
+  $('accueil').hidden = e !== 'accueil';
+  $('salon').hidden = e !== 'salon';
+  $('hud').hidden = e !== 'jeu';
+  if (e !== 'jeu') $('niveau').hidden = true;
+}
+
+async function entrer(m) {
+  profil.nom = $('nom').value.trim() || 'Aventurier'; sauver();
+  etat.derniereDemande = m;
+  try { await connecter(); envoyer({ ...m, profil: profilEnvoye() }); } catch (e) { erreur(e.message); }
+}
+$('creer').onclick = () => entrer({ t: 'creer' });
+$('rejoindre').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c.length < 4) return erreur('Entre le code du salon.'); entrer({ t: 'rejoindre', code: c }); };
+$('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('rejoindre').click(); });
+$('reinit').onclick = () => {
+  if (!confirm('Effacer la progression de ton archer ?')) return;
+  profil = { id: ID_PROFIL, nom: profil.nom, perso: 'archer', choix: [], pouvoirs: [], niveau: 1, episode: 1 }; sauver(); afficherProgression();
+};
+$('s-copier').onclick = async () => { try { await navigator.clipboard.writeText($('s-lien').value); $('s-copier').textContent = 'Copié !'; } catch { $('s-lien').select(); } setTimeout(() => ($('s-copier').textContent = 'Copier le lien'), 1500); };
+$('s-pret').onclick = () => { const j = etat.salon?.joueurs.find(j => j.id === etat.moi); envoyer({ t: 'pret', v: !(j && j.pret) }); };
+$('s-lancer').onclick = () => envoyer({ t: 'lancer' });
+$('s-quitter').onclick = () => { envoyer({ t: 'quitter' }); etat.code = null; history.replaceState(null, '', '/'); afficherProgression(); montrer('accueil'); };
+
+function majSalon(m) {
+  etat.salon = m;
+  // L'ordre d'arrivée fixe la couleur de chaque joueur
+  for (const j of m.joueurs) if (!etat.ordre.includes(j.id)) etat.ordre.push(j.id);
+  if (m.enJeu) { if (!etat.enJeu) debutJeu(); return; }
+  $('s-code').textContent = m.code;
+  $('s-lien').value = `${location.origin}/?salon=${m.code}`;
+  const ul = $('s-joueurs'); ul.innerHTML = '';
+  for (const j of m.joueurs) {
+    const li = document.createElement('li');
+    li.style.setProperty('--c', '#' + COULEURS[etat.ordre.indexOf(j.id) % 4].toString(16).padStart(6, '0'));
+    const n = document.createElement('span'); n.textContent = `${j.nom}${j.id === m.hote ? ' (hôte)' : ''}${j.id === etat.moi ? ' · toi' : ''} · niv. ${j.niveau}`;
+    const e = document.createElement('span'); e.className = 'etat' + (j.pret || j.id === m.hote ? ' ok' : '');
+    e.textContent = j.id === m.hote ? 'hôte' : j.pret ? 'prêt' : 'pas prêt';
+    li.append(n, e); ul.append(li);
+  }
+  const hote = m.hote === etat.moi, moi = m.joueurs.find(j => j.id === etat.moi);
+  $('s-lancer').hidden = !hote; $('s-pret').hidden = hote;
+  $('s-pret').textContent = moi && moi.pret ? 'Pas prêt' : 'Je suis prêt';
+  const tous = m.joueurs.every(j => j.pret || j.id === m.hote);
+  $('s-lancer').disabled = !tous;
+  $('s-info').textContent = `${m.joueurs.length}/${m.max} joueurs · ${hote ? (tous ? 'Tu peux lancer.' : 'En attente des joueurs prêts.') : "L'hôte lance l'épisode."}`;
+}
+
+function debutJeu() {
+  etat.enJeu = true; etat.snaps = []; etat.horloge = null; etat.evs = []; etat.pred = null; etat.enAttente = [];
+  rendu.vider(); rendu.recentrer();
+  montrer('jeu'); $('scene').focus({ preventScroll: true });
+}
+
+// ---------- level up ----------
+let lvAffiche = '';
+function majNiveau(lv, phase) {
+  const ecran = $('niveau');
+  if (phase !== 'niveau') { ecran.hidden = true; lvAffiche = ''; return; }
+  ecran.hidden = false;
+  $('n-titre').textContent = `Niveau ${(etat.perso?.niv || 1) + (lv ? 1 : 0)} · Épisode ${etat.dernier?.ep || 1}`;
+  $('n-attente').hidden = !!lv;
+  $('n-choix').hidden = !lv; $('n-relance').hidden = !lv;
+  if (!lv) return;
+  const cle = lv.c.join() + lv.r;
+  if (cle === lvAffiche) return;
+  lvAffiche = cle;
+  const box = $('n-choix'); box.innerHTML = '';
+  const TYPES = { equipement: 'Équipement', consommable: 'Consommable', augmentation: 'Augmentation' };
+  for (const id of lv.c) {
+    const o = OBJETS[id]; if (!o) continue;
+    const b = document.createElement('button');
+    const ty = document.createElement('span'); ty.className = 'type ' + o.type; ty.textContent = TYPES[o.type] + (o.sousType ? ` · ${o.sousType}` : '');
+    const n = document.createElement('span'); n.className = 'nom'; n.textContent = o.nom;
+    const d = document.createElement('span'); d.className = 'desc'; d.textContent = o.pouvoir ? POUVOIRS[o.pouvoir].description : o.description;
+    b.append(ty, n, d);
+    b.onclick = () => { envoyer({ t: 'choix', id }); box.querySelectorAll('button').forEach(x => (x.disabled = true)); };
+    box.append(b);
+  }
+  $('n-relance').textContent = `Relancer (${lv.r})`;
+  $('n-relance').disabled = lv.r <= 0;
+}
+$('n-relance').onclick = () => envoyer({ t: 'relance' });
+
+// ---------- entrées ----------
+const touches = {};
+const souris = { x: -1, y: -1, bas: false };
+const fronts = { roll: false, pw: [false, false, false, false], use: -1 };
+const TOUCHES_POUVOIRS = ['KeyQ', 'KeyE', 'KeyR', 'KeyC'];
+const DEPL = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
+let etiquettes = { KeyQ: 'A', KeyE: 'E', KeyR: 'R', KeyC: 'C', KeyF: 'F' };
+navigator.keyboard?.getLayoutMap?.().then(map => {
+  for (const k of Object.keys(etiquettes)) if (map.get(k)) etiquettes[k] = map.get(k).toUpperCase();
+  TOUCHES_POUVOIRS.forEach((k, i) => document.querySelectorAll('.k-p' + i).forEach(e => (e.textContent = etiquettes[k])));
+  document.querySelectorAll('.k-rel').forEach(e => (e.textContent = etiquettes.KeyF));
+}).catch(() => {});
+
+addEventListener('keydown', e => {
+  if (!etat.enJeu || e.target.tagName === 'INPUT') return;
+  if (DEPL.includes(e.code) || TOUCHES_POUVOIRS.includes(e.code) || e.code === 'KeyF') e.preventDefault();
+  if (e.repeat) return;
+  touches[e.code] = true;
+  if (e.code === 'Space') fronts.roll = true;
+  const p = TOUCHES_POUVOIRS.indexOf(e.code); if (p >= 0) fronts.pw[p] = true;
+  if (/^Digit[1-9]$/.test(e.code)) fronts.use = Number(e.code.slice(5)) - 1;
+});
+addEventListener('keyup', e => { touches[e.code] = false; });
+addEventListener('blur', () => { for (const k in touches) touches[k] = false; souris.bas = false; });
+const scene = $('scene');
+const posSouris = e => { souris.x = e.clientX; souris.y = e.clientY; };
+addEventListener('pointermove', posSouris);
+scene.addEventListener('pointerdown', e => { posSouris(e); scene.focus({ preventScroll: true }); if (e.button === 2) fronts.pw[0] = true; else if (e.button === 0) souris.bas = true; });
+addEventListener('pointerup', e => { if (e.button === 0) souris.bas = false; });
+scene.addEventListener('contextmenu', e => e.preventDefault());
+
+// Une entrée par période de 1/30 s : envoyée au serveur et appliquée tout de suite à la prédiction locale
+function echantillonner() {
+  const p = etat.pred, srv = etat.dernier;
+  const mx = (touches.KeyD || touches.ArrowRight ? 1 : 0) - (touches.KeyA || touches.ArrowLeft ? 1 : 0);
+  const my = (touches.KeyS || touches.ArrowDown ? 1 : 0) - (touches.KeyW || touches.ArrowUp ? 1 : 0);
+  const w = souris.x >= 0 ? rendu.versMonde(souris.x, souris.y) : null;
+  const ox = p ? p.x : 0, oy = p ? p.y : 0;
+  const e = {
+    t: 'in', seq: ++etat.seq, mx, my, aim: w && p ? Math.round(Math.atan2(w.y - oy, w.x - ox) * 1000) / 1000 : (p ? p.aim : 0),
+    fire: souris.bas, roll: fronts.roll, pw: fronts.pw.slice(), use: fronts.use, rel: !!touches.KeyF,
+    ax: w ? Math.round(w.x) : 0, ay: w ? Math.round(w.y) : 0,
+  };
+  fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
+  envoyer(e);
+  if (p && p.e === 'ok' && srv && ['vague', 'boss', 'victoire'].includes(srv.ph) && etat.stats) {
+    p.aim = e.aim;
+    bougerJoueur(p, e, DT, etat.stats);
+    etat.enAttente.push(e);
+    if (etat.enAttente.length > 90) etat.enAttente.shift();
+    // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
+    etat.cdTir -= DT;
+    if (e.fire && etat.cdTir <= 0 && p.roll <= 0 && p.res >= 8) { etat.cdTir = 0.32; rendu.tirLocal(etat.moi); }
+  }
+}
+
+// ---------- instantanés : prédiction + interpolation ----------
+function instantane(s) {
+  const premier = !etat.dernier;
+  if (etat.dernier && etat.dernier.ph !== s.ph && s.ph === 'niveau') rendu.vider();
+  etat.dernier = s;
+  etat.perso = s.moi;
+  etat.snaps.push(s);
+  if (etat.snaps.length > 40) etat.snaps.shift();
+  if (etat.horloge === null || Math.abs(etat.horloge - s.h) > 0.5) etat.horloge = s.h;
+  for (const e of s.ev) { e.ts = s.h; etat.evs.push(e); }
+  if (s.moi?.st) {
+    const q = s.moi.st;
+    etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr };
+  }
+  majNiveau(s.moi?.lv, s.ph);
+  // Réconciliation : on repart de l'état serveur et on rejoue les entrées pas encore traitées
+  const j = s.j.find(x => x.id === etat.moi);
+  if (!j) return;
+  const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
+  const ack = s.moi ? s.moi.ack : 0;
+  etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le ? 1 : 0, e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
+  if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) bougerJoueur(p, e, DT, etat.stats);
+  if (ancien && !premier && j.e === 'ok') {
+    const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
+    // Petite erreur : lissée ; grosse erreur (téléportation, nouvel épisode) : on se cale directement
+    if (Math.hypot(ex, ey) < 60) { etat.decal.x = ex; etat.decal.y = ey; } else etat.decal.x = etat.decal.y = 0;
+  } else etat.decal.x = etat.decal.y = 0;
+  etat.pred = p;
+}
+
+const lerp = (a, b, k) => a + (b - a) * k;
+const lerpA = (a, b, k) => a + ((((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * k);
+function parId(liste) { const m = new Map(); for (const o of liste) m.set(o.id, o); return m; }
+
+function etatAffiche(rt) {
+  const S = etat.snaps;
+  let s0 = S[0], s1 = S[0];
+  for (let i = 0; i < S.length - 1; i++) if (S[i].h <= rt && S[i + 1].h >= rt) { s0 = S[i]; s1 = S[i + 1]; break; }
+  if (rt > S[S.length - 1].h) s0 = s1 = S[S.length - 1];
+  const k = s1.h > s0.h ? Math.min(1, Math.max(0, (rt - s0.h) / (s1.h - s0.h))) : 1;
+  const m0 = parId(s0.j), mm0 = parId(s0.m), f0 = parId(s0.f);
+  const j = s1.j.map(b => { const a = m0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });
+  const m = s1.m.map(b => { const a = mm0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), f: lerpA(a.f, b.f, k) } : b; });
+  const f = s1.f.map(b => { const a = f0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
+  let b = s1.b;
+  if (b && s0.b) b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
+  return { j, m, b, f, z: s1.z };
+}
+
+// ---------- HUD ----------
+const noms = new Map();
+function majHud(E, s) {
+  const me = s.j.find(j => j.id === etat.moi);
+  const P = etat.perso;
+  if (me) {
+    $('pv').style.width = (me.hp / me.hm * 100) + '%'; $('pv-t').textContent = `${me.hp} / ${me.hm}`;
+    const res = etat.pred && me.e === 'ok' ? etat.pred.res : me.re;
+    $('res').style.width = (res / me.rm * 100) + '%';
+  }
+  if (P) {
+    const box = $('pouvoirs');
+    const cle = P.pv.join();
+    if (box.dataset.cle !== cle) {
+      box.dataset.cle = cle; box.innerHTML = '';
+      for (let i = 0; i < 4; i++) {
+        const d = document.createElement('div'); d.className = 'slot' + (P.pv[i] ? '' : ' vide');
+        d.innerHTML = '<kbd></kbd><span class="cd"></span><span class="t"></span>';
+        d.querySelector('kbd').textContent = etiquettes[TOUCHES_POUVOIRS[i]];
+        d.querySelector('.t').textContent = P.pv[i] ? POUVOIRS[P.pv[i]].nom : '';
+        if (P.pv[i]) d.title = POUVOIRS[P.pv[i]].description + (i === 0 ? ' (aussi au clic droit)' : '');
+        box.append(d);
+      }
+    }
+    [...box.children].forEach((d, i) => { const c = P.cd[i] || 0, tot = P.pvc[i] || 1; d.querySelector('.cd').style.height = (c / tot * 100) + '%'; });
+    const inv = $('inventaire'), cleI = JSON.stringify(P.inv);
+    if (inv.dataset.cle !== cleI) {
+      inv.dataset.cle = cleI; inv.innerHTML = '';
+      P.inv.forEach(([id, utilise], i) => {
+        const d = document.createElement('div'); d.className = 'slot cons' + (utilise ? ' vide' : '');
+        d.innerHTML = '<kbd></kbd><span class="t"></span>'; d.querySelector('kbd').textContent = i + 1; d.querySelector('.t').textContent = OBJETS[id].nom;
+        d.title = OBJETS[id].description; inv.append(d);
+      });
+    }
+  }
+  // Boss
+  $('boss').hidden = !s.b || s.b.d > 0;
+  if (s.b) $('boss-pv').style.width = (s.b.hp / s.b.hm * 100) + '%';
+  // Alliés
+  const al = $('allies');
+  const autres = s.j.filter(j => j.id !== etat.moi);
+  const nomDe = id => etat.salon?.joueurs.find(x => x.id === id)?.nom || '?';
+  const couleur = id => '#' + COULEURS[Math.max(0, etat.ordre.indexOf(id)) % 4].toString(16).padStart(6, '0');
+  if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
+  autres.forEach((j, i) => {
+    const d = al.children[i]; d.className = 'allie ' + j.e; d.style.setProperty('--c', couleur(j.id));
+    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : '');
+    d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
+  });
+  // Bandeau de phase
+  const b = $('bandeau');
+  let txt = '', cls = '';
+  if (s.ph === 'vague') txt = s.pt < 3 ? `Épisode ${s.ep}\nLa salle du Gardien` : `Squelettes restants : ${s.rest}`;
+  if (s.ph === 'vague' && s.pt < 3) cls = 'grand';
+  if (s.ph === 'victoire') { txt = 'Gardien vaincu !'; cls = 'grand'; }
+  if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }
+  if (b.textContent !== txt) b.textContent = txt;
+  b.className = cls;
+  // Aide contextuelle : à terre, ou allié à relever
+  let aide = '';
+  if (me && me.e === 'aterre') aide = `À terre ! Un allié peut te relever (${me.sg} s)`;
+  else if (me && me.e === 'mort' && s.ph !== 'echec') aide = 'Tu es tombé. Tu reviendras au prochain essai.';
+  else if (me && me.e === 'ok') {
+    const p = etat.pred || me;
+    const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
+    if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
+  }
+  $('aide-jeu').textContent = aide;
+  // Noms au-dessus des têtes
+  const vus = new Set();
+  for (const j of E.j) {
+    if (j.e === 'mort') continue;
+    vus.add(j.id);
+    let el = noms.get(j.id);
+    if (!el) { el = document.createElement('span'); $('noms').append(el); noms.set(j.id, el); }
+    const p = rendu.versEcran(j.x, j.y, 2.7);
+    el.textContent = nomDe(j.id); el.style.color = couleur(j.id);
+    el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+  }
+  for (const [id, el] of noms) if (!vus.has(id)) { el.remove(); noms.delete(id); }
+}
+
+// ---------- boucle ----------
+const rendu = creerRendu(scene);
+let avant = performance.now(), accu = 0;
+function boucle(now) {
+  const dt = Math.min(0.1, (now - avant) / 1000); avant = now;
+  if (etat.enJeu && etat.dernier) {
+    accu += dt;
+    let n = 0;
+    while (accu >= DT && n < 4) { echantillonner(); accu -= DT; n++; }
+    if (n === 4) accu = 0;
+    // Horloge serveur estimée, avancée en continu et recalée doucement sur les instantanés
+    etat.horloge += dt;
+    const der = etat.dernier.h;
+    etat.horloge += (der - etat.horloge) * Math.min(1, dt * 2);
+    const rt = etat.horloge - DELAI_INTERP;
+    while (etat.evs.length && etat.evs[0].ts <= rt) {
+      const e = etat.evs.shift();
+      if (e.k === 'episode') { rendu.vider(); }
+      rendu.evenement(e, etat.moi);
+    }
+    const E = etatAffiche(rt);
+    // Le joueur local est affiché à sa position prédite (+ correction lissée)
+    const k = Math.exp(-dt * 12); etat.decal.x *= k; etat.decal.y *= k;
+    const me = E.j.find(j => j.id === etat.moi), srvMe = etat.dernier.j.find(j => j.id === etat.moi);
+    if (me && srvMe && etat.pred && srvMe.e === 'ok') {
+      Object.assign(me, srvMe, { x: etat.pred.x + etat.decal.x, y: etat.pred.y + etat.decal.y, a: etat.pred.aim, ro: etat.pred.roll, rx: etat.pred.rx, ry: etat.pred.ry, mv: etat.pred.mv });
+    } else if (me && srvMe) Object.assign(me, srvMe);
+    rendu.image(now / 1000, dt, E, etat.moi, etat.ordre);
+    majHud(E, etat.dernier);
+  } else {
+    rendu.image(now / 1000, dt, { j: [], m: [], b: null, f: [], z: [] }, null, []);
+  }
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+// Pour les tests automatisés
+window.__jeu = { etat, rendu };
+
+// Lien d'invitation : on rejoint directement si on a déjà un nom
+if (params.get('salon') && profil.nom) $('rejoindre').click();

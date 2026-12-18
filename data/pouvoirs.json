@@ -1,0 +1,11 @@
+{
+  "passifs": {
+    "oeil_de_faucon": { "nom": "Œil de faucon", "description": "Les flèches qui ont parcouru plus de 300 px infligent 30 % de dégâts en plus.", "distance": 300, "bonus": 0.3 }
+  },
+  "pouvoirs": {
+    "volee": { "nom": "Volée", "description": "Tire 5 flèches en éventail.", "perso": "archer", "cooldown": 6, "cout": 30, "fleches": 5, "angle": 0.5, "degats": 1 },
+    "fleche_percante": { "nom": "Flèche perçante", "description": "Une flèche lourde qui traverse les ennemis et inflige le double de dégâts.", "perso": "archer", "cooldown": 8, "cout": 25, "degats": 2, "vitesse": 900 },
+    "pluie_de_fleches": { "nom": "Pluie de flèches", "description": "Une zone sous le curseur reçoit une pluie de flèches pendant 2 s.", "perso": "archer", "cooldown": 12, "cout": 35, "rayon": 85, "duree": 2, "degatsParSeconde": 30, "delai": 0.6 },
+    "fleche_glacante": { "nom": "Flèche glaçante", "description": "Ralentit fortement la cible pendant 3 s.", "perso": "archer", "cooldown": 9, "cout": 20, "degats": 1, "lent": 3 }
+  }
+}

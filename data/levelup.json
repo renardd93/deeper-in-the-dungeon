@@ -1,0 +1,25 @@
+{
+  "choixParNiveau": 4,
+  "relancesParNiveau": 1,
+  "objets": [
+    { "id": "arc_long", "type": "equipement", "nom": "Arc long en if", "description": "+4 dégâts, +150 portée", "stats": { "degats": 4, "portee": 150 } },
+    { "id": "cotte_mailles", "type": "equipement", "nom": "Cotte de mailles", "description": "+20 armure, -5 vitesse", "stats": { "armure": 20, "vitesse": -5 } },
+    { "id": "bottes_cuir", "type": "equipement", "nom": "Bottes de cuir souple", "description": "+15 vitesse", "stats": { "vitesse": 15 } },
+    { "id": "amulette_vie", "type": "equipement", "nom": "Amulette de vie", "description": "+25 PV max", "stats": { "pvMax": 25 } },
+    { "id": "anneau_sang", "type": "equipement", "nom": "Anneau de sang", "description": "+1,5 PV/s", "stats": { "regenPV": 1.5 } },
+    { "id": "carquois_runique", "type": "equipement", "nom": "Carquois runique", "description": "-10 % de temps de recharge", "stats": { "cooldown": -0.1 } },
+    { "id": "potion_soin", "type": "consommable", "nom": "Potion de soin", "description": "Rend 50 % des PV (1 fois par épisode)", "effet": { "soin": 0.5 } },
+    { "id": "fiole_endurance", "type": "consommable", "nom": "Fiole d'endurance", "description": "Endurance pleine et récupération doublée 8 s", "effet": { "ressource": 1, "regenBoost": 2, "duree": 8 } },
+    { "id": "huile_feu", "type": "consommable", "nom": "Huile de feu", "description": "+50 % de dégâts pendant 10 s", "effet": { "degatsBoost": 0.5, "duree": 10 } },
+    { "id": "elixir_robustesse", "type": "consommable", "nom": "Élixir de robustesse", "description": "+40 armure pendant 12 s", "effet": { "armureBoost": 40, "duree": 12 } },
+    { "id": "p_pluie", "type": "augmentation", "sousType": "pouvoir", "nom": "Pluie de flèches", "description": "Nouveau pouvoir", "pouvoir": "pluie_de_fleches" },
+    { "id": "p_glace", "type": "augmentation", "sousType": "pouvoir", "nom": "Flèche glaçante", "description": "Nouveau pouvoir", "pouvoir": "fleche_glacante" },
+    { "id": "u_volee", "type": "augmentation", "sousType": "upgrade", "nom": "Volée nourrie", "description": "Volée : +2 flèches", "requiert": "volee", "amelioration": { "pouvoir": "volee", "fleches": 2 } },
+    { "id": "u_percante", "type": "augmentation", "sousType": "upgrade", "nom": "Pointe d'acier", "description": "Flèche perçante : -3 s de recharge", "requiert": "fleche_percante", "amelioration": { "pouvoir": "fleche_percante", "cooldown": -3 } },
+    { "id": "u_pluie", "type": "augmentation", "sousType": "upgrade", "nom": "Averse", "description": "Pluie de flèches : +40 % de rayon", "requiert": "pluie_de_fleches", "amelioration": { "pouvoir": "pluie_de_fleches", "rayonMult": 0.4 } },
+    { "id": "t_endurant", "type": "augmentation", "sousType": "talent", "nom": "Souffle long", "description": "+30 endurance max, +8 récupération", "stats": { "ressourceMax": 30, "regenRessource": 8 } },
+    { "id": "t_vampire", "type": "augmentation", "sousType": "talent", "nom": "Soif de sang", "description": "Chaque flèche qui touche un ennemi rend 1 PV", "talent": "vampirisme" },
+    { "id": "t_secours", "type": "augmentation", "sousType": "passif", "nom": "Main secourable", "description": "Relève les alliés deux fois plus vite", "talent": "secouriste" },
+    { "id": "t_esquive", "type": "augmentation", "sousType": "passif", "nom": "Danseur d'ombre", "description": "La roulade coûte 8 endurance de moins", "talent": "danseur" }
+  ]
+}

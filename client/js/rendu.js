@@ -1,0 +1,400 @@
+// Rendu Three.js (r128) de l'arène, adapté de la maquette 3D low-poly : caméra inclinée qui suit le joueur,
+// lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène).
+
+import * as T3 from 'three';
+import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
+import { SkeletonUtils } from '/vendor/three/examples/jsm/utils/SkeletonUtils.js';
+import { W, H, A, PILIERS, PORTES, TORCHES } from '/shared/arene.js';
+
+const U = 20, tx = x => (x - W / 2) / U, tz = y => (y - H / 2) / U;
+const rnd = (a, b) => a + Math.random() * (b - a);
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const COULEURS = [0x5ec46a, 0x4da3ff, 0xffb347, 0xd36bff];
+const BAS = /^(root|hips|thigh|shin|foot)/;
+
+function lerpAngle(a, b, k) { const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * k; }
+
+export function creerRendu(scene3d) {
+  const r = new T3.WebGLRenderer({ antialias: true });
+  r.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  r.shadowMap.enabled = true; r.shadowMap.type = T3.PCFSoftShadowMap;
+  r.outputEncoding = T3.sRGBEncoding; r.toneMapping = T3.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+  scene3d.prepend(r.domElement);
+  const sc = new T3.Scene();
+  sc.background = new T3.Color(0x07060b); sc.fog = new T3.Fog(0x07060b, 30, 58);
+  const cam = new T3.PerspectiveCamera(40, 16 / 9, 0.5, 140);
+  function taille() { const w = scene3d.clientWidth, h = scene3d.clientHeight; if (!w) return; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+  new ResizeObserver(taille).observe(scene3d);
+  const mat = (col, o = {}) => new T3.MeshStandardMaterial(Object.assign({ color: col, flatShading: true, roughness: 0.85, metalness: 0 }, o));
+  const mesh = (geo, m, x = 0, y = 0, z = 0) => { const o = new T3.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; return o; };
+
+  // ---------- arène de secours (remplacée par arene_ep1.glb) ----------
+  const secours = new T3.Group(); sc.add(secours);
+  const sol = new T3.Mesh(new T3.PlaneGeometry(W / U, H / U), mat(0x1e1924, { roughness: 0.95 })); sol.rotation.x = -Math.PI / 2; sol.receiveShadow = true; secours.add(sol);
+  const X0 = tx(A.x0), X1 = tx(A.x1), Z0 = tz(A.y0), Z1 = tz(A.y1), HW = W / 2 / U, HH = H / 2 / U, wm = mat(0x16121b);
+  const box = (x0, z0, x1, z1, h, m = wm, y = 0) => { const o = mesh(new T3.BoxGeometry(x1 - x0, h, z1 - z0), m, (x0 + x1) / 2, y + h / 2, (z0 + z1) / 2); secours.add(o); return o; };
+  box(-HW - 2, -HH - 2, HW + 2, Z0, 4.2); box(-HW - 2, Z0, X0, Z1, 2.6); box(X1, Z0, HW + 2, Z1, 2.6); box(-HW - 2, Z1, HW + 2, HH + 2, 0.7);
+  for (const q of PILIERS) secours.add(mesh(new T3.CylinderGeometry(1.0, 1.15, 5.2, 8), mat(0x332b3e), tx(q.x), 2.6, tz(q.y)));
+
+  // ---------- lumières ----------
+  sc.add(new T3.AmbientLight(0x2a2238, 0.45)); sc.add(new T3.HemisphereLight(0x405070, 0x100808, 0.15));
+  const lune = new T3.DirectionalLight(0x8fa0d0, 0.4); lune.position.set(-14, 30, 12); lune.castShadow = true;
+  Object.assign(lune.shadow.camera, { left: -28, right: 28, top: 20, bottom: -20, near: 1, far: 90 }); lune.shadow.camera.updateProjectionMatrix();
+  lune.shadow.mapSize.set(2048, 2048); lune.shadow.bias = -0.0006; sc.add(lune); sc.add(lune.target);
+  const flM = new T3.MeshBasicMaterial({ color: 0xffa040 }), flG = new T3.ConeGeometry(0.2, 0.6, 5), brM = mat(0x222228, { metalness: 0.6 });
+  const torches = TORCHES.map((q, i) => {
+    const haut = q.y < A.y0, x = haut ? tx(q.x) : (q.x < W / 2 ? X0 + 0.25 : X1 - 0.25), z = haut ? Z0 + 0.25 : tz(q.y);
+    const support = mesh(new T3.BoxGeometry(0.22, 0.6, 0.22), brM, x, 2.3, z); secours.add(support);
+    const f = new T3.Mesh(flG, flM); f.position.set(x, 2.95, z); sc.add(f);
+    const L = new T3.PointLight(0xff7a2a, 2.2, 14, 2); L.position.set(x + q.nx * 0.7, 3.1, z + q.ny * 0.7); sc.add(L);
+    return { f, L, i, x, z };
+  });
+  let arene = null;
+  const pret = { archer: null, squelette: null, gardien: null };
+  const charg = new GLTFLoader();
+  const charger = url => new Promise((ok, ko) => charg.load(url, ok, undefined, ko));
+  function prepGLB(root, mats) {
+    root.traverse(o => {
+      if (!o.isMesh) return;
+      o.castShadow = o.receiveShadow = true; o.frustumCulled = false;
+      const m = o.material; m.flatShading = true;
+      if (m.name === 'Yeux') { m.emissiveIntensity = 2.4; m.toneMapped = false; }
+      else { m.color.setScalar(m.name === 'Armure' ? 2.1 : 1.45); if (m.name === 'Armure') { m.metalness = 0.35; m.roughness = 0.5; } else m.metalness = 0; }
+      m.needsUpdate = true; if (mats) mats[m.name] = m;
+    });
+  }
+  const chargement = Promise.allSettled([
+    charger('/modeles/arene_ep1.glb').then(g => {
+      const m = g.scene, nodes = {};
+      m.traverse(o => {
+        nodes[o.name] = o; if (!o.isMesh) return;
+        if (/^Sol/.test(o.name)) { o.material = o.material.clone(); o.material.name = 'Dalles'; }
+        const mt = o.material; mt.flatShading = true; o.receiveShadow = true; o.castShadow = !/^Sol|^Cercle/.test(o.name);
+        if (mt.name === 'Runes') mt.emissiveIntensity = 0.55;
+        else if (mt.name === 'Metal') { mt.color.setScalar(1.6); mt.metalness = 0.4; mt.roughness = 0.55; }
+        else mt.color.setScalar(mt.name === 'Dalles' ? 3.2 : 1.8);
+        mt.needsUpdate = true;
+      });
+      sc.add(m); secours.visible = false; m.updateMatrixWorld(true);
+      const v = new T3.Vector3();
+      for (const q of torches) { const n = nodes['Torche_' + q.i]; if (!n) continue; n.getWorldPosition(v); const t = TORCHES[q.i]; q.f.position.copy(v); q.L.position.set(v.x + t.nx * 0.6, v.y + 0.2, v.z + t.ny * 0.6); }
+      const braz = [0, 1].map(i => { const n = nodes['Brasero_' + i]; if (!n) return null; n.getWorldPosition(v); const L = new T3.PointLight(0xff6a20, 1.3, 9, 2); L.position.copy(v); sc.add(L); return L; }).filter(Boolean);
+      const herses = ['Herse_Nord', 'Herse_Ouest', 'Herse_Est'].map((k, i) => ({ o: nodes[k], y0: nodes[k] ? nodes[k].position.y : 0, g: PORTES[i], up: 0 }));
+      arene = { braz, herses };
+    }),
+    charger('/modeles/archer.glb').then(g => { pret.archer = g; }),
+    charger('/modeles/squelette.glb').then(g => { pret.squelette = g; }),
+    charger('/modeles/gardien.glb').then(g => { pret.gardien = g; }),
+  ]).then(res => { res.forEach(x => x.status === 'rejected' && console.warn('modèle', x.reason)); });
+
+  // ---------- animations ----------
+  function mixJouer(o, n, op = {}) {
+    const a = o.acts[n]; if (!a) return; const once = !!op.once; if (o.cur === n && !once) return; const prev = o.acts[o.cur];
+    a.reset(); a.timeScale = op.ts || 1; a.time = op.t0 || 0; a.setLoop(once ? T3.LoopOnce : T3.LoopRepeat, Infinity); a.clampWhenFinished = once; a.play();
+    if (prev && prev !== a) a.crossFadeFrom(prev, op.fade ?? 0.15, false); o.cur = n; o.lock = once ? a : null;
+  }
+
+  // ---------- archers (un par joueur) ----------
+  const archers = new Map();
+  const lanternes = [];
+  function creerArcher(id, idx) {
+    const gp = new T3.Group(); sc.add(gp);
+    const coul = COULEURS[idx % COULEURS.length];
+    const anneau = new T3.Mesh(new T3.RingGeometry(0.55, 0.68, 32), new T3.MeshBasicMaterial({ color: coul, transparent: true, opacity: 0.75, depthWrite: false }));
+    anneau.rotation.x = -Math.PI / 2; anneau.position.y = 0.04; gp.add(anneau);
+    const relev = new T3.Mesh(new T3.RingGeometry(0.8, 0.95, 48, 1, 0, 0.001), new T3.MeshBasicMaterial({ color: 0xffe080, transparent: true, opacity: 0.9, depthWrite: false, side: T3.DoubleSide }));
+    relev.rotation.x = -Math.PI / 2; relev.position.y = 0.06; relev.visible = false; gp.add(relev);
+    const corps = new T3.Group(); gp.add(corps);
+    const a = { gp, corps, anneau, relev, idx, mixer: null, acts: {}, cur: { h: '', b: '' }, lock: { h: null, b: null }, mt: null, prim: null, etat: 'ok', roll: 0 };
+    if (pret.archer) {
+      const m = SkeletonUtils.clone(pret.archer.scene);
+      m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.material.flatShading = true; o.material.metalness = 0; o.material.color.setScalar(1.55); o.material.needsUpdate = true; a.mt = o.material; } });
+      m.rotation.y = Math.PI / 2; m.scale.setScalar(1.15); corps.add(m);
+      a.mixer = new T3.AnimationMixer(m);
+      for (const c of pret.archer.animations) {
+        const lo = c.tracks.filter(t => BAS.test(t.name)), up = c.tracks.filter(t => !BAS.test(t.name));
+        a.acts[c.name + '|b'] = a.mixer.clipAction(new T3.AnimationClip(c.name + '_bas', c.duration, lo));
+        a.acts[c.name + '|h'] = a.mixer.clipAction(new T3.AnimationClip(c.name + '_haut', c.duration, up));
+      }
+      arJouer(a, 'b', 'Idle'); arJouer(a, 'h', 'Idle');
+    } else {
+      const c = mat(coul);
+      corps.add(mesh(new T3.ConeGeometry(0.55, 1.5, 7), c, 0, 0.75, 0)); corps.add(mesh(new T3.IcosahedronGeometry(0.3, 0), mat(0xc8905a), 0.06, 1.55, 0));
+      a.prim = c;
+    }
+    // Lanterne : chaque joueur porte une lumière (ombres seulement pour le joueur local, coût GPU)
+    const L = new T3.PointLight(0xffd8a8, 1.4, 11, 2); sc.add(L); a.L = L; lanternes.push(L);
+    archers.set(id, a); return a;
+  }
+  function arJouer(a, L, n, o = {}) {
+    const act = a.acts[n + '|' + L]; if (!act) return; const once = !!o.once; if (a.cur[L] === n && !once) return; const prev = a.acts[a.cur[L] + '|' + L];
+    act.reset(); act.timeScale = o.ts || 1; act.time = o.t0 || 0; act.setLoop(once ? T3.LoopOnce : T3.LoopRepeat, Infinity); act.clampWhenFinished = once; act.play();
+    if (prev && prev !== act) act.crossFadeFrom(prev, o.fade ?? 0.15, false); a.cur[L] = n; a.lock[L] = once ? act : null;
+  }
+  const occupe = (a, L) => a.lock[L] && a.lock[L].isRunning();
+
+  // ---------- squelettes ----------
+  const boneM = mat(0xd8cfb4), rustM = mat(0x6a6c74, { metalness: 0.5, roughness: 0.5 });
+  const squelettes = new Map(), cadavres = [];
+  function creerSquelette() {
+    const gp = new T3.Group();
+    if (pret.squelette) {
+      const m = SkeletonUtils.clone(pret.squelette.scene), mats = {};
+      m.traverse(o => { if (o.isMesh) o.material = o.material.clone(); }); prepGLB(m, mats); m.rotation.y = Math.PI / 2; m.scale.setScalar(1.05); gp.add(m);
+      const mixer = new T3.AnimationMixer(m), acts = {}; for (const c of pret.squelette.animations) acts[c.name] = mixer.clipAction(c);
+      gp.userData = { bm: mats.Os, G: { mixer, acts, cur: '', lock: null, px: null, py: null, atk: 0 } };
+      mixJouer(gp.userData.G, 'Rise', { once: true, ts: 1.6, fade: 0 });
+    } else {
+      const bm = boneM.clone();
+      gp.add(mesh(new T3.BoxGeometry(0.3, 1.4, 0.55), bm, 0, 0.7, 0)); gp.add(mesh(new T3.IcosahedronGeometry(0.28, 0), bm, 0.05, 1.62, 0));
+      gp.userData = { bm };
+    }
+    sc.add(gp); return gp;
+  }
+
+  // ---------- Gardien ----------
+  const Bg = new T3.Group(); sc.add(Bg); Bg.scale.setScalar(1.15); Bg.visible = false;
+  let GD = null;
+  function preparerGardien() {
+    if (GD || !pret.gardien) return;
+    const m = pret.gardien.scene, mats = {}; prepGLB(m, mats); m.rotation.y = Math.PI / 2; Bg.add(m);
+    const mixer = new T3.AnimationMixer(m), acts = {}; for (const c of pret.gardien.animations) acts[c.name] = mixer.clipAction(c);
+    GD = { mixer, acts, cur: '', lock: null, mats, prev: '', atk: '', px: 0, py: 0 }; mixJouer(GD, 'Idle');
+  }
+  let BgPrim = null;
+  function gardienSecours() {
+    if (BgPrim) return; BgPrim = new T3.Group();
+    BgPrim.add(mesh(new T3.DodecahedronGeometry(1.25, 0), mat(0x2c2436, { metalness: 0.55 }), 0, 2.4, 0));
+    BgPrim.add(mesh(new T3.IcosahedronGeometry(0.5, 0), mat(0x2c2436), 0.25, 3.7, 0)); Bg.add(BgPrim);
+  }
+  const bL = new T3.PointLight(0xff2a1a, 1.6, 9, 2); sc.add(bL);
+  const tL = new T3.PointLight(0xff2a1a, 0, 9, 2); sc.add(tL);
+  const tRing = new T3.Mesh(new T3.RingGeometry(0.94, 1, 64), new T3.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.9, depthWrite: false })); tRing.rotation.x = -Math.PI / 2; tRing.position.y = 0.05; sc.add(tRing);
+  const tFill = new T3.Mesh(new T3.CircleGeometry(1, 48), new T3.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.28, depthWrite: false })); tFill.rotation.x = -Math.PI / 2; tFill.position.y = 0.04; sc.add(tFill);
+
+  // ---------- flèches, zones, particules ----------
+  const arrG = new T3.CylinderGeometry(0.035, 0.035, 1.1, 4); arrG.rotateZ(Math.PI / 2);
+  const tipG = new T3.ConeGeometry(0.07, 0.2, 4); tipG.rotateZ(-Math.PI / 2);
+  const arM = { n: mat(0xd8c090, { emissive: 0x302010 }), p: mat(0xe8f0ff, { emissive: 0x4060a0 }), g: mat(0x9be8ff, { emissive: 0x2080a0 }) };
+  const fleches = new Map();
+  function fleche(id, k) {
+    let o = fleches.get(id);
+    if (!o) { o = new T3.Group(); const c = mesh(arrG, arM[k] || arM.n); o.add(c); o.add(mesh(tipG, rustM, 0.6, 0, 0)); if (k === 'p') o.scale.setScalar(1.5); sc.add(o); fleches.set(id, o); }
+    return o;
+  }
+  const zones = new Map();
+  function zone(id) {
+    let o = zones.get(id);
+    if (!o) {
+      o = new T3.Mesh(new T3.RingGeometry(0.9, 1, 48), new T3.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.8, depthWrite: false }));
+      o.rotation.x = -Math.PI / 2; o.position.y = 0.06; sc.add(o); zones.set(id, o);
+    }
+    return o;
+  }
+  const PG = new T3.TetrahedronGeometry(0.12);
+  const PM = { spark: new T3.MeshBasicMaterial({ color: 0xffb050 }), ember: new T3.MeshBasicMaterial({ color: 0xff6a20 }), bone: mat(0xd8cfb4), stone: mat(0x4a4058), blood: mat(0x6a0a14),
+    magic: new T3.MeshBasicMaterial({ color: 0xa070ff }), red: new T3.MeshBasicMaterial({ color: 0xff4020 }), ice: new T3.MeshBasicMaterial({ color: 0x9be8ff }), gold: new T3.MeshBasicMaterial({ color: 0xffe080 }),
+    heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }) };
+  const pool = [], live = [];
+  function part(type, x, y, z, vx, vy, vz, life, s, gv) {
+    if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
+    m.scale.setScalar(s); m.position.set(x, y, z); m.userData = { vx, vy, vz, life, max: life, g: gv, s }; sc.add(m); live.push(m);
+  }
+  function burst(type, wx, wy, h, n, v0, v1, u0, u1, l0, l1, s0, s1, gv) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(v0, v1); part(type, tx(wx), h, tz(wy), Math.cos(a) * v, rnd(u0, u1), Math.sin(a) * v, rnd(l0, l1), rnd(s0, s1), gv); } }
+  const rings = [];
+  function ring(wx, wy, rr, col = 0xffa060) { const m = new T3.Mesh(new T3.RingGeometry(0.85, 1, 48), new T3.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(tx(wx), 0.08, tz(wy)); m.userData = { r: rr / U, l: 0.45, m: 0.45 }; sc.add(m); rings.push(m); }
+  const flashes = [];
+  const fL = new T3.PointLight(0xffb070, 0, 20, 2); fL.position.y = 2; sc.add(fL);
+  let secousse = 0;
+
+  // Événements de jeu → effets (appelés au moment où l'état interpolé les atteint)
+  function evenement(e, moi) {
+    switch (e.k) {
+      case 'shoot': burst('spark', e.x, e.y, 1.1, 3, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); { const a = archers.get(e.id); if (a && e.id !== moi && a.mixer) arJouer(a, 'h', 'Shoot', { once: true, fade: 0.05, t0: 0.24, ts: 1.15 }); } break;
+      case 'hit': burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); break;
+      case 'bhit': burst('red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); break;
+      case 'spark': burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
+      case 'mobdie': {
+        burst('bone', e.x, e.y, 1, 20, 1.5, 5, 2, 6, 0.7, 1.3, 0.7, 1.4, -16); burst('magic', e.x, e.y, 1, 10, 0.3, 1, 1, 3, 0.6, 1.1, 0.6, 1, 1.5);
+        const o = squelettes.get(e.id);
+        if (o) { squelettes.delete(e.id); const G = o.userData.G; if (G) { mixJouer(G, 'Death', { once: true, fade: 0.08 }); cadavres.push({ o, G, t: 2.4 }); } else sc.remove(o); }
+        break;
+      }
+      case 'slam': burst('stone', e.x, e.y, 0.3, 40, 3, 10, 4, 9, 0.8, 1.4, 1.2, 2.6, -18); burst('spark', e.x, e.y, 0.4, 22, 3, 9, 1, 5, 0.2, 0.5, 0.4, 0.8, -9); ring(e.x, e.y, e.r); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = 16; break;
+      case 'spawn': burst('magic', e.x, e.y, 0.2, e.big ? 60 : 24, 0.2, 1.6, 1, 4, 0.6, 1.2, 0.6, 1.1, 1.5);
+        if (arene && !e.big) { let best = null, bd = 1e9; for (const h of arene.herses) { const d = Math.hypot(h.g.x - e.x, h.g.y - e.y); if (d < bd) { bd = d; best = h; } } if (best) best.up = 1.6; }
+        break;
+      case 'roll': burst('stone', e.x, e.y, 0.1, 5, 0.5, 1.5, 0.5, 1.5, 0.3, 0.5, 0.4, 0.7, -12); break;
+      case 'phit': burst('blood', e.x, e.y, 1, 12, 1.5, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14); if (e.id === moi) secousse = Math.max(secousse, 7);
+        { const a = archers.get(e.id); if (a && a.mixer && !occupe(a, 'h')) arJouer(a, 'h', 'Hit', { once: true, fade: 0.04 }); } break;
+      case 'ami': burst('spark', e.x, e.y, 1.1, 8, 1, 3, 0, 2, 0.2, 0.4, 0.4, 0.7, -6); break;
+      case 'pdown': burst('blood', e.x, e.y, 0.8, 20, 1, 4, 1, 4, 0.5, 1, 0.5, 1, -14); break;
+      case 'releve': burst('gold', e.x, e.y, 0.5, 30, 0.5, 2, 1, 4, 0.6, 1.2, 0.5, 0.9, 1); ring(e.x, e.y, 50, 0xffe080); break;
+      case 'conso': burst('heal', e.x, e.y, 0.5, 24, 0.3, 1.5, 1, 3, 0.6, 1.2, 0.5, 0.9, 1); break;
+      case 'pouvoir': if (e.p === 'volee') burst('spark', e.x + Math.cos(e.ang) * 20, e.y + Math.sin(e.ang) * 20, 1.1, 10, 1, 4, 0, 2, 0.1, 0.3, 0.4, 0.7, -5);
+        if (e.p === 'fleche_glacante') burst('ice', e.x, e.y, 1.1, 10, 0.5, 2, 0, 2, 0.3, 0.6, 0.4, 0.7, -3); break;
+      case 'pdie': case 'bossdie': burst('ember', e.x, e.y, 1.5, 140, 1, 8, 1, 8, 0.8, 1.8, 0.5, 1.1, -3); flashes.push({ x: e.x, y: e.y, l: 0.6 }); break;
+    }
+  }
+
+  function vider() {
+    for (const m of live) { sc.remove(m); pool.push(m); } live.length = 0;
+    for (const o of squelettes.values()) sc.remove(o); squelettes.clear();
+    for (const c of cadavres) sc.remove(c.o); cadavres.length = 0;
+    for (const o of fleches.values()) sc.remove(o); fleches.clear();
+    for (const o of zones.values()) sc.remove(o); zones.clear();
+  }
+
+  // ---------- image ----------
+  let cx = 0, cz = 0, premier = true, swPrev = '';
+  const rc = new T3.Raycaster(), v2 = new T3.Vector2(), plan = new T3.Plane(new T3.Vector3(0, 1, 0), -1.1), pt = new T3.Vector3(), proj = new T3.Vector3();
+
+  /**
+   * @param E  état interpolé {j:[], m:[], b, f:[], z:[]} (le joueur local a déjà sa position prédite)
+   * @param moi id du joueur local
+   */
+  function image(t, dt, E, moi, ordre) {
+    if (GD === null && pret.gardien) preparerGardien();
+    const me = E.j.find(j => j.id === moi) || E.j[0];
+    if (me) {
+      const px = tx(me.x), pz = tz(me.y);
+      if (premier) { cx = px * 0.55; cz = pz * 0.5; premier = false; }
+      cx += (px * 0.55 - cx) * Math.min(1, dt * 4); cz += (pz * 0.5 - cz) * Math.min(1, dt * 4);
+    }
+    secousse = Math.max(0, secousse - dt * 40);
+    const shk = RM ? 0 : secousse * 0.03;
+    cam.position.set(cx + rnd(-shk, shk), 24, cz + 15 + rnd(-shk, shk)); cam.lookAt(cx, 0, cz + 1);
+    torches.forEach(q => { q.L.intensity = 2.1 + Math.sin(t * 13 + q.i * 3) * 0.3 + Math.sin(t * 31 + q.i) * 0.15; q.f.scale.set(1, 1 + Math.sin(t * 20 + q.i) * 0.25, 1); if (Math.random() < dt * 4) part('ember', q.x + rnd(-0.1, 0.1), 3.1, q.z + rnd(-0.1, 0.1), rnd(-0.2, 0.2), rnd(0.8, 1.6), rnd(-0.2, 0.2) + 0.3, rnd(0.8, 1.6), 0.35, 0.4); });
+
+    // Archers
+    const vus = new Set();
+    for (const j of E.j) {
+      vus.add(j.id);
+      let a = archers.get(j.id);
+      if (a && !a.mixer && pret.archer) { sc.remove(a.gp); sc.remove(a.L); archers.delete(j.id); a = null; }
+      if (!a) a = creerArcher(j.id, ordre.indexOf(j.id));
+      const px = tx(j.x), pz = tz(j.y);
+      a.gp.position.set(px, 0, pz);
+      a.L.position.set(px, 3, pz); a.L.castShadow = j.id === moi; a.L.intensity = j.e === 'mort' ? 0 : j.id === moi ? 1.4 : 0.9;
+      a.gp.visible = j.e !== 'mort' || false;
+      a.corps.visible = !(j.iv && j.ro <= 0 && j.e === 'ok' && ((t * 24 | 0) & 1));
+      const ang = j.ro > 0 ? Math.atan2(j.ry, j.rx) : j.a;
+      a.corps.rotation.y = -ang;
+      a.anneau.material.opacity = j.e === 'ok' ? 0.75 : 0.25;
+      a.relev.visible = j.e === 'aterre';
+      if (j.e === 'aterre') { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(0.8, 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (j.rv || 0) / 2.5 * Math.PI * 2)); }
+      if (a.mixer) {
+        const base = j.mv ? 'Walk' : 'Idle', ts = j.mv ? 1.3 : 1;
+        if (j.e !== 'ok') { for (const L of 'hb') if (a.cur[L] !== 'Death') arJouer(a, L, 'Death', { once: true, fade: 0.1 }); }
+        else if (j.ro > 0) { if (a.roll <= 0) for (const L of 'hb') arJouer(a, L, 'Roll', { once: true, fade: 0.05, ts: 0.5 / 0.32 }); }
+        else {
+          if (a.cur.b === 'Death' || a.cur.b === 'Roll' && !occupe(a, 'b')) { arJouer(a, 'b', base, { fade: 0.2, ts }); }
+          if (!occupe(a, 'b')) arJouer(a, 'b', base, { fade: 0.15, ts });
+          if (a.cur.h === 'Death' || (!occupe(a, 'h') && a.cur.h !== base)) { const lb = a.acts[base + '|b']; arJouer(a, 'h', base, { fade: 0.2, ts, t0: a.cur.b === base ? lb.time : 0 }); }
+        }
+        a.roll = j.ro;
+        a.mixer.update(dt);
+        if (a.mt) a.mt.emissive.setHex(j.hu ? 0x801010 : j.le ? 0x103050 : 0x1c1812);
+      } else if (a.prim) a.prim.emissive.setHex(j.hu ? 0x801010 : 0);
+    }
+    for (const [id, a] of archers) if (!vus.has(id)) { sc.remove(a.gp); sc.remove(a.L); archers.delete(id); }
+
+    // Squelettes
+    const vm = new Set();
+    for (const m of E.m) {
+      vm.add(m.id);
+      let o = squelettes.get(m.id);
+      if (!o) { o = creerSquelette(); squelettes.set(m.id, o); }
+      o.position.set(tx(m.x), 0, tz(m.y)); o.rotation.y = -m.f;
+      const G = o.userData.G;
+      if (o.userData.bm) o.userData.bm.emissive.setHex(m.hu ? 0x808080 : m.le ? 0x204060 : 0);
+      if (G) {
+        const mv = G.px !== null && Math.hypot(m.x - G.px, m.y - G.py) > dt * 20; G.px = m.x; G.py = m.y;
+        const busy = G.lock && G.lock.isRunning();
+        if (m.at > 0.2 && G.atk <= 0.2) mixJouer(G, 'Attack', { once: true, t0: 0.3, ts: 1.35, fade: 0.05 });
+        else if (m.hu && !busy) mixJouer(G, 'Hit', { once: true, fade: 0.04 });
+        else if (!busy) mixJouer(G, mv ? 'Walk' : 'Idle', { ts: mv ? 1.5 : 1, fade: 0.2 });
+        G.atk = m.at; G.mixer.update(dt);
+      }
+    }
+    for (const [id, o] of squelettes) if (!vm.has(id)) { squelettes.delete(id); sc.remove(o); }
+    for (let i = cadavres.length - 1; i >= 0; i--) { const c = cadavres[i]; c.t -= dt; c.G.mixer.update(dt); if (c.t < 0.6) c.o.position.y = -(0.6 - c.t) * 0.8; if (c.t <= 0) { sc.remove(c.o); cadavres.splice(i, 1); } }
+
+    // Gardien
+    const b = E.b;
+    Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
+    let tele = null;
+    if (b) {
+      if (!GD) gardienSecours();
+      Bg.position.set(tx(b.x), b.z / U, tz(b.y)); Bg.rotation.y = -b.f;
+      if (b.d <= 0) {
+        if (b.st === 'wind') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 - b.tm / 0.9 };
+        else if (b.st === 'leap') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 };
+        else if (b.st === 'swind') tele = { x: b.x, y: b.y, r: b.ar, k: 1 - b.tm / 0.75 };
+      }
+      if (GD) {
+        const G = GD, st = b.d > 0 ? 'dead' : b.st, ch = st !== G.prev;
+        if (ch) {
+          if (st === 'dead') mixJouer(G, 'Death', { once: true, fade: 0.1 });
+          else if (st === 'wind') { G.atk = 'leap'; mixJouer(G, 'LeapWind', { once: true, fade: 0.12 }); }
+          else if (st === 'leap') mixJouer(G, 'Leap', { once: true, fade: 0.05 });
+          else if (st === 'swind') { G.atk = 'spin'; mixJouer(G, 'SpinWind', { once: true, fade: 0.12 }); }
+          else if (st === 'rec') mixJouer(G, G.atk === 'leap' ? 'Slam' : 'Spin', { once: true, fade: 0.04 });
+          else if (st === 'walk' && (G.prev === '' || G.prev === 'dead')) mixJouer(G, 'Roar', { once: true, fade: 0 });
+        }
+        G.prev = st;
+        if (st === 'walk' && !(G.lock && G.lock.isRunning() && G.cur === 'Roar')) { const mv = Math.hypot(b.x - G.px, b.y - G.py) > dt * 15; mixJouer(G, mv ? 'Walk' : 'Idle', { fade: 0.25, ts: 1.1 }); }
+        G.px = b.x; G.py = b.y;
+        if (b.d > 0) Bg.position.y = b.d > 1.3 ? 0 : -(1 - b.d / 1.3) * 5;
+        if (G.mats.Armure) G.mats.Armure.emissive.setHex(b.hu ? 0x603030 : b.le ? 0x203860 : 0);
+        G.mixer.update(dt);
+      }
+      bL.position.set(tx(b.x), 4.5 + b.z / U, tz(b.y)); bL.intensity = b.d > 0 ? 0 : 1.6;
+    } else { bL.intensity = 0; if (GD) GD.prev = ''; }
+    if (tele) { const s = tele.r / U; tRing.visible = tFill.visible = true; tRing.position.set(tx(tele.x), 0.05, tz(tele.y)); tRing.scale.setScalar(s); tFill.position.set(tx(tele.x), 0.04, tz(tele.y)); tFill.scale.setScalar(Math.max(0.01, s * tele.k)); tL.position.set(tx(tele.x), 1.5, tz(tele.y)); tL.intensity = 1 + tele.k * 2; }
+    else { tRing.visible = tFill.visible = false; tL.intensity = 0; }
+
+    // Flèches
+    const vf = new Set();
+    for (const f of E.f) { vf.add(f.id); const o = fleche(f.id, f.k); o.position.set(tx(f.x), 1.1, tz(f.y)); o.rotation.y = -f.a; }
+    for (const [id, o] of fleches) if (!vf.has(id)) { sc.remove(o); fleches.delete(id); }
+    // Zones (pluie de flèches)
+    const vz = new Set();
+    for (const z of E.z) {
+      vz.add(z.id); const o = zone(z.id); o.position.set(tx(z.x), 0.06, tz(z.y)); o.scale.setScalar(z.r / U);
+      o.material.opacity = z.d > 0 ? 0.4 + 0.4 * Math.sin(t * 20) : 0.85;
+      if (z.d <= 0 && Math.random() < dt * 40) { const a = rnd(0, 6.283), rr = Math.sqrt(Math.random()) * z.r; part('spark', tx(z.x + Math.cos(a) * rr), 6, tz(z.y + Math.sin(a) * rr), 0, -22, 0, 0.3, 0.5, 0); }
+    }
+    for (const [id, o] of zones) if (!vz.has(id)) { sc.remove(o); o.geometry.dispose(); zones.delete(id); }
+
+    // Particules et effets
+    for (let i = live.length - 1; i >= 0; i--) {
+      const m = live[i], u = m.userData; u.life -= dt; if (u.life <= 0) { sc.remove(m); pool.push(m); live.splice(i, 1); continue; }
+      m.position.x += u.vx * dt; m.position.y += u.vy * dt; m.position.z += u.vz * dt; u.vy += u.g * dt;
+      if (m.position.y < 0.06 && u.g < 0) { m.position.y = 0.06; u.vx *= 0.5; u.vz *= 0.5; u.vy = -u.vy * 0.3; }
+      m.rotation.x += dt * 6; m.rotation.y += dt * 4; if (u.g > -10) m.scale.setScalar(u.s * Math.min(1, u.life / u.max * 1.5));
+    }
+    for (let i = rings.length - 1; i >= 0; i--) { const m = rings[i], u = m.userData; u.l -= dt; if (u.l <= 0) { sc.remove(m); m.geometry.dispose(); rings.splice(i, 1); continue; } const k2 = 1 - u.l / u.m; m.scale.setScalar(u.r * (0.5 + k2 * 1.2)); m.material.opacity = u.l / u.m; }
+    let fi = 0; for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.l -= dt; if (f.l <= 0) { flashes.splice(i, 1); continue; } fi = Math.max(fi, f.l * 8); fL.position.set(tx(f.x), 2, tz(f.y)); } fL.intensity = fi;
+    if (arene) {
+      for (const [i, L] of arene.braz.entries()) L.intensity = 1.3 + (RM ? 0 : Math.sin(t * 11 + i * 2) * 0.15 + Math.sin(t * 23 + i) * 0.1);
+      for (const h of arene.herses) { if (!h.o) continue; h.up -= dt; const k = h.up > 1.1 ? 1 - (h.up - 1.1) / 0.5 : h.up > 0 ? 1 : Math.max(0, 1 + h.up / 0.6); h.o.position.y = h.y0 + Math.max(0, Math.min(1, k)) * 2.4; }
+    }
+    r.render(sc, cam);
+  }
+
+  // Animation locale immédiate du tir (le joueur local n'attend pas le serveur pour voir son geste)
+  function tirLocal(id) { const a = archers.get(id); if (a && a.mixer) arJouer(a, 'h', 'Shoot', { once: true, fade: 0.05, t0: 0.24, ts: 1.15 }); }
+
+  // Position écran (px CSS) d'un point du monde, pour les noms au-dessus des têtes
+  function versEcran(x, y, h = 2.6) {
+    proj.set(tx(x), h, tz(y)).project(cam);
+    return { x: (proj.x + 1) / 2 * scene3d.clientWidth, y: (1 - proj.y) / 2 * scene3d.clientHeight, ok: proj.z < 1 };
+  }
+  function versMonde(sx, sy) {
+    v2.set(sx / scene3d.clientWidth * 2 - 1, -(sy / scene3d.clientHeight) * 2 + 1); rc.setFromCamera(v2, cam);
+    if (!rc.ray.intersectPlane(plan, pt)) return null; return { x: pt.x * U + W / 2, y: pt.z * U + H / 2 };
+  }
+  taille();
+  return { image, evenement, vider, versMonde, versEcran, tirLocal, chargement, el: r.domElement, recentrer: () => { premier = true; } };
+}

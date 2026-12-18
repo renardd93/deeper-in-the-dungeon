@@ -1,0 +1,15 @@
+{
+  "archer": {
+    "nom": "Archer",
+    "ressource": "endurance",
+    "stats": {
+      "degats": 12, "portee": 700, "vitesse": 175, "pvMax": 100, "armure": 0, "regenPV": 0,
+      "ressourceMax": 100, "regenRessource": 38, "cooldown": 1
+    },
+    "attaque": { "cadence": 0.32, "cout": 8, "vitesseProjectile": 640 },
+    "roulade": { "duree": 0.32, "vitesse": 390, "cout": 25 },
+    "passif": "oeil_de_faucon",
+    "pouvoirs": ["volee", "fleche_percante"],
+    "maxPouvoirs": 4
+  }
+}

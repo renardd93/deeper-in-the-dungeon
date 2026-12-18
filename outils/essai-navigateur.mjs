@@ -1,0 +1,46 @@
+// Essai de bout en bout dans Chrome headless : 2 joueurs (le 2e dans un contexte privé) créent/rejoignent un salon, choisissent un level up et jouent.
+import puppeteer from 'puppeteer-core';
+import { demarrer } from '../server/index.js';
+const srv = await demarrer(0);
+import { mkdirSync } from 'node:fs'; mkdirSync(process.env.CAPTURES || '/tmp/shots', { recursive: true });
+const url = `http://localhost:${srv.port}/`;
+const nav = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const ouvrir = async nom => {
+  const p = await nav.newPage(); await p.setViewport({ width: 1280, height: 720 });
+  p.on('console', m => { if (m.type() !== 'debug') console.log(nom, m.type(), m.text()); });
+  p.on('pageerror', e => console.log(nom, 'ERREUR PAGE', e.message));
+  await p.goto(url); await p.waitForSelector('#creer'); return p;
+};
+const pause = ms => new Promise(r => setTimeout(r, ms));
+const a = await ouvrir('A');
+await a.type('#nom', 'Alice'); await a.click('#creer');
+await a.waitForFunction(() => !document.getElementById('salon').hidden);
+const lien = await a.$eval('#s-lien', e => e.value);
+console.log('lien', lien);
+await a.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/1_salon.png' });
+const b = await (await nav.createBrowserContext()).newPage(); await b.setViewport({ width: 1280, height: 720 });
+b.on('pageerror', e => console.log('B ERREUR PAGE', e.message));
+await b.goto(lien); await b.waitForSelector('#nom'); await b.type('#nom', 'Bob'); await b.click('#rejoindre');
+await b.waitForFunction(() => !document.getElementById('salon').hidden);
+await b.click('#s-pret');
+await a.waitForFunction(() => !document.getElementById('s-lancer').disabled);
+await a.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/2_salon2.png' });
+await a.click('#s-lancer');
+await a.waitForFunction(() => !document.getElementById('niveau').hidden && document.querySelectorAll('#n-choix button').length === 4, { timeout: 10000 });
+await pause(1500);
+await a.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/3_niveau.png' });
+await a.click('#n-choix button'); await b.waitForSelector('#n-choix button'); await b.click('#n-choix button:nth-child(2)');
+await a.waitForFunction(() => document.getElementById('niveau').hidden, { timeout: 5000 });
+// Alice marche à droite en tirant
+await a.mouse.move(900, 380);
+await a.keyboard.down('KeyD'); await a.mouse.down();
+await pause(1200);
+await a.keyboard.up('KeyD');
+await pause(2500);
+await a.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/4_jeu.png' });
+await a.mouse.up();
+const info = await a.evaluate(() => { const e = window.__jeu.etat; return { ph: e.dernier.ph, pred: e.pred && [e.pred.x, e.pred.y], srv: e.dernier.j.map(j => [j.id, j.x, j.y, j.e]), mobs: e.dernier.m.length, attente: e.enAttente.length }; });
+console.log(JSON.stringify(info));
+await pause(3000);
+await b.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/5_bob.png' });
+await nav.close(); await srv.fermer();

@@ -1,0 +1,566 @@
+// Simulation autoritaire d'une partie (un salon en jeu). Tourne à tick fixe sur le serveur.
+// Reprend la logique de combat de la maquette (squelettes, Gardien, flèches) en multijoueur.
+
+import { A, PILIERS, PORTES, DEPARTS, cl, hyp, collision, dansPilier, bougerJoueur } from '../shared/arene.js';
+import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
+
+const r1 = v => Math.round(v * 10) / 10;
+const r2 = v => Math.round(v * 100) / 100;
+
+function tourner(a, cible, pas) {
+  const d = ((cible - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+  return a + cl(d, -pas, pas);
+}
+
+export class Partie {
+  /**
+   * @param donnees  données JSON indexées (personnages, pouvoirs, episodes, levelup)
+   * @param opts     { episode, alea (fonction 0..1), surProfil(id, profil) }
+   */
+  constructor(donnees, opts = {}) {
+    this.d = donnees;
+    this.alea = opts.alea || Math.random;
+    this.surProfil = opts.surProfil || (() => {});
+    this.regles = donnees.episodes.regles;
+    this.joueurs = new Map();
+    this.mobs = [];
+    this.fleches = [];
+    this.zones = [];
+    this.boss = null;
+    this.ev = [];
+    this.temps = 0;
+    this.tick = 0;
+    this.nid = 1;
+    this.episode = opts.episode || 1;
+    this.phase = 'niveau';
+    this.phaseT = 0;
+  }
+
+  rnd(a, b) { return a + this.alea() * (b - a); }
+
+  // ---------- configuration de l'épisode ----------
+  confEpisode() {
+    const eps = this.d.episodes.episodes;
+    const i = Math.min(this.episode, eps.length) - 1;
+    const extra = Math.max(0, this.episode - eps.length);
+    return { ...eps[i], mult: Math.pow(this.d.episodes.difficulteApresDernier, extra) };
+  }
+
+  // ---------- joueurs ----------
+  ajouterJoueur(id, nom, profil) {
+    const enCombat = this.phase === 'vague' || this.phase === 'boss';
+    const j = {
+      id, nom, profil, r: 12, x: 0, y: 0, aim: 0, hp: 1, res: 0, resD: 0, roll: 0, rx: 1, ry: 0, kx: 0, ky: 0,
+      inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0,
+      boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0,
+    };
+    this.joueurs.set(id, j);
+    this.recalculer(j);
+    this.placer(j, this.joueurs.size - 1);
+    if (this.phase === 'niveau') this.genererNiveau(j);
+    if (enCombat) j.hp = 0;
+    return j;
+  }
+
+  retirerJoueur(id) { this.joueurs.delete(id); }
+
+  recalculer(j) {
+    const b = {};
+    for (const [k, v] of Object.entries(j.boosts)) if (v.t > 0) b[k] = v.v;
+    const pvAvant = j.st ? j.st.pvMax : 0;
+    j.st = statsJoueur(this.d, j.profil, b);
+    j.pv = pouvoirsJoueur(this.d, j.profil);
+    while (j.cds.length < j.pv.length) j.cds.push(0);
+    if (pvAvant && j.st.pvMax > pvAvant) j.hp += j.st.pvMax - pvAvant;
+  }
+
+  placer(j, i) {
+    const p = DEPARTS[i % DEPARTS.length];
+    Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, boosts: {} });
+    j.cds = j.cds.map(() => 0);
+    j.conso = new Set();
+    this.recalculer(j);
+  }
+
+  entree(id, e) {
+    const j = this.joueurs.get(id);
+    if (!j || typeof e !== 'object') return;
+    const n = v => (Number.isFinite(v) ? v : 0);
+    j.file.push({
+      seq: n(e.seq) | 0, mx: cl(n(e.mx), -1, 1), my: cl(n(e.my), -1, 1), aim: n(e.aim),
+      fire: !!e.fire, roll: !!e.roll, pw: Array.isArray(e.pw) ? e.pw.slice(0, 4).map(Boolean) : [],
+      use: Number.isInteger(e.use) ? e.use : -1, rel: !!e.rel, ax: n(e.ax), ay: n(e.ay),
+    });
+    if (j.file.length > 8) j.file.splice(0, j.file.length - 8);
+  }
+
+  // ---------- level up ----------
+  genererNiveau(j, exclure = []) {
+    const perso = this.d.personnages[j.profil.perso || 'archer'];
+    const pouvoirs = new Set(j.pv.map(p => p.id));
+    const talents = j.st.talents;
+    const pool = this.d.levelup.objets.filter(o => {
+      if (exclure.includes(o.id)) return false;
+      if (o.sousType === 'pouvoir') return !pouvoirs.has(o.pouvoir) && pouvoirs.size < perso.maxPouvoirs;
+      if (o.sousType === 'upgrade') return pouvoirs.has(o.requiert) && !(j.profil.choix || []).includes(o.id);
+      if (o.talent) return !talents.has(o.talent);
+      return true;
+    });
+    const choix = [];
+    const n = Math.min(this.d.levelup.choixParNiveau, pool.length);
+    while (choix.length < n) {
+      const o = pool.splice(Math.floor(this.alea() * pool.length), 1)[0];
+      choix.push(o.id);
+    }
+    j.lv = { choix, relances: j.lv ? j.lv.relances : this.d.levelup.relancesParNiveau, fait: false };
+  }
+
+  relancer(id) {
+    const j = this.joueurs.get(id);
+    if (!j || !j.lv || j.lv.fait || j.lv.relances <= 0) return false;
+    j.lv.relances--;
+    const anciens = j.lv.choix;
+    this.genererNiveau(j, anciens);
+    if (j.lv.choix.length === 0) this.genererNiveau(j);
+    return true;
+  }
+
+  choisir(id, objet) {
+    const j = this.joueurs.get(id);
+    if (!j || !j.lv || j.lv.fait || !j.lv.choix.includes(objet)) return false;
+    const o = this.d.objetsParId[objet];
+    const p = j.profil;
+    p.choix = [...(p.choix || []), objet];
+    if (o.pouvoir) p.pouvoirs = [...(p.pouvoirs && p.pouvoirs.length ? p.pouvoirs : this.d.personnages[p.perso || 'archer'].pouvoirs), o.pouvoir];
+    p.niveau = (p.niveau || 1) + 1;
+    j.lv.fait = true;
+    this.recalculer(j);
+    j.hp = j.st.pvMax;
+    j.res = j.st.ressourceMax;
+    this.surProfil(id, p);
+    return true;
+  }
+
+  // ---------- déroulé de l'épisode ----------
+  debutEpisode() {
+    const c = this.confEpisode();
+    const n = Math.max(1, this.joueurs.size);
+    let i = 0;
+    for (const j of this.joueurs.values()) this.placer(j, i++);
+    this.mobs = []; this.fleches = []; this.zones = []; this.boss = null;
+    this.phase = 'vague';
+    this.phaseT = 0;
+    this.aSpawner = c.vague.squelettes + c.vague.parJoueurEnPlus * (n - 1);
+    this.spawnT = 1.5;
+    this.ev.push({ k: 'episode', n: this.episode });
+  }
+
+  passerPhase(phase) {
+    this.phase = phase;
+    this.phaseT = 0;
+    if (phase === 'niveau') for (const j of this.joueurs.values()) { j.lv = null; this.genererNiveau(j); }
+    this.ev.push({ k: 'phase', phase });
+  }
+
+  // ---------- combat : utilitaires ----------
+  joueursActifs() { return [...this.joueurs.values()].filter(j => j.etat === 'ok'); }
+
+  plusProche(x, y) {
+    let best = null, bd = 1e9;
+    for (const j of this.joueurs.values()) {
+      if (j.etat !== 'ok') continue;
+      const d = hyp(j.x - x, j.y - y);
+      if (d < bd) { bd = d; best = j; }
+    }
+    return best;
+  }
+
+  blesserJoueur(j, d, sx, sy, ami = false) {
+    if (j.etat !== 'ok' || j.roll > 0 || j.inv > 0) return false;
+    const reel = d * 100 / (100 + Math.max(0, j.st.armure));
+    j.hp -= reel;
+    j.inv = ami ? 0.3 : 0.6;
+    j.hurt = 0.2;
+    this.ev.push({ k: 'phit', x: r1(j.x), y: r1(j.y), id: j.id });
+    const dx = j.x - sx, dy = j.y - sy, l = hyp(dx, dy) || 1, f = ami ? 120 : 260;
+    j.kx = dx / l * f; j.ky = dy / l * f;
+    if (j.hp <= 0) {
+      j.hp = 0;
+      j.etat = 'aterre';
+      j.saigne = this.regles.saignement;
+      j.relev = 0;
+      j.roll = 0;
+      this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
+    }
+    return true;
+  }
+
+  impact(x, y, r, d) {
+    this.ev.push({ k: 'slam', x: r1(x), y: r1(y), r });
+    for (const j of this.joueurs.values()) if (hyp(j.x - x, j.y - y) < r + j.r) this.blesserJoueur(j, d, x, y);
+    for (const m of this.mobs) if (hyp(m.x - x, m.y - y) < r + m.r) { m.hp -= 40; m.hurt = 0.15; }
+  }
+
+  tirer(j, ang, opts = {}) {
+    const c = Math.cos(ang), s = Math.sin(ang), v = opts.vitesse || j.st.vitesseProjectile;
+    this.fleches.push({
+      id: this.nid++, x: j.x + c * 18, y: j.y + s * 18, vx: c * v, vy: s * v, ang, life: j.st.portee / v, dist: 0,
+      own: j.id, dmg: j.st.degats * (opts.degats || 1), k: opts.k || 'n', perce: opts.perce ? new Set() : null, lent: opts.lent || 0,
+    });
+  }
+
+  degatsFleche(a) {
+    const pa = this.d.pouvoirs.passifs[this.d.personnages.archer.passif];
+    return a.dmg * (pa && a.dist > pa.distance ? 1 + pa.bonus : 1);
+  }
+
+  toucheEnnemi(a) {
+    const j = this.joueurs.get(a.own);
+    if (j && j.st.talents.has('vampirisme') && j.etat === 'ok') j.hp = Math.min(j.st.pvMax, j.hp + 1);
+  }
+
+  // ---------- pouvoirs et consommables ----------
+  lancerPouvoir(j, i, e) {
+    const p = j.pv[i];
+    if (!p || j.cds[i] > 0 || j.res < p.cout || j.roll > 0) return;
+    j.cds[i] = p.cooldown * j.st.cooldown;
+    j.res -= p.cout;
+    j.resD = 0.6;
+    const a = j.aim;
+    switch (p.id) {
+      case 'volee':
+        for (let k = 0; k < p.fleches; k++) this.tirer(j, a + (k / (p.fleches - 1) - 0.5) * p.angle, { degats: p.degats });
+        break;
+      case 'fleche_percante':
+        this.tirer(j, a, { degats: p.degats, vitesse: p.vitesse, perce: true, k: 'p' });
+        break;
+      case 'fleche_glacante':
+        this.tirer(j, a, { degats: p.degats, lent: p.lent, k: 'g' });
+        break;
+      case 'pluie_de_fleches': {
+        let x = Number.isFinite(e.ax) && e.ax ? e.ax : j.x + Math.cos(a) * 200;
+        let y = Number.isFinite(e.ay) && e.ay ? e.ay : j.y + Math.sin(a) * 200;
+        const d = hyp(x - j.x, y - j.y), max = 420;
+        if (d > max) { x = j.x + (x - j.x) / d * max; y = j.y + (y - j.y) / d * max; }
+        x = cl(x, A.x0, A.x1); y = cl(y, A.y0, A.y1);
+        this.zones.push({ id: this.nid++, x, y, r: p.rayon, delai: p.delai, tm: p.duree, dps: p.degatsParSeconde * j.st.degats / 12, own: j.id });
+        break;
+      }
+    }
+    this.ev.push({ k: 'pouvoir', id: j.id, p: p.id, x: r1(j.x), y: r1(j.y), ang: r2(a) });
+  }
+
+  utiliser(j, idx) {
+    const inv = (j.profil.choix || []).filter(id => this.d.objetsParId[id]?.type === 'consommable');
+    if (idx < 0 || idx >= inv.length || j.conso.has(idx)) return;
+    const e = this.d.objetsParId[inv[idx]].effet;
+    j.conso.add(idx);
+    if (e.soin) j.hp = Math.min(j.st.pvMax, j.hp + j.st.pvMax * e.soin);
+    if (e.ressource) j.res = j.st.ressourceMax;
+    if (e.regenBoost) j.boosts.regen = { v: e.regenBoost, t: e.duree };
+    if (e.degatsBoost) j.boosts.degats = { v: e.degatsBoost, t: e.duree };
+    if (e.armureBoost) j.boosts.armure = { v: e.armureBoost, t: e.duree };
+    this.recalculer(j);
+    this.ev.push({ k: 'conso', id: j.id, o: inv[idx], x: r1(j.x), y: r1(j.y) });
+  }
+
+  // ---------- pas de simulation ----------
+  step(dt) {
+    this.temps += dt;
+    this.tick++;
+    this.phaseT += dt;
+    const R = this.regles;
+
+    // Phase de level up : on attend que tout le monde ait choisi
+    if (this.phase === 'niveau') {
+      for (const j of this.joueurs.values()) { j.file.length && (j.ack = j.file[j.file.length - 1].seq); j.file.length = 0; }
+      if (this.joueurs.size && [...this.joueurs.values()].every(j => j.lv && j.lv.fait)) this.debutEpisode();
+      return;
+    }
+    if (this.phase === 'victoire') {
+      if (this.phaseT > R.delaiVictoire) { this.episode++; this.passerPhase('niveau'); }
+    }
+    if (this.phase === 'echec') {
+      if (this.phaseT > R.delaiEchec) this.debutEpisode();
+    }
+
+    this.stepJoueurs(dt);
+    this.stepFleches(dt);
+    this.stepZones(dt);
+    if (this.phase === 'vague' || this.phase === 'boss') this.stepApparitions(dt);
+    this.stepMobs(dt);
+    this.stepBoss(dt);
+
+    if ((this.phase === 'vague' || this.phase === 'boss') && this.joueurs.size && this.joueursActifs().length === 0) {
+      this.phase = 'echec'; this.phaseT = 0;
+      this.ev.push({ k: 'phase', phase: 'echec' });
+    }
+  }
+
+  stepJoueurs(dt) {
+    const R = this.regles;
+    for (const j of this.joueurs.values()) {
+      for (const [k, b] of Object.entries(j.boosts)) {
+        if (b.t > 0) { b.t -= dt; if (b.t <= 0) { delete j.boosts[k]; this.recalculer(j); } }
+      }
+      j.inv -= dt; j.hurt -= dt; j.cd -= dt; j.lent -= dt; j.tir -= dt;
+      for (let i = 0; i < j.cds.length; i++) j.cds[i] = Math.max(0, j.cds[i] - dt);
+
+      if (j.etat !== 'ok') {
+        j.file.length && (j.ack = j.file[j.file.length - 1].seq);
+        j.file.length = 0;
+        if (j.etat === 'aterre') {
+          j.saigne -= dt;
+          // Relève : un allié debout tout proche maintient la touche d'interaction
+          let vitesse = 0;
+          for (const o of this.joueurs.values()) {
+            if (o === j || o.etat !== 'ok' || !o.relDemande) continue;
+            if (hyp(o.x - j.x, o.y - j.y) < R.porteeRelever + j.r) vitesse = Math.max(vitesse, o.st.talents.has('secouriste') ? 2 : 1);
+          }
+          j.relev = vitesse ? j.relev + dt * vitesse : Math.max(0, j.relev - dt);
+          if (j.relev >= R.tempsRelever) {
+            j.etat = 'ok'; j.hp = j.st.pvMax * R.pvRelever; j.inv = 1.5; j.relev = 0;
+            this.ev.push({ k: 'releve', id: j.id, x: r1(j.x), y: r1(j.y) });
+          } else if (j.saigne <= 0) {
+            j.etat = 'mort';
+            this.ev.push({ k: 'pdie', id: j.id, x: r1(j.x), y: r1(j.y) });
+          }
+        }
+        continue;
+      }
+
+      // Entrées en attente : chaque entrée = un pas de 1/30 s (même calcul que la prédiction client).
+      // On en applique au plus 2 par tick pour rattraper un retard sans permettre d'accélérer.
+      let n = 0;
+      j.relDemande = false;
+      while (j.file.length && n < 2) {
+        const e = j.file.shift();
+        n++;
+        j.ack = e.seq;
+        j.aim = e.aim;
+        j.relDemande = e.rel;
+        bougerJoueur(j, e, dt, j.st);
+        if (j.evRoll) { j.evRoll = 0; this.ev.push({ k: 'roll', id: j.id, x: r1(j.x), y: r1(j.y) }); }
+        if (e.fire && j.cd <= 0 && j.roll <= 0 && j.res >= j.st.coutTir) {
+          j.cd = j.st.cadence; j.res -= j.st.coutTir; j.resD = 0.45; j.tir = 0.2;
+          this.tirer(j, j.aim);
+          const c = Math.cos(j.aim), s = Math.sin(j.aim);
+          this.ev.push({ k: 'shoot', id: j.id, x: r1(j.x + c * 20), y: r1(j.y + s * 20), ang: r2(j.aim) });
+        }
+        e.pw.forEach((v, i) => v && this.lancerPouvoir(j, i, e));
+        if (e.use >= 0) this.utiliser(j, e.use);
+      }
+      if (j.st.regenPV > 0) j.hp = Math.min(j.st.pvMax, j.hp + j.st.regenPV * dt);
+    }
+  }
+
+  stepFleches(dt) {
+    const b = this.boss;
+    for (let i = this.fleches.length - 1; i >= 0; i--) {
+      const a = this.fleches[i];
+      a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; a.dist += hyp(a.vx, a.vy) * dt;
+      let fin = a.life <= 0;
+      if (a.x < A.x0 || a.x > A.x1 || a.y < A.y0 || a.y > A.y1) { fin = true; this.ev.push({ k: 'spark', x: r1(cl(a.x, A.x0, A.x1)), y: r1(cl(a.y, A.y0, A.y1)) }); }
+      if (!fin && dansPilier(a.x, a.y)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y) }); }
+      if (!fin) for (const m of this.mobs) {
+        if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + 4 || (a.perce && a.perce.has(m.id))) continue;
+        m.hp -= this.degatsFleche(a); m.hurt = 0.12; m.x += a.vx * 0.02; m.y += a.vy * 0.02;
+        if (a.lent) m.lent = a.lent;
+        m.tueur = a.own;
+        this.toucheEnnemi(a);
+        this.ev.push({ k: 'hit', x: r1(a.x), y: r1(a.y), ang: r2(a.ang) });
+        if (a.perce) a.perce.add(m.id); else { fin = true; break; }
+      }
+      if (!fin && b && b.dead <= 0 && b.z < 30 && hyp(a.x - b.x, a.y - b.y) < b.r + 4 && !(a.perce && a.perce.has('b'))) {
+        b.hp -= this.degatsFleche(a); b.hurt = 0.1;
+        if (a.lent) b.lent = a.lent * 0.5;
+        this.toucheEnnemi(a);
+        this.ev.push({ k: 'bhit', x: r1(a.x), y: r1(a.y), ang: r2(a.ang) });
+        if (a.perce) a.perce.add('b'); else fin = true;
+        if (b.hp <= 0) this.tuerBoss();
+      }
+      // Tir ami : la flèche touche aussi les autres joueurs
+      if (!fin) for (const j of this.joueurs.values()) {
+        if (j.id === a.own || j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= j.r + 3) continue;
+        if (this.blesserJoueur(j, this.degatsFleche(a) * this.regles.tirAmi, a.x - a.vx * 0.05, a.y - a.vy * 0.05, true)) {
+          if (a.lent) j.lent = a.lent * 0.5;
+          this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: a.own, a: j.id });
+          fin = true; break;
+        }
+      }
+      if (fin) this.fleches.splice(i, 1);
+    }
+  }
+
+  stepZones(dt) {
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i];
+      if (z.delai > 0) { z.delai -= dt; continue; }
+      z.tm -= dt;
+      const d = z.dps * dt;
+      for (const m of this.mobs) if (hyp(m.x - z.x, m.y - z.y) < z.r + m.r) { m.hp -= d; m.hurt = 0.05; }
+      const b = this.boss;
+      if (b && b.dead <= 0 && b.z < 30 && hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hp -= d; b.hurt = 0.05; if (b.hp <= 0) this.tuerBoss(); }
+      for (const j of this.joueurs.values()) if (j.etat === 'ok' && j.roll <= 0 && hyp(j.x - z.x, j.y - z.y) < z.r) j.hp = Math.max(1, j.hp - d * this.regles.tirAmi * 0.5);
+      if (z.tm <= 0) this.zones.splice(i, 1);
+    }
+  }
+
+  stepApparitions(dt) {
+    const c = this.confEpisode(), n = Math.max(1, this.joueurs.size);
+    this.spawnT -= dt;
+    if (this.phase === 'vague') {
+      const max = c.vague.maxEnVie + (n - 1);
+      if (this.spawnT <= 0 && this.aSpawner > 0 && this.mobs.length < max) {
+        this.spawnT = c.vague.intervalle; this.aSpawner--; this.apparaitre(c);
+      }
+      if (this.aSpawner <= 0 && this.mobs.length === 0) {
+        if (!this.attenteBoss) { this.attenteBoss = 2.5; this.ev.push({ k: 'annonce', t: 'Le Gardien se réveille…' }); }
+        this.attenteBoss -= dt;
+        if (this.attenteBoss <= 0) { this.attenteBoss = 0; this.creerBoss(c, n); }
+      }
+    } else if (this.boss && this.boss.dead <= 0) {
+      const p = c.boss.squelettesPendant, max = p.maxEnVie + (n - 1);
+      if (this.spawnT <= 0 && this.mobs.length < max) { this.spawnT = p.intervalle; this.apparaitre(c); }
+    }
+  }
+
+  apparaitre(c) {
+    const s = this.d.episodes.monstres.squelette, g = PORTES[Math.floor(this.alea() * PORTES.length)];
+    const pv = s.pv * c.mult;
+    this.mobs.push({ id: this.nid++, x: g.x, y: g.y, r: s.rayon, hp: pv, max: pv, cd: 0.8, atk: 0, hurt: 0, face: 0, lent: 0 });
+    this.ev.push({ k: 'spawn', x: g.x, y: g.y });
+  }
+
+  creerBoss(c, n) {
+    const g = this.d.episodes.monstres.gardien;
+    const pv = Math.round(c.boss.pv * (1 + c.boss.pvParJoueurEnPlus * (n - 1)) * c.mult);
+    this.boss = { x: 720, y: 280, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
+      hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult };
+    this.phase = 'boss'; this.phaseT = 0; this.spawnT = c.boss.squelettesPendant.intervalle;
+    this.ev.push({ k: 'spawn', x: 720, y: 280, big: 1 }, { k: 'phase', phase: 'boss' });
+  }
+
+  tuerBoss() {
+    const b = this.boss;
+    b.hp = 0; b.dead = 4; b.z = 0;
+    this.ev.push({ k: 'bossdie', x: r1(b.x), y: r1(b.y) });
+    for (const m of this.mobs) m.hp = 0;
+    this.zones = [];
+    this.phase = 'victoire'; this.phaseT = 0;
+    this.ev.push({ k: 'phase', phase: 'victoire' });
+    // Les joueurs à terre se relèvent pour la suite
+    for (const j of this.joueurs.values()) {
+      j.profil.episode = Math.max(j.profil.episode || 1, this.episode + 1);
+      if (j.etat !== 'ok') { j.etat = 'ok'; j.hp = j.st.pvMax * this.regles.pvRelever; }
+      this.surProfil(j.id, j.profil);
+    }
+  }
+
+  stepMobs(dt) {
+    const s = this.d.episodes.monstres.squelette, mult = this.confEpisode().mult;
+    for (let i = this.mobs.length - 1; i >= 0; i--) {
+      const m = this.mobs[i];
+      if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id }); this.mobs.splice(i, 1); continue; }
+      m.cd -= dt; m.atk -= dt; m.hurt -= dt; m.lent -= dt;
+      const p = this.plusProche(m.x, m.y);
+      if (!p) continue;
+      const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
+      m.face = Math.atan2(dy, dx);
+      const v = s.vitesse * (m.lent > 0 ? 0.45 : 1);
+      if (d > m.r + p.r + 4 && m.hurt <= 0) { m.x += dx / d * v * dt; m.y += dy / d * v * dt; }
+      for (const o of this.mobs) if (o !== m) {
+        const ex = m.x - o.x, ey = m.y - o.y, e = hyp(ex, ey);
+        if (e < 24 && e > 0) { m.x += ex / e * (24 - e) * 0.5; m.y += ey / e * (24 - e) * 0.5; }
+      }
+      collision(m);
+      if (d < m.r + p.r + s.portee && m.cd <= 0) { m.cd = s.cadence; m.atk = 0.25; this.blesserJoueur(p, s.degats * mult, m.x, m.y); }
+    }
+  }
+
+  stepBoss(dt) {
+    const b = this.boss;
+    if (!b) return;
+    const g = this.d.episodes.monstres.gardien;
+    b.hurt -= dt; b.lent -= dt;
+    if (b.dead > 0) { b.dead -= dt; return; }
+    const lent = b.lent > 0 ? 0.6 : 1;
+    let p = this.joueurs.get(b.cible);
+    if (!p || p.etat !== 'ok') { p = this.plusProche(b.x, b.y); b.cible = p ? p.id : null; }
+    if (!p) { b.st = b.st === 'leap' ? b.st : 'walk'; }
+    const dx = p ? p.x - b.x : 0, dy = p ? p.y - b.y : 0, d = hyp(dx, dy) || 1;
+    switch (b.st) {
+      case 'walk':
+        if (!p) break;
+        b.face = tourner(b.face, Math.atan2(dy, dx), dt * 3);
+        if (d > b.r + p.r + 6) { b.x += Math.cos(b.face) * g.vitesse * lent * dt; b.y += Math.sin(b.face) * g.vitesse * lent * dt; }
+        for (const j of this.joueurs.values()) if (j.etat === 'ok' && hyp(j.x - b.x, j.y - b.y) < b.r + j.r + 6) this.blesserJoueur(j, g.degatsContact * b.mult, b.x, b.y);
+        b.tm -= dt * lent;
+        if (b.tm <= 0) {
+          const proche = this.plusProche(b.x, b.y), dp = proche ? hyp(proche.x - b.x, proche.y - b.y) : 1e9;
+          if (dp < 150) { b.st = 'swind'; b.tm = 0.75; b.ar = g.tourbillon.rayon; }
+          else { b.st = 'wind'; b.tm = 0.9; b.tx = cl(p.x, A.x0 + 40, A.x1 - 40); b.ty = cl(p.y, A.y0 + 40, A.y1 - 40); b.ar = g.saut.rayon; }
+        }
+        break;
+      case 'wind':
+        b.face = tourner(b.face, Math.atan2(b.ty - b.y, b.tx - b.x), dt * 6);
+        b.tm -= dt;
+        if (b.tm <= 0) { b.st = 'leap'; b.tm = 0.45; b.sx = b.x; b.sy = b.y; }
+        break;
+      case 'leap': {
+        b.tm -= dt;
+        const k = cl(1 - b.tm / 0.45, 0, 1);
+        b.x = b.sx + (b.tx - b.sx) * k; b.y = b.sy + (b.ty - b.sy) * k; b.z = Math.sin(k * Math.PI) * 90;
+        if (b.tm <= 0) { b.z = 0; this.impact(b.tx, b.ty, b.ar, g.saut.degats * b.mult); b.st = 'rec'; b.tm = 0.9; }
+        break;
+      }
+      case 'swind':
+        b.tm -= dt;
+        if (b.tm <= 0) { this.impact(b.x, b.y, b.ar, g.tourbillon.degats * b.mult); b.st = 'rec'; b.tm = 0.7; }
+        break;
+      case 'rec':
+        b.tm -= dt;
+        if (b.tm <= 0) {
+          b.st = 'walk'; b.tm = this.rnd(1.3, 2.6);
+          // Change de cible de temps en temps pour répartir la pression en coop
+          const actifs = this.joueursActifs();
+          if (actifs.length > 1 && this.alea() < 0.4) b.cible = actifs[Math.floor(this.alea() * actifs.length)].id;
+        }
+        break;
+    }
+    if (b.st !== 'leap') collision(b);
+  }
+
+  // ---------- état envoyé aux clients ----------
+  instantane() {
+    const b = this.boss;
+    return {
+      tick: this.tick, h: r2(this.temps), ph: this.phase, pt: r1(this.phaseT), ep: this.episode,
+      rest: this.phase === 'vague' ? this.aSpawner + this.mobs.length : 0,
+      j: [...this.joueurs.values()].map(j => ({
+        id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res), rm: j.st.ressourceMax,
+        ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
+        iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? 1 : 0,
+      })),
+      m: this.mobs.map(m => ({ id: m.id, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0 })),
+      b: b && { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
+        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0 },
+      f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
+      z: this.zones.map(z => ({ id: z.id, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0 })),
+    };
+  }
+
+  // Partie propre à un joueur (accusé de réception des entrées, recharges, inventaire, level up)
+  perso(id) {
+    const j = this.joueurs.get(id);
+    if (!j) return null;
+    const inv = (j.profil.choix || []).filter(o => this.d.objetsParId[o]?.type === 'consommable');
+    return {
+      ack: j.ack, cd: j.cds.map(r2), pv: j.pv.map(p => p.id), pvc: j.pv.map(p => r1(p.cooldown * j.st.cooldown)),
+      inv: inv.map((o, i) => [o, j.conso.has(i) ? 1 : 0]), lv: j.lv && !j.lv.fait ? { c: j.lv.choix, r: j.lv.relances } : null,
+      st: { v: j.st.vitesse, rd: j.st.rouladeDuree, rv: j.st.rouladeVitesse, rc: j.st.rouladeCout, rm: j.st.ressourceMax, rr: j.st.regenRessource },
+      niv: j.profil.niveau || 1,
+    };
+  }
+}

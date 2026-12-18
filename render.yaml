@@ -1,0 +1,12 @@
+# Déploiement Render (Blueprint) : un service web Node qui sert le client et le WebSocket /ws
+services:
+  - type: web
+    name: deeper-in-the-dungeon
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /sante
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
