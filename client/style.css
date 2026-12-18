@@ -19,7 +19,7 @@ button { background: #241d2e; color: var(--texte); border: 1px solid var(--bord)
 button:hover:not(:disabled) { border-color: var(--or); }
 button:disabled { opacity: .45; cursor: default; }
 button.principal { background: #5a2a1a; border-color: #8a4a2a; color: #ffe8c8; }
-button.lien { background: none; border: none; color: var(--pale); text-decoration: underline; padding: 4px; font-size: 13px; }
+button.lien, a.lien { text-align: center;  background: none; border: none; color: var(--pale); text-decoration: underline; padding: 4px; font-size: 13px; }
 .ligne { display: flex; gap: 8px; }
 .ligne > * { flex: 1; }
 .info { color: var(--pale); margin: 0; font-size: 14px; }
@@ -68,3 +68,19 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 #ping { position: absolute; right: 12px; bottom: 8px; color: #fff6; font: 11px sans-serif; }
 #noms { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 #noms span { position: absolute; transform: translate(-50%, -100%); font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 2px #000; white-space: nowrap; }
+
+/* Compteur FPS */
+#fps { position: fixed; top: 8px; right: 10px; z-index: 20; pointer-events: none; white-space: pre; text-align: right;
+  font: 12px/1.35 ui-monospace, monospace; color: #fff; background: #000a; padding: 4px 8px; border-radius: 4px; }
+#fps.bon { color: #7be07b; } #fps.moyen { color: #ffd060; } #fps.mauvais { color: #ff6a5a; }
+
+/* Banc d'essai */
+#banc { position: fixed; top: 64px; right: 10px; z-index: 15; width: 400px; max-height: calc(100vh - 80px); overflow: auto;
+  background: #15111cee; border: 1px solid var(--bord); border-radius: 8px; padding: 14px; display: grid; gap: 10px; font-size: 14px; }
+#banc h2 { font-size: 20px; }
+#banc button { padding: 7px 10px; }
+#banc table { width: 100%; border-collapse: collapse; font: 12px ui-monospace, monospace; }
+#banc th, #banc td { padding: 3px 4px; text-align: right; border-bottom: 1px solid #ffffff14; }
+#banc th { color: var(--pale); font-weight: normal; }
+#banc tr.bon td { color: #7be07b; } #banc tr.moyen td { color: #ffd060; } #banc tr.mauvais td { color: #ff6a5a; }
+#banc a.lien { color: var(--pale); font-size: 13px; text-align: center; }

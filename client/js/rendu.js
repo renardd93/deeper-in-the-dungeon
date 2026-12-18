@@ -161,6 +161,18 @@ export function creerRendu(scene3d) {
     const mixer = new T3.AnimationMixer(m), acts = {}; for (const c of pret.gardien.animations) acts[c.name] = mixer.clipAction(c);
     GD = { mixer, acts, cur: '', lock: null, mats, prev: '', atk: '', px: 0, py: 0 }; mixJouer(GD, 'Idle');
   }
+  // Gardiens supplémentaires (banc d'essai de performances : le jeu n'en a qu'un)
+  const gardiensSupp = new Map();
+  function creerGardienSupp() {
+    const gp = new T3.Group(); gp.scale.setScalar(1.15);
+    if (pret.gardien) {
+      const m = SkeletonUtils.clone(pret.gardien.scene), mats = {};
+      m.traverse(o => { if (o.isMesh) o.material = o.material.clone(); }); prepGLB(m, mats); m.rotation.y = Math.PI / 2; gp.add(m);
+      const mixer = new T3.AnimationMixer(m), acts = {}; for (const c of pret.gardien.animations) acts[c.name] = mixer.clipAction(c);
+      gp.userData.G = { mixer, acts, cur: '', lock: null }; mixJouer(gp.userData.G, 'Walk', { ts: 1.1, fade: 0 });
+    } else gp.add(mesh(new T3.DodecahedronGeometry(1.25, 0), mat(0x2c2436, { metalness: 0.55 }), 0, 2.4, 0));
+    sc.add(gp); return gp;
+  }
   let BgPrim = null;
   function gardienSecours() {
     if (BgPrim) return; BgPrim = new T3.Group();
@@ -354,6 +366,17 @@ export function creerRendu(scene3d) {
     if (tele) { const s = tele.r / U; tRing.visible = tFill.visible = true; tRing.position.set(tx(tele.x), 0.05, tz(tele.y)); tRing.scale.setScalar(s); tFill.position.set(tx(tele.x), 0.04, tz(tele.y)); tFill.scale.setScalar(Math.max(0.01, s * tele.k)); tL.position.set(tx(tele.x), 1.5, tz(tele.y)); tL.intensity = 1 + tele.k * 2; }
     else { tRing.visible = tFill.visible = false; tL.intensity = 0; }
 
+    // Gardiens supplémentaires (banc d'essai)
+    const vg = new Set();
+    for (const g of E.bs || []) {
+      vg.add(g.id);
+      let o = gardiensSupp.get(g.id);
+      if (!o) { o = creerGardienSupp(); gardiensSupp.set(g.id, o); }
+      o.position.set(tx(g.x), 0, tz(g.y)); o.rotation.y = -g.f;
+      if (o.userData.G) o.userData.G.mixer.update(dt);
+    }
+    for (const [id, o] of gardiensSupp) if (!vg.has(id)) { gardiensSupp.delete(id); sc.remove(o); }
+
     // Flèches
     const vf = new Set();
     for (const f of E.f) { vf.add(f.id); const o = fleche(f.id, f.k); o.position.set(tx(f.x), 1.1, tz(f.y)); o.rotation.y = -f.a; }
@@ -383,6 +406,9 @@ export function creerRendu(scene3d) {
     r.render(sc, cam);
   }
 
+  // Coût de la dernière image : appels de dessin, triangles, géométries/textures en mémoire GPU
+  const infos = () => ({ appels: r.info.render.calls, triangles: r.info.render.triangles, geometries: r.info.memory.geometries, textures: r.info.memory.textures });
+
   // Animation locale immédiate du tir (le joueur local n'attend pas le serveur pour voir son geste)
   function tirLocal(id) { const a = archers.get(id); if (a && a.mixer) arJouer(a, 'h', 'Shoot', { once: true, fade: 0.05, t0: 0.24, ts: 1.15 }); }
 
@@ -396,5 +422,5 @@ export function creerRendu(scene3d) {
     if (!rc.ray.intersectPlane(plan, pt)) return null; return { x: pt.x * U + W / 2, y: pt.z * U + H / 2 };
   }
   taille();
-  return { image, evenement, vider, versMonde, versEcran, tirLocal, chargement, el: r.domElement, recentrer: () => { premier = true; } };
+  return { image, evenement, vider, versMonde, versEcran, tirLocal, chargement, infos, el: r.domElement, recentrer: () => { premier = true; } };
 }

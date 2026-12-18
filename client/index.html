@@ -13,6 +13,12 @@
 <!-- Noms au-dessus des têtes -->
 <div id="noms"></div>
 
+<!-- Compteur d'images par seconde (F2 pour masquer) -->
+<div id="fps" aria-live="off"></div>
+
+<!-- Banc d'essai de performances (/?banc) -->
+<section id="banc" hidden></section>
+
 <!-- Accueil -->
 <section id="accueil" class="ecran">
   <div class="carte">
@@ -31,8 +37,10 @@
       <p><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer · souris viser · clic gauche tirer · <kbd>Espace</kbd> roulade (invincible)</p>
       <p>Pouvoirs : clic droit ou <kbd class="k-p0">A</kbd>, <kbd class="k-p1">E</kbd>, <kbd class="k-p2">R</kbd>, <kbd class="k-p3">C</kbd> · consommables <kbd>1</kbd>…<kbd>9</kbd> · relever un allié : maintenir <kbd class="k-rel">F</kbd></p>
       <p>Le tir ami est actif : attention à vos alliés.</p>
+      <p><kbd>F2</kbd> affiche ou masque le compteur d'images par seconde.</p>
     </details>
     <button id="reinit" class="lien">Recommencer avec un nouveau personnage</button>
+    <a class="lien" href="/?banc">Banc d'essai des performances</a>
   </div>
 </section>
 

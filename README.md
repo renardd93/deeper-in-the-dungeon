@@ -58,6 +58,8 @@ client/modeles/     modèles GLB (archer, squelette, gardien, arène) générés
 ```bash
 npm test                              # simulation + partie réseau à 2 joueurs
 node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), captures dans /tmp/shots
+node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)
+node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
 ```
 
 ## Déploiement Render
@@ -65,3 +67,9 @@ node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), 
 Le fichier `render.yaml` décrit le service : sur Render, **New → Blueprint**, choisis ce dépôt.
 Render fournit `PORT` et le HTTPS ; le client se connecte en `wss://` automatiquement.
 En offre gratuite, le service s'endort après 15 min sans visite (premier chargement lent).
+
+## Performances
+
+- Compteur FPS en haut à droite (FPS, temps moyen et pire image, temps JS, appels de dessin, triangles). <kbd>F2</kbd> le masque.
+- Banc d'essai : ouvrir `/?banc` (lien sur l'accueil). Boutons +10 squelettes / +1 Gardien, ou « Montée automatique »
+  qui mesure chaque palier 4 s et s'arrête sous 15 FPS (`/?banc=auto&seuil=0` pour aller jusqu'au bout).
