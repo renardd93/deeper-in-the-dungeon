@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
-import { DT } from '../shared/arene.js';
+import { DT, CENTRE } from '../shared/arene.js';
 
 const d = chargerDonnees();
 const profil = () => ({ perso: 'archer', niveau: 1, choix: [] });
@@ -65,7 +65,7 @@ test('tir ami : une flèche blesse un allié (dégâts réduits)', () => {
   P.entree('j0', { seq: 1, aim: 0, fire: true });
   for (let i = 0; i < 15; i++) P.step(DT);
   assert.ok(b.hp < b.st.pvMax, 'l\'allié a perdu des PV');
-  assert.equal(Math.round(b.st.pvMax - b.hp), Math.round(a.st.degats * d.episodes.regles.tirAmi));
+  assert.equal(Math.round(b.st.pvMax - b.hp), Math.round(a.st.degats * d.episodes.regles.tirAmi * 100 / (100 + b.st.armure)));   // le choix de level up est aléatoire : armure possible
 });
 
 test('joueur à terre relevé par un allié qui maintient la touche', () => {
@@ -106,6 +106,16 @@ test('boss scalé au nombre de joueurs, victoire puis level up de l\'épisode su
   for (let i = 0; i < 30 * (d.episodes.regles.delaiVictoire + 0.5); i++) P3.step(DT);
   assert.equal(P3.phase, 'niveau');
   assert.equal(P3.episode, 2);
+});
+
+test('le Gardien apparaît au centre du pentagramme sans blesser aussitôt un joueur qui s\'y trouve', () => {
+  const P = partieA(1), j = P.joueurs.get('j0');
+  j.x = CENTRE.x + 5; j.y = CENTRE.y; j.inv = 0;
+  P.mobs = []; P.creerBoss(P.confEpisode(), 1);
+  assert.deepEqual([P.boss.x, P.boss.y], [CENTRE.x, CENTRE.y]);
+  const hp = j.hp;
+  for (let i = 0; i < 30; i++) P.step(DT);
+  assert.equal(j.hp, hp);
 });
 
 test('pouvoirs : la volée tire plusieurs flèches et part en recharge', () => {

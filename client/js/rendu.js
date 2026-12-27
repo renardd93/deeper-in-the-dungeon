@@ -339,16 +339,19 @@ export function creerRendu(scene3d) {
     if (b) {
       if (!GD) gardienSecours();
       Bg.position.set(tx(b.x), b.z / U, tz(b.y)); Bg.rotation.y = -b.f;
+      // Durée de l'état en cours. Un serveur pas encore redémarré ne l'envoie pas : sans valeur de repli,
+      // l'intensité de la lumière d'annonce vaudrait NaN et tout l'écran deviendrait noir.
+      const duree = b.td > 0 ? b.td : 1, avance = Math.min(1, Math.max(0, 1 - b.tm / duree));
       if (b.d <= 0) {
-        if (b.st === 'wind') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 - b.tm / b.td };
+        if (b.st === 'wind') tele = { x: b.tx, y: b.ty, r: b.ar, k: avance };
         else if (b.st === 'leap') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 };
-        else if (b.st === 'swind') tele = { x: b.x, y: b.y, r: b.ar, k: 1 - b.tm / b.td };
+        else if (b.st === 'swind') tele = { x: b.x, y: b.y, r: b.ar, k: avance };
       }
       if (GD) {
         const G = GD, st = b.d > 0 ? 'dead' : b.st, ch = st !== G.prev;
         if (ch) {
           // Chaque animation d'attaque est calée sur la durée réelle de l'état
-          const cale = n => (G.acts[n] ? G.acts[n].getClip().duration / b.td : 1);
+          const cale = n => (G.acts[n] ? G.acts[n].getClip().duration / duree : 1);
           if (st === 'dead') mixJouer(G, 'Death', { once: true, fade: 0.1 });
           else if (st === 'wind') { G.atk = 'leap'; mixJouer(G, 'LeapWind', { once: true, ts: cale('LeapWind'), fade: 0.12 }); }
           else if (st === 'leap') mixJouer(G, 'Leap', { once: true, ts: cale('Leap'), fade: 0.05 });
