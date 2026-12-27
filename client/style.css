@@ -8,7 +8,7 @@ html, body { margin: 0; height: 100%; background: var(--fond); color: var(--text
 .ecran { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(20,12,28,.75), rgba(5,4,8,.95)); z-index: 10; }
 .ecran.voile { background: rgba(5,4,8,.78); }
 #menu { z-index: 12; }
-.carte { width: min(420px, 92vw); background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 28px; box-shadow: 0 20px 60px #000a; display: grid; gap: 14px; }
+.carte { width: min(420px, 92vw); background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 24px 28px; max-height: 100vh; overflow: auto; box-shadow: 0 20px 60px #000a; display: grid; gap: 14px; }
 .large { width: min(980px, 94vw); text-align: center; display: grid; gap: 14px; justify-items: center; }
 h1, h2 { margin: 0; color: var(--or); font-weight: normal; letter-spacing: .04em; }
 h1 { font-size: 30px; text-align: center; }
@@ -34,6 +34,14 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .joueurs .etat { color: var(--pale); font-size: 13px; }
 .joueurs .etat.ok { color: var(--vert); }
 
+.persos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.persos button { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; text-align: left; align-content: start; background: #0c0a10; padding: 10px 12px; }
+.persos button[aria-pressed="true"] { border-color: var(--or); background: #2a1c14; box-shadow: inset 0 0 0 1px var(--or); }
+.persos .nom { font-size: 17px; } .persos .pv { color: #ff9a8a; font-size: 13px; align-self: center; }
+.persos .desc { grid-column: 1 / -1; color: var(--pale); font-size: 12.5px; line-height: 1.3; }
+.persos .talents { grid-column: 1 / -1; margin: 0; display: grid; gap: 3px; color: var(--pale); font-size: 12.5px; line-height: 1.3; }
+.persos .talents b { color: var(--texte); font-weight: normal; }
+
 .choix { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; width: 100%; }
 .choix button { display: grid; gap: 8px; text-align: left; padding: 18px; background: var(--carte); min-height: 170px; align-content: start; }
 .choix button:hover { transform: translateY(-2px); }
@@ -50,7 +58,7 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .barre { position: relative; height: 12px; background: #0008; border: 1px solid #0009; border-radius: 3px; overflow: hidden; margin-top: 4px; }
 .barre i { position: absolute; inset: 0 auto 0 0; width: 100%; transition: width .12s; }
 #boss .barre { height: 14px; } #boss-pv { background: linear-gradient(#d03030, #801818); }
-#moi { position: absolute; left: 20px; bottom: 20px; width: 320px; display: grid; gap: 6px; }
+#moi { position: absolute; left: 20px; bottom: 20px; width: 330px; display: grid; gap: 6px; }
 #moi .barre.pv { height: 18px; } #pv { background: linear-gradient(#d84a4a, #902020); }
 #pv-t { position: absolute; inset: 0; font: bold 12px/18px sans-serif; text-align: center; color: #fff; text-shadow: 0 1px 2px #000; }
 #res { background: linear-gradient(#e0c050, #a08020); }
@@ -59,6 +67,7 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .slot .cd { position: absolute; inset: auto 0 0 0; background: #000b; }
 .slot .t { position: relative; }
 .slot kbd { position: absolute; top: 2px; left: 2px; font-size: 10px; min-width: 1.3em; }
+.slot.roulade { border-color: #4a4a6a; }
 .slot.vide { opacity: .35; }
 .slot.cons { width: 46px; height: 46px; border-color: #3a5a3a; }
 #allies { position: absolute; left: 20px; top: 20px; display: grid; gap: 8px; width: 200px; }

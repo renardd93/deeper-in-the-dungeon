@@ -49,10 +49,17 @@ export function dansPilier(x, y, ar = ARENES.arene_ep1) {
   return false;
 }
 
+/** Lance la charge du barbare dans la direction visée (serveur et prédiction client). Faux si elle est impossible. */
+export function demarrerCharge(p, aim, duree, vitesse) {
+  if (p.roll > 0 || p.charge > 0 || p.imm > 0) return false;
+  p.charge = duree; p.chargeV = vitesse; p.rx = Math.cos(aim); p.ry = Math.sin(aim);
+  return true;
+}
+
 /**
  * Applique une entrée (une période de 1/30 s) au joueur : roulade, marche, recul, collisions,
  * récupération de la ressource. Même code sur le serveur (autorité) et le client (prédiction).
- * p : {x,y,r,roll,rx,ry,kx,ky,res,resD,lent,lentK,imm}  e : {mx,my,aim,roll}  s : stats calculées du joueur
+ * p : {x,y,r,roll,rollCd,charge,chargeV,rx,ry,kx,ky,res,resD,lent,lentK,imm}  e : {mx,my,aim,roll}  s : stats calculées du joueur
  * lent : temps de ralentissement restant (lentK : facteur de vitesse) ; imm : temps d'immobilisation restant
  * (englué dans une toile : ni marche ni roulade, mais on peut encore viser et tirer).
  */
@@ -62,11 +69,16 @@ export function bougerJoueur(p, e, dt, s, ar) {
   const l = hyp(mx, my);
   if (l > 0) { mx /= l; my /= l; }
   const lent = p.lent > 0 ? p.lentK || 0.6 : 1;
-  if (p.roll > 0) {
+  if (p.rollCd > 0) p.rollCd -= dt;
+  if (p.charge > 0) {          // charge du barbare : ligne droite, ni marche ni roulade
+    p.charge -= dt;
+    p.x += p.rx * p.chargeV * dt; p.y += p.ry * p.chargeV * dt;
+  } else if (p.roll > 0) {
     p.roll -= dt;
     p.x += p.rx * s.rouladeVitesse * dt; p.y += p.ry * s.rouladeVitesse * dt;
-  } else if (e.roll && !englue && p.res >= s.rouladeCout) {
-    p.roll = s.rouladeDuree; p.res -= s.rouladeCout; p.resD = 0.7;
+  } else if (e.roll && !englue && p.res >= s.rouladeCout && !(p.rollCd > 0)) {
+    p.roll = s.rouladeDuree; p.rollCd = s.rouladeRecharge || 0;
+    if (s.rouladeCout > 0) { p.res -= s.rouladeCout; p.resD = 0.7; }
     p.rx = l ? mx : Math.cos(e.aim); p.ry = l ? my : Math.sin(e.aim);
     p.evRoll = 1;
   } else {

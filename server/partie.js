@@ -1,8 +1,9 @@
 // Simulation autoritaire d'une partie (un salon en jeu). Tourne à tick fixe sur le serveur.
 // Reprend la logique de combat de la maquette (squelettes, Gardien, flèches) en multijoueur.
+// L'archer tire des flèches (stepFleches) ; le barbare frappe au corps à corps (frapper).
 // Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
 
-import { A, cl, hyp, areneDe, collision, dansPilier, bougerJoueur } from '../shared/arene.js';
+import { A, cl, hyp, areneDe, collision, dansPilier, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
 import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes, ouvrirCocon, frapperCocon, seDebattre } from './matriarche.js';
 
@@ -60,6 +61,7 @@ export class Partie {
       id, nom, profil, r: 12, x: 0, y: 0, aim: 0, hp: 1, res: 0, resD: 0, roll: 0, rx: 1, ry: 0, kx: 0, ky: 0,
       inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0, lentK: 0.6, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0,
       boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0, cocon: null, salve: -9, debat: false,
+      rollCd: 0, charge: 0, chargeV: 0, chargeP: null, coup: 0, tourb: null, fracas: null,      // corps à corps (barbare)
     };
     this.joueurs.set(id, j);
     this.recalculer(j);
@@ -84,11 +86,15 @@ export class Partie {
   placer(j, i) {
     const departs = this.arene.departs, p = departs[i % departs.length];
     Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
-      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, salve: -9 });
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, salve: -9, rollCd: 0 });
+    this.interrompre(j);
     j.cds = j.cds.map(() => 0);
     j.conso = new Set();
     this.recalculer(j);
   }
+
+  // Coupe les attaques en cours du barbare (à terre, emballé, nouvel épisode)
+  interrompre(j) { j.charge = j.coup = 0; j.chargeP = j.tourb = j.fracas = null; }
 
   entree(id, e) {
     const j = this.joueurs.get(id);
@@ -109,6 +115,7 @@ export class Partie {
     const talents = j.st.talents;
     const pool = this.d.levelup.objets.filter(o => {
       if (exclure.includes(o.id)) return false;
+      if (o.perso && o.perso !== (j.profil.perso || 'archer')) return false;      // récompense réservée à l'autre personnage
       if (o.sousType === 'pouvoir') return !pouvoirs.has(o.pouvoir) && pouvoirs.size < perso.maxPouvoirs;
       if (o.sousType === 'upgrade') return pouvoirs.has(o.requiert) && !(j.profil.choix || []).includes(o.id);
       if (o.talent) return !talents.has(o.talent);
@@ -208,6 +215,7 @@ export class Partie {
     j.roll = 0;
     j.lent = j.imm = j.poison = 0;
     j.cocon = null;
+    this.interrompre(j);
     this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
   }
 
@@ -249,10 +257,95 @@ export class Partie {
     if (j && j.st.talents.has('vampirisme') && j.etat === 'ok') j.hp = Math.min(j.st.pvMax, j.hp + 1);
   }
 
+  // ---------- corps à corps (barbare) ----------
+  // Passif « Rage » : les dégâts montent à mesure que les PV baissent
+  degatsMelee(j) {
+    const rage = this.d.personnages[j.profil.perso || 'archer'].passif === 'rage' ? this.d.pouvoirs.passifs.rage.bonus : 0;
+    return j.st.degats * (1 + rage * cl(1 - j.hp / j.st.pvMax, 0, 1));
+  }
+
+  /**
+   * Touche tout ce qui se trouve dans un disque ou un secteur : monstres, œufs, cocons, boss et alliés (tir ami).
+   * @param o { x, y, portee, ang, angle (ouverture, absent = tout autour), degats (multiplicateur), recul, lent, deja (Set : une seule touche par cible) }
+   */
+  frapper(j, o) {
+    const d = this.degatsMelee(j) * o.degats, own = { own: j.id };
+    const atteint = (c, cle) => {
+      if (o.deja && o.deja.has(cle)) return false;
+      const dx = c.x - o.x, dy = c.y - o.y, l = hyp(dx, dy);
+      if (l - c.r > o.portee) return false;
+      if (o.angle && l > c.r) {       // une cible large est touchée dès que son bord entre dans l'arc
+        const ecart = Math.abs(((Math.atan2(dy, dx) - o.ang + Math.PI * 3) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI);
+        if (ecart > o.angle / 2 + Math.asin(Math.min(1, c.r / l))) return false;
+      }
+      if (o.deja) o.deja.add(cle);
+      return true;
+    };
+    const vers = c => Math.atan2(c.y - j.y, c.x - j.x);
+    for (const m of this.mobs) {
+      if (m.hp <= 0 || !atteint(m, m.id)) continue;
+      const a = vers(m);
+      m.hp -= d; m.hurt = 0.2; m.tueur = j.id;
+      if (o.recul) { m.x += Math.cos(a) * o.recul; m.y += Math.sin(a) * o.recul; collision(m, this.arene); }
+      if (o.lent) m.lent = o.lent;
+      this.toucheEnnemi(own);
+      this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(a) });
+    }
+    for (const e of this.oeufs) if (e.vol <= 0 && e.hp > 0 && atteint(e, e.id)) { e.hp -= d; this.toucheEnnemi(own); }
+    for (const a of this.joueurs.values()) {
+      if (a === j || a.etat !== 'ok' || !atteint(a, a.id)) continue;
+      if (a.cocon) { this.ev.push({ k: 'cocon', id: a.id, x: r1(a.x), y: r1(a.y) }); frapperCocon(this, a, d); continue; }
+      if (this.blesserJoueur(a, d * this.regles.tirAmi, j.x, j.y, true)) {
+        if (o.lent) this.ralentir(a, o.lent * 0.5, 0.6);
+        this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: j.id, a: a.id });
+      }
+    }
+    const b = this.boss;
+    if (b && b.dead <= 0 && b.z < 30 && atteint(b, 'b')) {
+      const a = vers(b);
+      b.hp -= d; b.hurt = 0.1;
+      if (o.lent) b.lent = o.lent * 0.5;
+      this.toucheEnnemi(own);
+      this.ev.push({ k: 'bhit', x: r1(b.x - Math.cos(a) * b.r), y: r1(b.y - Math.sin(a) * b.r), ang: r2(a) });
+      if (b.hp <= 0) this.tuerBoss();
+    }
+  }
+
+  // Attaques étalées dans le temps : coup de hache armé, tourbillon, charge, fracas
+  stepMelee(j, dt) {
+    const at = this.d.personnages[j.profil.perso || 'archer'].attaque;
+    if (j.coup > 0) {
+      j.coup -= dt;
+      if (j.coup <= 0) this.frapper(j, { x: j.x, y: j.y, portee: j.st.portee, ang: j.aim, angle: at.angle, degats: 1, recul: at.recul });
+    }
+    if (j.tourb) {
+      const t = j.tourb;
+      t.t -= dt; t.suivant -= dt;
+      if (t.suivant <= 0 && t.coups > 0) { t.suivant += t.p.intervalle; t.coups--; this.frapper(j, { x: j.x, y: j.y, portee: t.p.rayon, degats: t.p.degats, recul: 6 }); }
+      if (t.t <= 0) j.tourb = null;
+    }
+    if (j.chargeP) {
+      const { p, deja } = j.chargeP;
+      this.frapper(j, { x: j.x, y: j.y, portee: p.rayon, degats: p.degats, recul: p.recul, deja });
+      if (j.charge <= 0) j.chargeP = null;
+    }
+    if (j.fracas) {
+      const f = j.fracas, p = f.p;
+      f.t -= dt;
+      if (f.t <= 0) {
+        const x = j.x + Math.cos(j.aim) * p.distance, y = j.y + Math.sin(j.aim) * p.distance;
+        j.fracas = null;
+        this.ev.push({ k: 'fracas', x: r1(x), y: r1(y), r: Math.round(p.rayon) });
+        this.frapper(j, { x, y, portee: p.rayon, degats: p.degats, recul: 10, lent: p.lent });
+      }
+    }
+  }
+
   // ---------- pouvoirs et consommables ----------
   lancerPouvoir(j, i, e) {
     const p = j.pv[i];
-    if (!p || j.cds[i] > 0 || j.res < p.cout || j.roll > 0) return;
+    if (!p || j.cds[i] > 0 || j.res < p.cout || j.roll > 0 || j.charge > 0 || j.tourb || j.fracas) return;
+    if (p.id === 'charge' && !demarrerCharge(j, j.aim, p.duree, p.vitesse)) return;      // englué : on ne peut pas charger
     j.cds[i] = p.cooldown * j.st.cooldown;
     j.res -= p.cout;
     j.resD = 0.6;
@@ -276,6 +369,27 @@ export class Partie {
         this.zones.push({ id: this.nid++, x, y, r: p.rayon, delai: p.delai, tm: p.duree, dps: p.degatsParSeconde * j.st.degats / 12, own: j.id });
         break;
       }
+      case 'tourbillon':
+        j.coup = 0;
+        j.tourb = { p, t: p.duree, suivant: 0.05, coups: Math.round(p.duree / p.intervalle) };
+        break;
+      case 'charge':
+        j.coup = 0;
+        j.inv = Math.max(j.inv, p.duree + 0.1);
+        j.chargeP = { p, deja: new Set() };
+        break;
+      case 'fracas':
+        j.coup = 0;
+        j.fracas = { p, t: p.delai };
+        break;
+      case 'cri_de_guerre':
+        for (const o of this.joueurs.values()) {
+          if (o.etat !== 'ok' || hyp(o.x - j.x, o.y - j.y) > p.rayon) continue;
+          o.boosts.criDegats = { v: p.degatsBoost, t: p.duree };
+          o.boosts.criArmure = { v: p.armureBoost, t: p.duree };
+          this.recalculer(o);
+        }
+        break;
     }
     this.ev.push({ k: 'pouvoir', id: j.id, p: p.id, x: r1(j.x), y: r1(j.y), ang: r2(a) });
   }
@@ -363,7 +477,7 @@ export class Partie {
       }
 
       // Emballé : immobilisé jusqu'à l'ouverture du cocon (qui finit par céder tout seul)
-      if (j.cocon) { j.imm = 0.5; j.cocon.t -= dt; if (j.cocon.t <= 0) ouvrirCocon(this, j); }
+      if (j.cocon) { this.interrompre(j); j.imm = 0.5; j.cocon.t -= dt; if (j.cocon.t <= 0) ouvrirCocon(this, j); }
 
       // Entrées en attente : chaque entrée = un pas de 1/30 s (même calcul que la prédiction client).
       // On en applique au plus 2 par tick pour rattraper un retard sans permettre d'accélérer.
@@ -381,15 +495,22 @@ export class Partie {
         j.debat = e.roll;
         if (j.cocon) { j.relDemande = false; if (appui) seDebattre(this, j); continue; }      // ni tir, ni pouvoir, ni objet
         if (j.evRoll) { j.evRoll = 0; this.ev.push({ k: 'roll', id: j.id, x: r1(j.x), y: r1(j.y) }); }
-        if (e.fire && j.cd <= 0 && j.roll <= 0 && j.res >= j.st.coutTir) {
+        if (e.fire && j.cd <= 0 && j.roll <= 0 && j.charge <= 0 && !j.tourb && !j.fracas && j.res >= j.st.coutTir) {
           j.cd = j.st.cadence; j.res -= j.st.coutTir; j.resD = 0.45; j.tir = 0.2;
-          this.tirer(j, j.aim);
-          const c = Math.cos(j.aim), s = Math.sin(j.aim);
-          this.ev.push({ k: 'shoot', id: j.id, x: r1(j.x + c * 20), y: r1(j.y + s * 20), ang: r2(j.aim) });
+          const at = this.d.personnages[j.profil.perso || 'archer'].attaque;
+          if (at.type === 'melee') {      // la hache touche un court instant après le début du geste
+            j.coup = at.delai;
+            this.ev.push({ k: 'coup', id: j.id, x: r1(j.x), y: r1(j.y), ang: r2(j.aim), r: j.st.portee, o: at.angle });
+          } else {
+            this.tirer(j, j.aim);
+            const c = Math.cos(j.aim), s = Math.sin(j.aim);
+            this.ev.push({ k: 'shoot', id: j.id, x: r1(j.x + c * 20), y: r1(j.y + s * 20), ang: r2(j.aim) });
+          }
         }
         e.pw.forEach((v, i) => v && this.lancerPouvoir(j, i, e));
         if (e.use >= 0) this.utiliser(j, e.use);
       }
+      this.stepMelee(j, dt);
       // Vitesse lissée : la Matriarche s'en sert pour anticiper ses tirs
       const k = Math.min(1, dt * 10);
       j.vx += ((j.x - x0) / dt - j.vx) * k; j.vy += ((j.y - y0) / dt - j.vy) * k;
@@ -627,6 +748,8 @@ export class Partie {
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res), rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
+        // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre
+        p: j.profil.perso || 'archer', rt: j.rollCd > 0 ? r2(j.rollCd) : 0, ch: j.charge > 0 ? r2(j.charge) : 0, cv: j.chargeV, tb: j.tourb ? 1 : 0, cg: j.boosts.criDegats ? 1 : 0,
       })),
       m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0 })),
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
@@ -648,7 +771,7 @@ export class Partie {
     return {
       ack: j.ack, cd: j.cds.map(r2), pv: j.pv.map(p => p.id), pvc: j.pv.map(p => r1(p.cooldown * j.st.cooldown)),
       inv: inv.map((o, i) => [o, j.conso.has(i) ? 1 : 0]), lv: j.lv && !j.lv.fait ? { c: j.lv.choix, r: j.lv.relances } : null,
-      st: { v: j.st.vitesse, rd: j.st.rouladeDuree, rv: j.st.rouladeVitesse, rc: j.st.rouladeCout, rm: j.st.ressourceMax, rr: j.st.regenRessource, ri: j.st.regenImmobile },
+      st: { v: j.st.vitesse, rd: j.st.rouladeDuree, rv: j.st.rouladeVitesse, rc: j.st.rouladeCout, rm: j.st.ressourceMax, rr: j.st.regenRessource, ri: j.st.regenImmobile, ro: j.st.rouladeRecharge, ca: j.st.cadence, ct: j.st.coutTir, po: j.st.portee },
       niv: j.profil.niveau || 1,
     };
   }

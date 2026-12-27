@@ -416,3 +416,92 @@ test('araignée venimeuse : variante rare du nid, laisse un nuage à sa mort, ma
   const M = avecMatriarche(1); M.P.ajouterMob('venimeuse', 300, 300); M.P.tuerBoss(); M.P.step(DT);
   assert.deepEqual([M.P.mobs.length, M.P.nappes.length], [0, 0]);
 });
+
+// ---------- le barbare ----------
+function barbares(n = 1, choix = [], opts = {}) {
+  const P = new Partie(d, opts);
+  for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : 'barbare', niveau: 1, choix: i ? [] : [...choix] });
+  for (const j of P.joueurs.values()) j.lv.fait = true;
+  P.step(DT);
+  P.aSpawner = 99; P.spawnT = 1e9;
+  for (const j of P.joueurs.values()) j.inv = 0;
+  return { P, j: P.joueurs.get('j0') };
+}
+const agir = (P, n, e = {}) => { for (let i = 0; i < n; i++) { const j = P.joueurs.get('j0'); P.entree('j0', { seq: j.ack + 1, aim: 0, ...(i ? { ...e, roll: false, pw: [] } : e) }); P.step(DT); } };
+
+test('barbare : plus de PV que l\'archer, et un seul coup touche tout ce qui est dans l\'arc devant lui', () => {
+  const { P, j } = barbares();
+  assert.ok(j.st.pvMax > d.personnages.archer.stats.pvMax);
+  Object.assign(j, { x: 400, y: 300 });
+  const pose = (x, y) => { const m = P.ajouterMob('squelette', x, y); m.hp = 1000; return m; };
+  const devant = [pose(450, 300), pose(430, 260), pose(430, 340)], derriere = pose(350, 300), loin = pose(400 + j.st.portee + 60, 300);
+  agir(P, 1, { fire: true });
+  assert.ok(devant.every(m => m.hp === 1000), 'la hache met un court instant à toucher');
+  agir(P, 4);
+  assert.ok(devant.every(m => Math.abs(m.hp - (1000 - j.st.degats)) < 0.01), 'les trois de devant sont touchés une fois');
+  assert.deepEqual([derriere.hp, loin.hp, P.fleches.length], [1000, 1000, 0]);
+});
+
+test('barbare : roulade gratuite, avec une recharge ; celle de l\'archer ne change pas', () => {
+  const { P, j } = barbares(), c = d.personnages.barbare.roulade;
+  Object.assign(j, { x: 200, y: 440 });
+  agir(P, 1, { roll: true, mx: 1 });
+  assert.ok(j.roll > 0); assert.equal(j.res, j.st.ressourceMax);
+  agir(P, 30); agir(P, 1, { roll: true });
+  assert.ok(j.roll <= 0, 'pas encore rechargée');
+  agir(P, Math.ceil((c.recharge - 1) * 30)); agir(P, 1, { roll: true });
+  assert.ok(j.roll > 0, 'rechargée');
+  const A = partieA(1), a = A.joueurs.get('j0'); a.st.rouladeCout = 25; a.res = 100;
+  for (let k = 0; k < 2; k++) { A.entree('j0', { seq: k * 100 + 1, aim: 0, roll: true }); A.step(DT); assert.ok(a.roll > 0); for (let i = 2; i < 14; i++) { A.entree('j0', { seq: k * 100 + i, aim: 0 }); A.step(DT); } }
+  assert.ok(a.res < 60);
+});
+
+test('barbare : la rage augmente les dégâts quand les PV baissent', () => {
+  const { P, j } = barbares();
+  assert.equal(P.degatsMelee(j), j.st.degats);
+  j.hp = j.st.pvMax / 2;
+  assert.ok(Math.abs(P.degatsMelee(j) - j.st.degats * (1 + d.pouvoirs.passifs.rage.bonus / 2)) < 0.01);
+});
+
+test('barbare : tourbillon tout autour, charge invincible, fracas qui ralentit, cri pour le groupe', () => {
+  const { P, j } = barbares(2, ['p_fracas', 'p_cri']), a = P.joueurs.get('j1'), pw = i => [0, 1, 2, 3].map(k => k === i);
+  assert.deepEqual(j.pv.map(p => p.id), d.personnages.barbare.pouvoirs, 'les pouvoirs du profil viennent du salon');
+  j.profil.pouvoirs = ['tourbillon', 'charge', 'fracas', 'cri_de_guerre']; P.recalculer(j);
+  const [T, C, F, G] = j.pv, pose = (x, y) => { const m = P.ajouterMob('squelette', x, y); m.hp = m.max = 1e5; return m; };
+  Object.assign(j, { x: 400, y: 300 }); Object.assign(a, { x: 800, y: 450 });
+  let l = [pose(440, 300), pose(360, 300)]; j.inv = 1e9;
+  agir(P, 45, { pw: pw(0) });
+  const coups = Math.round(T.duree / T.intervalle);
+  for (const m of l) assert.ok(Math.abs((1e5 - m.hp) / (j.st.degats * T.degats) - coups) < 0.01, 'touché ' + coups + ' fois');
+  P.mobs = []; j.inv = 0; j.res = 100; l = [pose(480, 300)]; const x = j.x, hp = j.hp;
+  agir(P, 1, { pw: pw(1) }); P.blesserJoueur(j, 50, 0, 0); assert.equal(j.hp, hp, 'invincible pendant la charge');
+  agir(P, 12); assert.ok(j.x - x > 150); assert.ok(Math.abs(1e5 - l[0].hp - j.st.degats * C.degats) < 0.01, 'touché une seule fois');
+  P.mobs = []; j.res = 100; j.inv = 1e9; Object.assign(j, { x: 400, y: 300 }); l = [pose(460, 300)];
+  agir(P, 11, { pw: pw(2) }); assert.ok(Math.abs(1e5 - l[0].hp - j.st.degats * F.degats) < 0.01); assert.ok(l[0].lent > 1);
+  Object.assign(a, { x: 450, y: 420 }); const da = a.st.degats, ar = a.st.armure; j.res = 100;
+  agir(P, 1, { pw: pw(3) }); assert.ok(Math.abs(a.st.degats / da - 1 - G.degatsBoost) < 1e-6); assert.equal(a.st.armure, ar + G.armureBoost);
+  agir(P, 30 * G.duree + 2); assert.equal(a.st.degats, da, 'le cri se dissipe');
+});
+
+test('barbare au nid : la hache casse les œufs et ouvre les cocons sans blesser ; tir ami sinon', () => {
+  const { P, j } = barbares(2, [], { episode: 2 }), a = P.joueurs.get('j1');
+  Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 470, y: 460 });
+  P.creerBoss(P.confEpisode(), 2); Object.assign(P.boss, { x: 800, y: 200, z: 0, st: 'rec', tm: 1e9 });
+  P.oeufs = [440, 480].map((x, i) => ({ id: 900 + i, x, y: 430, sx: 0, sy: 0, r: 13, hp: 10, vol: 0, volT: 1, t: 99, mult: 1 }));
+  emballer(P, a); const hp = a.hp; agir(P, 40, { fire: true });
+  assert.equal(P.oeufs.length, 0); assert.equal(a.cocon, null); assert.equal(a.hp, hp);
+  a.inv = 0; j.cd = 0; agir(P, 5, { fire: true });
+  assert.ok(Math.abs(hp - a.hp - j.st.degats * d.episodes.regles.tirAmi) < 0.01, 'tir ami réduit');
+  emballer(P, j); const n = P.boss.hp; agir(P, 10, { fire: true, pw: [true, true] });
+  assert.ok(!j.tourb && !(j.charge > 0) && P.boss.hp === n, 'aucune attaque dans un cocon');
+});
+
+test('récompenses : chacun ne reçoit que celles de son personnage', () => {
+  for (const perso of ['archer', 'barbare']) {
+    const vus = new Set(), P = new Partie(d); const j = P.ajouterJoueur('a', 'A', { perso, niveau: 1, choix: [] });
+    for (let i = 0; i < 300; i++) { j.lv = null; P.genererNiveau(j); assert.equal(j.lv.choix.length, 4); j.lv.choix.forEach(c => vus.add(c)); }
+    assert.ok([...vus].every(c => !d.objetsParId[c].perso || d.objetsParId[c].perso === perso));
+    assert.ok([...vus].some(c => d.objetsParId[c].perso === perso));
+  }
+  for (const o of d.levelup.objets) if (o.pouvoir) assert.equal(o.perso, d.pouvoirs.pouvoirs[o.pouvoir].perso);
+});

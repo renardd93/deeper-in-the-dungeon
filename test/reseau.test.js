@@ -53,6 +53,10 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     await a.attendre(m => m.t === 'erreur' && /prêt/.test(m.m));
     b.envoyer({ t: 'pret', v: true });
     await a.attendre(m => m.t === 'salon' && m.joueurs.find(j => j.id === 'pb')?.pret);
+    // Alice prend le barbare dans le salon : profil nettoyé (une récompense d'archer est refusée), visible par Bob
+    a.envoyer({ t: 'perso', profil: { id: 'autre', nom: 'X', perso: 'barbare', choix: ['arc_long', 'hache_lourde'] } });
+    const vu = await b.attendre(m => m.t === 'salon' && m.joueurs.find(j => j.id === 'pa')?.perso === 'barbare');
+    assert.deepEqual(vu.joueurs.map(j => [j.id, j.nom, j.perso, j.niveau]), [['pa', 'Alice', 'barbare', 2], ['pb', 'Bob', 'archer', 1]]);
     a.envoyer({ t: 'lancer' });
     await Promise.all([a.attendre(m => m.t === 'debut'), b.attendre(m => m.t === 'debut')]);
 
@@ -62,7 +66,7 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     a.envoyer({ t: 'choix', id: sa.moi.lv.c[0] });
     b.envoyer({ t: 'choix', id: sb.moi.lv.c[1] });
     const prof = await a.attendre(m => m.t === 'profil');
-    assert.equal(prof.profil.niveau, 2);
+    assert.equal(prof.profil.niveau, 3); assert.equal(prof.profil.perso, 'barbare');
     await a.attendre(m => m.t === 's' && m.ph === 'vague');
 
     // Alice marche vers l'est pendant ~1 s : le serveur accuse réception et la position change
@@ -70,7 +74,7 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     for (let i = 1; i <= 30; i++) { a.envoyer({ t: 'in', seq: i, mx: 1, my: 0, aim: 0 }); await new Promise(r => setTimeout(r, 33)); }
     const s = await a.attendre(m => m.t === 's' && m.moi.ack === 30, 2000);
     const x1 = s.j.find(j => j.id === 'pa').x;
-    assert.ok(x1 - x0 > 150, `Alice a avancé (${x0} → ${x1})`);
+    assert.ok(x1 - x0 > 145, `Alice a avancé (${x0} → ${x1})`);
     // Bob voit Alice au même endroit
     const vuParB = await b.attendre(m => m.t === 's' && m.tick >= s.tick);
     assert.ok(Math.abs(vuParB.j.find(j => j.id === 'pa').x - x1) < 1);

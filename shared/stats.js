@@ -17,9 +17,13 @@ export function statsJoueur(donnees, profil, boosts = {}) {
   if (boosts.armure) s.armure += boosts.armure;
   if (boosts.degats) s.degats *= 1 + boosts.degats;
   if (boosts.regen) s.regenRessource *= boosts.regen;
+  if (boosts.criDegats) s.degats *= 1 + boosts.criDegats;      // cri de guerre du barbare : se cumule avec les potions
+  if (boosts.criArmure) s.armure += boosts.criArmure;
   s.rouladeDuree = perso.roulade.duree;
   s.rouladeVitesse = perso.roulade.vitesse;
-  s.rouladeCout = perso.roulade.cout - (talents.has('danseur') ? 8 : 0);
+  s.rouladeCout = Math.max(0, perso.roulade.cout - (talents.has('danseur') ? 8 : 0));
+  // Recharge de la roulade (barbare) : 0 = aucune, seule l'endurance la limite (archer)
+  s.rouladeRecharge = Math.max(0, (perso.roulade.recharge || 0) - (talents.has('pied_leger') ? 0.6 : 0)) * s.cooldown;
   s.cadence = perso.attaque.cadence * s.cooldown;
   s.coutTir = perso.attaque.cout;
   s.vitesseProjectile = perso.attaque.vitesseProjectile;
@@ -39,6 +43,7 @@ export function pouvoirsJoueur(donnees, profil) {
       if (a.fleches) p.fleches += a.fleches;
       if (a.cooldown) p.cooldown = Math.max(1, p.cooldown + a.cooldown);
       if (a.rayonMult) p.rayon *= 1 + a.rayonMult;
+      if (a.duree) p.duree += a.duree;
     }
     return p;
   });

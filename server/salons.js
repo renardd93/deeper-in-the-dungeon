@@ -11,8 +11,9 @@ const DELAI_RECONNEXION = 30_000; // une place reste réservée 30 s après une 
 function nettoyerProfil(p, donnees) {
   const persos = donnees.personnages;
   const q = p && typeof p === 'object' ? p : {};
-  const choix = Array.isArray(q.choix) ? q.choix.filter(id => donnees.objetsParId[id]).slice(0, 200) : [];
-  const perso = persos[q.perso] ? q.perso : 'archer';
+  const perso = Object.hasOwn(persos, q.perso) ? q.perso : 'archer';
+  const permis = id => { const o = donnees.objetsParId[id]; return o && (!o.perso || o.perso === perso); };
+  const choix = Array.isArray(q.choix) ? q.choix.filter(permis).slice(0, 200) : [];
   const base = persos[perso].pouvoirs;
   const pouvoirs = [...base];
   for (const id of choix) { const o = donnees.objetsParId[id]; if (o.pouvoir && !pouvoirs.includes(o.pouvoir)) pouvoirs.push(o.pouvoir); }
@@ -79,6 +80,12 @@ export class Salons {
     switch (m.t) {
       case 'in': if (s.partie) s.partie.entree(c.id, m); break;
       case 'pret': j.pret = !!m.v; this.diffuserSalon(s); break;
+      // Changement de personnage dans le salon, avant le lancement
+      case 'perso':
+        if (s.partie) return;
+        j.profil = { ...nettoyerProfil(m.profil, this.d), id: j.id, nom: j.nom };
+        this.diffuserSalon(s);
+        break;
       case 'lancer':
         if (s.hote !== c.id || s.partie) return;
         if (![...s.joueurs.values()].every(o => o.pret || o.id === s.hote)) return this.envoyer(c.ws, { t: 'erreur', m: 'Tout le monde doit être prêt.' });
@@ -108,7 +115,7 @@ export class Salons {
     }
     if (!s.hote || !s.joueurs.get(s.hote)?.connecte) s.hote = j.id;
     c.salon = s; c.id = j.id; s.vide = 0;
-    this.envoyer(c.ws, { t: 'bienvenue', code: s.code, id: j.id, profil: j.profil });
+    this.envoyer(c.ws, { t: 'bienvenue', code: s.code, id: j.id, profil: j.profil, persos: Object.keys(this.d.personnages) });
     if (s.partie) this.envoyer(c.ws, { t: 'debut', ep: s.partie.episode });
     this.diffuserSalon(s);
   }
@@ -155,7 +162,7 @@ export class Salons {
   diffuserSalon(s) {
     const m = JSON.stringify({
       t: 'salon', code: s.code, hote: s.hote, enJeu: !!s.partie, max: this.max,
-      joueurs: [...s.joueurs.values()].map(j => ({ id: j.id, nom: j.nom, pret: j.pret, connecte: j.connecte, niveau: j.profil.niveau || 1 })),
+      joueurs: [...s.joueurs.values()].map(j => ({ id: j.id, nom: j.nom, pret: j.pret, connecte: j.connecte, niveau: j.profil.niveau || 1, perso: j.profil.perso })),
     });
     for (const j of s.joueurs.values()) this.envoyer(j.ws, m);
   }

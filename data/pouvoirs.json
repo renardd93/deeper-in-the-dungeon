@@ -1,11 +1,16 @@
 {
   "passifs": {
-    "oeil_de_faucon": { "nom": "Œil de faucon", "description": "Les flèches qui ont parcouru plus de 300 px infligent 30 % de dégâts en plus.", "distance": 300, "bonus": 0.3 }
+    "oeil_de_faucon": { "nom": "Œil de faucon", "description": "Les flèches qui ont parcouru plus de 300 px infligent 30 % de dégâts en plus.", "distance": 300, "bonus": 0.3 },
+    "rage": { "nom": "Rage", "description": "Plus il est blessé, plus il frappe fort : jusqu'à 50 % de dégâts en plus.", "bonus": 0.5 }
   },
   "pouvoirs": {
     "volee": { "nom": "Volée", "description": "Tire 5 flèches en éventail.", "perso": "archer", "cooldown": 6, "cout": 30, "fleches": 5, "angle": 0.5, "degats": 1 },
     "fleche_percante": { "nom": "Flèche perçante", "description": "Une flèche lourde qui traverse les ennemis et inflige le double de dégâts.", "perso": "archer", "cooldown": 8, "cout": 25, "degats": 2, "vitesse": 900 },
     "pluie_de_fleches": { "nom": "Pluie de flèches", "description": "Une zone sous le curseur reçoit une pluie de flèches pendant 2 s.", "perso": "archer", "cooldown": 12, "cout": 35, "rayon": 85, "duree": 2, "degatsParSeconde": 30, "delai": 0.6 },
-    "fleche_glacante": { "nom": "Flèche glaçante", "description": "Ralentit fortement la cible pendant 3 s.", "perso": "archer", "cooldown": 9, "cout": 20, "degats": 1, "lent": 3 }
+    "fleche_glacante": { "nom": "Flèche glaçante", "description": "Ralentit fortement la cible pendant 3 s.", "perso": "archer", "cooldown": 9, "cout": 20, "degats": 1, "lent": 3 },
+    "tourbillon": { "nom": "Tourbillon", "description": "Tournoie pendant 1,2 s et frappe tout autour de lui, en restant libre de se déplacer.", "perso": "barbare", "cooldown": 7, "cout": 30, "duree": 1.2, "intervalle": 0.3, "rayon": 80, "degats": 0.7 },
+    "charge": { "nom": "Charge", "description": "Fonce droit devant, invincible, et bouscule les ennemis sur son passage.", "perso": "barbare", "cooldown": 8, "cout": 20, "duree": 0.28, "vitesse": 720, "rayon": 30, "degats": 1.5, "recul": 40 },
+    "fracas": { "nom": "Fracas", "description": "Abat sa hache au sol : gros dégâts devant lui, les ennemis touchés sont ralentis 2 s.", "perso": "barbare", "cooldown": 9, "cout": 30, "delai": 0.3, "distance": 55, "rayon": 85, "degats": 2, "lent": 2 },
+    "cri_de_guerre": { "nom": "Cri de guerre", "description": "Lui et ses alliés proches gagnent 25 % de dégâts et 25 d'armure pendant 6 s.", "perso": "barbare", "cooldown": 16, "cout": 25, "rayon": 260, "duree": 6, "degatsBoost": 0.25, "armureBoost": 25 }
   }
 }

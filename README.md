@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. L'archer, deux épisodes : la salle du Gardien, puis le nid de la Matriarche.
+Serveur Node.js autoritaire + client Three.js. Deux personnages (archer et barbare), deux épisodes : la salle du Gardien, puis le nid de la Matriarche.
 
 ## Lancer en local
 
@@ -10,7 +10,7 @@ npm install
 npm start            # http://localhost:3000
 ```
 
-Ouvre la page, choisis un nom, **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
+Ouvre la page, choisis un nom et un personnage (modifiable dans le salon), **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
 En local, `http://localhost:3000/?episode=2` démarre directement à l'épisode 2 (la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
@@ -19,14 +19,28 @@ Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur 
 | Action | Touche |
 | --- | --- |
 | Se déplacer | Z Q S D (ou flèches) |
-| Viser / tirer | souris / clic gauche (on peut tirer en marchant) |
+| Viser / attaquer | souris / clic gauche (on peut attaquer en marchant) |
 | Roulade (invincible) | Espace |
 | Pouvoirs 1 à 4 | clic droit ou A, E, R, C (AZERTY ; touches physiques Q, E, R, C en QWERTY) |
 | Consommables | 1 à 9 (une fois par épisode chacun) |
 | Relever un allié à terre | maintenir F à côté de lui |
 | Menu (reprendre / quitter la partie) | Échap (la partie continue pendant le menu) |
 
-Le tir ami est actif (dégâts réduits de moitié).
+Le tir ami est actif, à la hache aussi (dégâts réduits de moitié).
+
+## Personnages
+
+| | Archer | Barbare |
+| --- | --- | --- |
+| Attaque | flèches | hache, tout ce qui est dans un arc de cercle devant lui |
+| PV | 100 | 160 |
+| Roulade | 25 d'endurance | gratuite, recharge de 2 s |
+| Passif | Œil de faucon : +30 % de dégâts de loin | Rage : jusqu'à +50 % de dégâts quand ses PV baissent |
+| Pouvoirs de départ | Volée, Flèche perçante | Tourbillon, Charge |
+| Pouvoirs à débloquer | Pluie de flèches, Flèche glaçante | Fracas, Cri de guerre |
+
+Plusieurs joueurs peuvent prendre le même personnage. Chaque personnage a sa propre progression (niveau, récompenses, épisode atteint).
+Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; sans ce champ, elle est commune.
 
 ## Déroulé d'un épisode
 
@@ -45,7 +59,7 @@ Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'u
 
 | Attaque | Effet | Parade |
 | --- | --- | --- |
-| Ponte | des œufs partout ; 2 s après leur chute, chacun libère une petite araignée | une flèche détruit un œuf |
+| Ponte | des œufs partout ; 2 s après leur chute, chacun libère une petite araignée | une flèche ou un coup de hache détruit un œuf |
 | Jets de toile | salve de projectiles rapides qui immobilisent (on peut encore viser et tirer) | roulade, ou se cacher derrière une colonne |
 | Saut au plafond | elle disparaît, puis tombe sur un joueur, sans zone annoncée | ne pas rester immobile |
 | Grande toile | zone au sol qui ralentit | en sortir en roulade |
@@ -54,7 +68,7 @@ Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'u
 Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pendant tout le niveau, autant que la grande toile.
 
 - **Furie** : à 50 % de vie, elle crie, le nid s'assombrit et rougeoie. Ensuite ses pauses sont plus courtes et ses attaques s'enchaînent deux par deux.
-- **Cocon** : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent en tirant dessus (sans le blesser). En solo, ou s'il ne reste aucun allié valide, il se débat en martelant la roulade. Le cocon arrête le poison et les jets et réduit les coups de moitié.
+- **Cocon** : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent en tirant ou en frappant dessus (sans le blesser). En solo, ou s'il ne reste aucun allié valide, il se débat en martelant la roulade. Le cocon arrête le poison et les jets et réduit les coups de moitié.
 - **Araignée venimeuse** (verte) : variante rare des petites araignées, laisse un nuage de poison en mourant. À tuer de loin.
 
 ## Architecture
@@ -62,13 +76,14 @@ Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pe
 ```
 server/index.js     HTTP (fichiers statiques, /sante) + WebSocket /ws
 server/salons.js    salons, codes d'invitation, reconnexion, boucle à 30 ticks/s, diffusion de l'état
-server/partie.js    simulation autoritaire : joueurs, flèches, pouvoirs, monstres, Gardien, phases
+server/partie.js    simulation autoritaire : joueurs, flèches, coups de hache, pouvoirs, monstres, Gardien, phases
 server/matriarche.js  boss de l'épisode 2 : attaques, furie, œufs, jets de toile, cocon, nappes de toile et de poison
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up
 client/             page, rendu Three.js (r128), prédiction + interpolation, HUD
 client/modeles/     modèles GLB (archer, squelette, gardien, arène 1) générés avec Blender
+client/js/barbare.js  modèle et animations du barbare, construits en code
 client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
 ```
 
@@ -83,6 +98,7 @@ client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, 
 npm test                              # simulation + partie réseau à 2 joueurs
 node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), captures dans /tmp/shots
 node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par attaque de la Matriarche
+node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)
 node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
 ```

@@ -1,7 +1,7 @@
 // Client : écrans (accueil, salon, level up), connexion WebSocket, entrées clavier/souris,
 // prédiction du joueur local + réconciliation, interpolation des autres entités, HUD.
 
-import { DT, bougerJoueur, areneDe } from '/shared/arene.js';
+import { DT, bougerJoueur, demarrerCharge, areneDe } from '/shared/arene.js';
 import { creerRendu, COULEURS } from './rendu.js';
 import { creerCompteur } from './fps.js';
 
@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retard pour interpoler
 
 // ---------- données de jeu (JSON partagé avec le serveur) ----------
-const [levelup, pouvoirsJ, episodesJ] = await Promise.all(['levelup', 'pouvoirs', 'episodes'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
+const [levelup, pouvoirsJ, episodesJ, PERSOS] = await Promise.all(['levelup', 'pouvoirs', 'episodes', 'personnages'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
 const OBJETS = Object.fromEntries(levelup.objets.map(o => [o.id, o]));
 const POUVOIRS = pouvoirsJ.pouvoirs;
 // Textes de l'épisode en cours, retrouvés par l'arène que le serveur annonce
@@ -20,19 +20,58 @@ const CLE = 'deeper-profil';
 let profil = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || null; } catch { return null; } })();
 if (!profil || !profil.id) profil = { id: (crypto.randomUUID?.() || String(Math.random()).slice(2)), nom: '', perso: 'archer', choix: [], pouvoirs: [], niveau: 1, episode: 1 };
 const ID_PROFIL = profil.id;
+if (!PERSOS[profil.perso]) profil.perso = 'archer';
+// Chaque personnage garde sa propre progression : celle du personnage choisi est au premier niveau du profil
+// (comme dans les sauvegardes d'avant le barbare), celle des autres est rangée dans profil.persos.
+const nouveau = () => ({ choix: [], pouvoirs: [], niveau: 1, episode: 1 });
+function ranger() { const { choix, pouvoirs, niveau, episode } = profil; profil.persos = { ...profil.persos, [profil.perso]: { choix, pouvoirs, niveau, episode } }; }
+function appliquerProfil(p) {
+  if (p.perso !== profil.perso) ranger();      // retour dans une partie commencée avec l'autre personnage
+  Object.assign(profil, p, { id: ID_PROFIL }); sauver();
+}
+function choisirPerso(perso) {
+  if (perso === profil.perso || !PERSOS[perso]) return;
+  ranger();
+  Object.assign(profil, nouveau(), profil.persos[perso], { perso });
+  if (episodeEssai > 0) profil.episode = episodeEssai;
+  sauver(); afficherProgression();
+}
 // Essai en local : /?episode=2 démarre directement à cet épisode, sans rien enregistrer de la partie
 const episodeEssai = ['localhost', '127.0.0.1'].includes(location.hostname) ? Number(new URLSearchParams(location.search).get('episode')) | 0 : 0;
 if (episodeEssai > 0) profil.episode = episodeEssai;
-const sauver = () => episodeEssai > 0 || localStorage.setItem(CLE, JSON.stringify({ ...profil, id: ID_PROFIL }));
+const sauver = () => { if (episodeEssai > 0) return; ranger(); localStorage.setItem(CLE, JSON.stringify({ ...profil, id: ID_PROFIL })); };
 // Identité envoyée au serveur : celle du profil, ou celle de l'onglet si un autre onglet joue déjà avec ce profil
-const profilEnvoye = () => ({ ...profil, id: sessionStorage.getItem('deeper-onglet') || ID_PROFIL });
+const profilEnvoye = () => ({ ...profil, persos: undefined, id: sessionStorage.getItem('deeper-onglet') || ID_PROFIL });
 sauver();
 
 function afficherProgression() {
   const nb = (profil.choix || []).length;
+  const nom = PERSOS[profil.perso].nom;
   $('progression').textContent = nb || profil.episode > 1
-    ? `Archer niveau ${profil.niveau || 1} · prochain épisode : ${profil.episode || 1} · ${nb} récompense${nb > 1 ? 's' : ''}`
-    : 'Nouvel archer · épisode 1';
+    ? `${nom} niveau ${profil.niveau || 1} · prochain épisode : ${profil.episode || 1} · ${nb} récompense${nb > 1 ? 's' : ''}`
+    : `${nom} débutant · épisode 1`;
+  for (const id of ['persos', 's-persos']) majPersos($(id));
+}
+// Choix du personnage (accueil et salon) : une carte par personnage, puis ses pouvoirs de départ
+function majPersos(box) {
+  if (!box.children.length) {
+    for (const [id, p] of Object.entries(PERSOS)) {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.perso = id;
+      const n = document.createElement('span'); n.className = 'nom'; n.textContent = p.nom;
+      const s = document.createElement('span'); s.className = 'pv'; s.textContent = `${p.stats.pvMax} PV`;
+      const d = document.createElement('span'); d.className = 'desc'; d.textContent = p.description;
+      b.append(n, s, d);
+      b.onclick = () => { choisirPerso(id); if (etat.code) envoyer({ t: 'perso', profil: profilEnvoye() }); };
+      box.append(b);
+    }
+    const t = document.createElement('p'); t.className = 'talents'; box.append(t);
+  }
+  for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.perso === profil.perso);
+  const p = PERSOS[profil.perso], pa = pouvoirsJ.passifs[p.passif];
+  const t = box.querySelector('.talents'); t.innerHTML = '';
+  for (const [nom, desc] of [[`${pa.nom} (passif)`, pa.description], ...p.pouvoirs.map(i => [POUVOIRS[i].nom, POUVOIRS[i].description])]) {
+    const l = document.createElement('span'), g = document.createElement('b'); g.textContent = nom; l.append(g, ' : ' + desc); t.append(l);
+  }
 }
 $('nom').value = profil.nom || '';
 afficherProgression();
@@ -43,7 +82,7 @@ if (params.get('salon')) $('code').value = params.get('salon').toUpperCase();
 const etat = {
   moi: null, code: null, salon: null, ordre: [], enJeu: false,
   snaps: [], horloge: null, evs: [], dernier: null, perso: null,
-  pred: null, enAttente: [], decal: { x: 0, y: 0 }, seq: 0, cdTir: 0, ping: 0,
+  pred: null, enAttente: [], decal: { x: 0, y: 0 }, seq: 0, cdTir: 0, cdCharge: 0, ping: 0,
 };
 
 // ---------- réseau ----------
@@ -83,13 +122,16 @@ function recevoir(m) {
       erreur(m.m); break;
     case 'bienvenue':
       etat.moi = m.id; etat.code = m.code; erreur('');
-      Object.assign(profil, m.profil, { id: ID_PROFIL }); sauver();
+      // Un serveur lancé avant l'ajout du barbare ne connaît que l'archer : on ne touche pas à la sauvegarde
+      if (!m.persos && profil.perso !== 'archer') { quitter(); return erreur('Redémarre le serveur du jeu pour pouvoir jouer ce personnage.'); }
+      $('s-persos').hidden = !m.persos;
+      appliquerProfil(m.profil); afficherProgression();
       history.replaceState(null, '', `?salon=${m.code}`);
       montrer('salon');
       break;
     case 'salon': majSalon(m); break;
     case 'debut': debutJeu(); break;
-    case 'profil': Object.assign(profil, m.profil, { id: ID_PROFIL }); sauver(); break;
+    case 'profil': appliquerProfil(m.profil); break;
     case 's': instantane(m); break;
   }
 }
@@ -111,8 +153,8 @@ $('creer').onclick = () => entrer({ t: 'creer' });
 $('rejoindre').onclick = () => { const c = $('code').value.trim().toUpperCase(); if (c.length < 4) return erreur('Entre le code du salon.'); entrer({ t: 'rejoindre', code: c }); };
 $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('rejoindre').click(); });
 $('reinit').onclick = () => {
-  if (!confirm('Effacer la progression de ton archer ?')) return;
-  profil = { id: ID_PROFIL, nom: profil.nom, perso: 'archer', choix: [], pouvoirs: [], niveau: 1, episode: 1 }; sauver(); afficherProgression();
+  if (!confirm(`Effacer la progression de ton personnage (${PERSOS[profil.perso].nom}) ?`)) return;
+  Object.assign(profil, nouveau()); sauver(); afficherProgression();
 };
 $('s-copier').onclick = async () => { try { await navigator.clipboard.writeText($('s-lien').value); $('s-copier').textContent = 'Copié !'; } catch { $('s-lien').select(); } setTimeout(() => ($('s-copier').textContent = 'Copier le lien'), 1500); };
 $('s-pret').onclick = () => { const j = etat.salon?.joueurs.find(j => j.id === etat.moi); envoyer({ t: 'pret', v: !(j && j.pret) }); };
@@ -161,7 +203,7 @@ function majSalon(m) {
   for (const j of m.joueurs) {
     const li = document.createElement('li');
     li.style.setProperty('--c', '#' + COULEURS[etat.ordre.indexOf(j.id) % 4].toString(16).padStart(6, '0'));
-    const n = document.createElement('span'); n.textContent = `${j.nom}${j.id === m.hote ? ' (hôte)' : ''}${j.id === etat.moi ? ' · toi' : ''} · niv. ${j.niveau}`;
+    const n = document.createElement('span'); n.textContent = `${j.nom}${j.id === m.hote ? ' (hôte)' : ''}${j.id === etat.moi ? ' · toi' : ''} · ${PERSOS[j.perso]?.nom || 'Archer'} niv. ${j.niveau}`;
     const e = document.createElement('span'); e.className = 'etat' + (j.pret || j.id === m.hote ? ' ok' : '');
     e.textContent = j.id === m.hote ? 'hôte' : j.pret ? 'prêt' : 'pas prêt';
     li.append(n, e); ul.append(li);
@@ -264,21 +306,28 @@ function echantillonner() {
     ax: w ? Math.round(w.x) : 0, ay: w ? Math.round(w.y) : 0,
   };
   fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
-  envoyer(e);
+  envoyer(e);      // avant d'y noter la charge prédite, qui ne concerne que ce navigateur
   if (p && p.e === 'ok' && srv && ['vague', 'boss', 'victoire'].includes(srv.ph) && etat.stats) {
     p.aim = e.aim;
+    // Charge du barbare : prédite comme la roulade, sinon elle partirait avec un temps de retard
+    etat.cdCharge -= DT;
+    const iC = etat.perso.pv.indexOf('charge'), pc = POUVOIRS.charge;
+    if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co) { e.charge = pc; etat.cdCharge = 0.6; }
     predire(p, e, srv.ar);
     etat.enAttente.push(e);
     if (etat.enAttente.length > 90) etat.enAttente.shift();
     // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
     etat.cdTir -= DT;
-    if (e.fire && etat.cdTir <= 0 && p.roll <= 0 && p.res >= 8 && !p.co) { etat.cdTir = 0.32; rendu.tirLocal(etat.moi); }
+    const S = etat.stats, at = PERSOS[p.p]?.attaque;
+    if (e.fire && etat.cdTir <= 0 && p.roll <= 0 && !(p.charge > 0) && !p.tb && p.res >= S.coutTir && !p.co) {
+      etat.cdTir = S.cadence; rendu.tirLocal(etat.moi, at?.type === 'melee' ? { portee: S.portee, angle: at.angle } : null);
+    }
   }
 }
 
 // ---------- instantanés : prédiction + interpolation ----------
 // Un pas de prédiction, dans le même ordre que le serveur : les ralentissements et l'immobilisation s'écoulent d'abord
-function predire(p, e, ar) { p.lent -= DT; p.imm -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar)); }
+function predire(p, e, ar) { p.lent -= DT; p.imm -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar)); if (e.charge && demarrerCharge(p, e.aim, e.charge.duree, e.charge.vitesse)) { p.res -= e.charge.cout; p.resD = 0.6; } }
 
 function instantane(s) {
   const premier = !etat.dernier;
@@ -291,7 +340,7 @@ function instantane(s) {
   for (const e of s.ev) { e.ts = s.h; etat.evs.push(e); }
   if (s.moi?.st) {
     const q = s.moi.st;
-    etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr, regenImmobile: q.ri };
+    etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr, regenImmobile: q.ri, rouladeRecharge: q.ro || 0, cadence: q.ca ?? 0.32, coutTir: q.ct ?? 8, portee: q.po };
   }
   majNiveau(s.moi?.lv, s.ph);
   // Réconciliation : on repart de l'état serveur et on rejoue les entrées pas encore traitées
@@ -300,7 +349,7 @@ function instantane(s) {
   const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
-  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, co: j.co || 0, e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
   if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
@@ -346,9 +395,14 @@ function majHud(E, s) {
   }
   if (P) {
     const box = $('pouvoirs');
-    const cle = P.pv.join();
+    // La roulade a sa case quand elle se recharge (barbare)
+    const recharge = P.st.ro || 0, cle = P.pv.join() + (recharge > 0);
     if (box.dataset.cle !== cle) {
       box.dataset.cle = cle; box.innerHTML = '';
+      if (recharge) {
+        const d = document.createElement('div'); d.className = 'slot roulade'; d.title = 'Roulade (invincible), sans coût d\'endurance';
+        d.innerHTML = '<kbd>Esp.</kbd><span class="cd"></span><span class="t">Roulade</span>'; box.append(d);
+      }
       for (let i = 0; i < 4; i++) {
         const d = document.createElement('div'); d.className = 'slot' + (P.pv[i] ? '' : ' vide');
         d.innerHTML = '<kbd></kbd><span class="cd"></span><span class="t"></span>';
@@ -358,7 +412,9 @@ function majHud(E, s) {
         box.append(d);
       }
     }
-    [...box.children].forEach((d, i) => { const c = P.cd[i] || 0, tot = P.pvc[i] || 1; d.querySelector('.cd').style.height = (c / tot * 100) + '%'; });
+    const rouladeEl = box.querySelector('.roulade');
+    if (rouladeEl) rouladeEl.querySelector('.cd').style.height = Math.min(100, Math.max(0, (etat.pred?.rollCd || 0) / recharge * 100)) + '%';
+    [...box.querySelectorAll('.slot:not(.roulade)')].forEach((d, i) => { const c = P.cd[i] || 0, tot = P.pvc[i] || 1; d.querySelector('.cd').style.height = (c / tot * 100) + '%'; });
     const inv = $('inventaire'), cleI = JSON.stringify(P.inv);
     if (inv.dataset.cle !== cleI) {
       inv.dataset.cle = cleI; inv.innerHTML = '';
@@ -403,10 +459,10 @@ function majHud(E, s) {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
     const emballe = autres.find(j => j.e === 'ok' && j.co);
-    if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit tirer dessus pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
+    if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
-    else if (me.im) aide = 'Englué ! Tu peux encore viser et tirer. Esquive la prochaine salve, sinon c\'est le cocon.';
-    else if (emballe) aide = `Tire sur le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
+    else if (me.im) aide = 'Englué ! Tu peux encore viser et attaquer. Esquive la prochaine salve, sinon c\'est le cocon.';
+    else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
   }
   $('aide-jeu').textContent = aide;
   // Noms au-dessus des têtes
@@ -455,7 +511,7 @@ function boucle(now) {
     const k = Math.exp(-dt * 12); etat.decal.x *= k; etat.decal.y *= k;
     const me = E.j.find(j => j.id === etat.moi), srvMe = etat.dernier.j.find(j => j.id === etat.moi);
     if (me && srvMe && etat.pred && srvMe.e === 'ok') {
-      Object.assign(me, srvMe, { x: etat.pred.x + etat.decal.x, y: etat.pred.y + etat.decal.y, a: etat.pred.aim, ro: etat.pred.roll, rx: etat.pred.rx, ry: etat.pred.ry, mv: etat.pred.mv });
+      Object.assign(me, srvMe, { x: etat.pred.x + etat.decal.x, y: etat.pred.y + etat.decal.y, a: etat.pred.aim, ro: etat.pred.roll, rx: etat.pred.rx, ry: etat.pred.ry, ch: Math.max(0, etat.pred.charge), mv: etat.pred.mv });
     } else if (me && srvMe) Object.assign(me, srvMe);
     rendu.image(now / 1000, dt, E, etat.moi, etat.ordre);
     majHud(E, etat.dernier);

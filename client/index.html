@@ -25,6 +25,7 @@
     <h1>Deeper in the dungeon</h1>
     <p class="sous">Hack'n'slash coopératif · 1 à 4 joueurs</p>
     <label>Ton nom <input id="nom" maxlength="16" autocomplete="nickname" placeholder="Aventurier"></label>
+    <div id="persos" class="persos" role="group" aria-label="Ton personnage"></div>
     <p id="progression" class="info"></p>
     <button id="creer" class="principal">Créer un salon</button>
     <div class="ligne">
@@ -34,13 +35,13 @@
     <p id="erreur" class="erreur" role="alert"></p>
     <details class="aide">
       <summary>Commandes</summary>
-      <p><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer · souris viser · clic gauche tirer · <kbd>Espace</kbd> roulade (invincible)</p>
+      <p><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer · souris viser · clic gauche attaquer (flèche ou hache) · <kbd>Espace</kbd> roulade (invincible)</p>
       <p>Pouvoirs : clic droit ou <kbd class="k-p0">A</kbd>, <kbd class="k-p1">E</kbd>, <kbd class="k-p2">R</kbd>, <kbd class="k-p3">C</kbd> · consommables <kbd>1</kbd>…<kbd>9</kbd> · relever un allié : maintenir <kbd class="k-rel">F</kbd></p>
-      <p>Le tir ami est actif : attention à vos alliés.</p>
+      <p>Le tir ami est actif, à la hache aussi : attention à vos alliés.</p>
       <p><kbd>Échap</kbd> ouvre le menu pour quitter la partie.</p>
       <p><kbd>F2</kbd> affiche ou masque le compteur d'images par seconde.</p>
     </details>
-    <button id="reinit" class="lien">Recommencer avec un nouveau personnage</button>
+    <button id="reinit" class="lien">Remettre ce personnage à zéro</button>
     <a class="lien" href="/?banc">Banc d'essai des performances</a>
   </div>
 </section>
@@ -54,6 +55,7 @@
       <button id="s-copier">Copier le lien</button>
     </div>
     <ul id="s-joueurs" class="joueurs"></ul>
+    <div id="s-persos" class="persos" role="group" aria-label="Ton personnage"></div>
     <p id="s-info" class="info"></p>
     <div class="ligne">
       <button id="s-pret">Je suis prêt</button>
