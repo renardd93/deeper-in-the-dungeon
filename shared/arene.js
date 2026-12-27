@@ -49,6 +49,28 @@ export function dansPilier(x, y, ar = ARENES.arene_ep1) {
   return false;
 }
 
+/** Vrai si aucun obstacle ne coupe la ligne droite entre deux points (chaîne d'éclairs du mage). */
+export function vueLibre(x0, y0, x1, y1, ar = ARENES.arene_ep1) {
+  const dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy || 1;
+  return ar.piliers.every(q => {
+    const k = cl(((q.x - x0) * dx + (q.y - y0) * dy) / l2, 0, 1);
+    return hyp(x0 + dx * k - q.x, y0 + dy * k - q.y) >= q.r;
+  });
+}
+
+/**
+ * Téléportation du mage dans la direction (dx, dy), de longueur 1 : elle franchit piliers et monstres, mais arrive
+ * toujours sur un sol libre. On part du point le plus loin (ramené contre les murs) et on se rapproche s'il est pris.
+ */
+export function teleporter(p, dx, dy, distance, ar = ARENES.arene_ep1) {
+  for (let d = distance; d > 0; d -= 5) {
+    const x = cl(p.x + dx * d, A.x0 + p.r, A.x1 - p.r), y = cl(p.y + dy * d, A.y0 + p.r, A.y1 - p.r);
+    if (ar.piliers.some(q => hyp(x - q.x, y - q.y) < q.r + p.r)) continue;
+    p.x = x; p.y = y;
+    return;
+  }
+}
+
 /** Lance la charge du barbare dans la direction visée (serveur et prédiction client). Faux si elle est impossible. */
 export function demarrerCharge(p, aim, duree, vitesse) {
   if (p.roll > 0 || p.charge > 0 || p.imm > 0) return false;
@@ -57,11 +79,13 @@ export function demarrerCharge(p, aim, duree, vitesse) {
 }
 
 /**
- * Applique une entrée (une période de 1/30 s) au joueur : roulade, marche, recul, collisions,
+ * Applique une entrée (une période de 1/30 s) au joueur : roulade ou téléportation, marche, recul, collisions,
  * récupération de la ressource. Même code sur le serveur (autorité) et le client (prédiction).
  * p : {x,y,r,roll,rollCd,charge,chargeV,rx,ry,kx,ky,res,resD,lent,lentK,imm}  e : {mx,my,aim,roll}  s : stats calculées du joueur
  * lent : temps de ralentissement restant (lentK : facteur de vitesse) ; imm : temps d'immobilisation restant
  * (englué dans une toile : ni marche ni roulade, mais on peut encore viser et tirer).
+ * s.teleport > 0 (mage) : la roulade est un saut instantané de cette distance ; p.roll compte alors le court instant
+ * d'invincibilité à l'arrivée, pendant lequel il peut marcher.
  */
 export function bougerJoueur(p, e, dt, s, ar) {
   const englue = p.imm > 0;
@@ -73,15 +97,17 @@ export function bougerJoueur(p, e, dt, s, ar) {
   if (p.charge > 0) {          // charge du barbare : ligne droite, ni marche ni roulade
     p.charge -= dt;
     p.x += p.rx * p.chargeV * dt; p.y += p.ry * p.chargeV * dt;
-  } else if (p.roll > 0) {
+  } else if (p.roll > 0 && !s.teleport) {
     p.roll -= dt;
     p.x += p.rx * s.rouladeVitesse * dt; p.y += p.ry * s.rouladeVitesse * dt;
-  } else if (e.roll && !englue && p.res >= s.rouladeCout && !(p.rollCd > 0)) {
+  } else if (e.roll && !englue && !(p.roll > 0) && p.res >= s.rouladeCout && !(p.rollCd > 0)) {
     p.roll = s.rouladeDuree; p.rollCd = s.rouladeRecharge || 0;
     if (s.rouladeCout > 0) { p.res -= s.rouladeCout; p.resD = 0.7; }
     p.rx = l ? mx : Math.cos(e.aim); p.ry = l ? my : Math.sin(e.aim);
     p.evRoll = 1;
+    if (s.teleport) teleporter(p, p.rx, p.ry, s.teleport, ar);
   } else {
+    if (p.roll > 0) p.roll -= dt;
     p.x += mx * s.vitesse * lent * dt; p.y += my * s.vitesse * lent * dt;
   }
   p.mv = l > 0 ? 1 : 0;

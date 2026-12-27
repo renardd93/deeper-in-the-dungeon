@@ -26,5 +26,19 @@
     "passif": "rage",
     "pouvoirs": ["tourbillon", "charge"],
     "maxPouvoirs": 4
+  },
+  "mage": {
+    "nom": "Mage",
+    "description": "Lance de petits projectiles enflammés avec son bâton. Très fragile : il se téléporte au lieu de rouler, et tout lui coûte de la mana.",
+    "ressource": "mana",
+    "stats": {
+      "degats": 13, "portee": 560, "vitesse": 170, "pvMax": 70, "armure": 0, "regenPV": 0,
+      "ressourceMax": 120, "regenRessource": 30, "regenImmobile": 1.3, "cooldown": 1
+    },
+    "attaque": { "type": "feu", "cadence": 0.42, "cout": 7, "vitesseProjectile": 480 },
+    "roulade": { "type": "teleportation", "duree": 0.25, "distance": 150, "cout": 30 },
+    "passif": "embrasement",
+    "pouvoirs": ["boule_de_feu", "nova_de_givre"],
+    "maxPouvoirs": 4
   }
 }

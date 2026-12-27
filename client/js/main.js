@@ -12,6 +12,8 @@ const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retar
 const [levelup, pouvoirsJ, episodesJ, PERSOS] = await Promise.all(['levelup', 'pouvoirs', 'episodes', 'personnages'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
 const OBJETS = Object.fromEntries(levelup.objets.map(o => [o.id, o]));
 const POUVOIRS = pouvoirsJ.pouvoirs;
+// Nom et description d'une récompense pour le personnage joué (« Fiole d'endurance » devient « Fiole de mana » pour le mage)
+const texteObjet = id => ({ ...OBJETS[id], ...OBJETS[id].pour?.[profil.perso] });
 // Textes de l'épisode en cours, retrouvés par l'arène que le serveur annonce
 const episodeDe = ar => episodesJ.episodes.find(e => e.arene === ar) || episodesJ.episodes[0];
 
@@ -52,22 +54,23 @@ function afficherProgression() {
     : `${nom} débutant · épisode 1`;
   for (const id of ['persos', 's-persos']) majPersos($(id));
 }
-// Choix du personnage (accueil et salon) : une carte par personnage, puis ses pouvoirs de départ
+// Choix du personnage (accueil et salon) : une carte par personnage, puis la description et les pouvoirs de celui qui est choisi
 function majPersos(box) {
   if (!box.children.length) {
     for (const [id, p] of Object.entries(PERSOS)) {
       const b = document.createElement('button'); b.type = 'button'; b.dataset.perso = id;
       const n = document.createElement('span'); n.className = 'nom'; n.textContent = p.nom;
       const s = document.createElement('span'); s.className = 'pv'; s.textContent = `${p.stats.pvMax} PV`;
-      const d = document.createElement('span'); d.className = 'desc'; d.textContent = p.description;
-      b.append(n, s, d);
+      b.append(n, s); b.title = p.description;
       b.onclick = () => { choisirPerso(id); if (etat.code) envoyer({ t: 'perso', profil: profilEnvoye() }); };
       box.append(b);
     }
+    const d = document.createElement('p'); d.className = 'desc'; box.append(d);
     const t = document.createElement('p'); t.className = 'talents'; box.append(t);
   }
   for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.perso === profil.perso);
   const p = PERSOS[profil.perso], pa = pouvoirsJ.passifs[p.passif];
+  box.querySelector('.desc').textContent = p.description;
   const t = box.querySelector('.talents'); t.innerHTML = '';
   for (const [nom, desc] of [[`${pa.nom} (passif)`, pa.description], ...p.pouvoirs.map(i => [POUVOIRS[i].nom, POUVOIRS[i].description])]) {
     const l = document.createElement('span'), g = document.createElement('b'); g.textContent = nom; l.append(g, ' : ' + desc); t.append(l);
@@ -122,9 +125,10 @@ function recevoir(m) {
       erreur(m.m); break;
     case 'bienvenue':
       etat.moi = m.id; etat.code = m.code; erreur('');
-      // Un serveur lancé avant l'ajout du barbare ne connaît que l'archer : on ne touche pas à la sauvegarde
-      if (!m.persos && profil.perso !== 'archer') { quitter(); return erreur('Redémarre le serveur du jeu pour pouvoir jouer ce personnage.'); }
+      // Un serveur lancé avant l'ajout d'un personnage ne le connaît pas : on ne touche pas à la sauvegarde
+      if (!(m.persos || ['archer']).includes(profil.perso)) { quitter(); return erreur('Redémarre le serveur du jeu pour pouvoir jouer ce personnage.'); }
       $('s-persos').hidden = !m.persos;
+      for (const b of $('s-persos').querySelectorAll('button')) b.hidden = !m.persos?.includes(b.dataset.perso);
       appliquerProfil(m.profil); afficherProgression();
       history.replaceState(null, '', `?salon=${m.code}`);
       montrer('salon');
@@ -238,7 +242,8 @@ function majNiveau(lv, phase) {
   const box = $('n-choix'); box.innerHTML = '';
   const TYPES = { equipement: 'Équipement', consommable: 'Consommable', augmentation: 'Augmentation' };
   for (const id of lv.c) {
-    const o = OBJETS[id]; if (!o) continue;
+    if (!OBJETS[id]) continue;
+    const o = texteObjet(id);
     const b = document.createElement('button');
     const ty = document.createElement('span'); ty.className = 'type ' + o.type; ty.textContent = TYPES[o.type] + (o.sousType ? ` · ${o.sousType}` : '');
     const n = document.createElement('span'); n.className = 'nom'; n.textContent = o.nom;
@@ -313,7 +318,9 @@ function echantillonner() {
     etat.cdCharge -= DT;
     const iC = etat.perso.pv.indexOf('charge'), pc = POUVOIRS.charge;
     if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co) { e.charge = pc; etat.cdCharge = 0.6; }
+    const x0 = p.x, y0 = p.y; p.evRoll = 0;
     predire(p, e, srv.ar);
+    if (p.evRoll && etat.stats.teleport) rendu.teleport(x0, y0, p.x, p.y);
     etat.enAttente.push(e);
     if (etat.enAttente.length > 90) etat.enAttente.shift();
     // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
@@ -345,7 +352,7 @@ function instantane(s) {
   }
   if (s.moi?.st) {
     const q = s.moi.st;
-    etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr, regenImmobile: q.ri, rouladeRecharge: q.ro || 0, cadence: q.ca ?? 0.32, coutTir: q.ct ?? 8, portee: q.po };
+    etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr, regenImmobile: q.ri, rouladeRecharge: q.ro || 0, teleport: q.tp || 0, cadence: q.ca ?? 0.32, coutTir: q.ct ?? 8, portee: q.po };
   }
   majNiveau(s.moi?.lv, s.ph);
   // Réconciliation : on repart de l'état serveur et on rejoue les entrées pas encore traitées
@@ -375,7 +382,9 @@ function etatAffiche(rt) {
   if (rt > S[S.length - 1].h) s0 = s1 = S[S.length - 1];
   const k = s1.h > s0.h ? Math.min(1, Math.max(0, (rt - s0.h) / (s1.h - s0.h))) : 1;
   const m0 = parId(s0.j), mm0 = parId(s0.m), f0 = parId(s0.f), p0 = parId(s0.p || []), o0 = parId(s0.o || []), n0 = parId(s0.n || []);
-  const j = s1.j.map(b => { const a = m0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });
+  // Téléportation du mage : on n'interpole pas le saut, il disparaît d'un endroit pour apparaître à l'autre
+  const saute = (a, b) => b.ro > a.ro && PERSOS[b.p]?.roulade.type === 'teleportation';
+  const j = s1.j.map(b => { const a = m0.get(b.id); return a && !saute(a, b) ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });
   const m = s1.m.map(b => { const a = mm0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), f: lerpA(a.f, b.f, k) } : b; });
   const f = s1.f.map(b => { const a = f0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   // Niveau 2 : jets de toile, œufs et nappes (seul le temps de vol restant est interpolé)
@@ -397,6 +406,7 @@ function majHud(E, s) {
     $('pv').style.width = (me.hp / me.hm * 100) + '%'; $('pv-t').textContent = `${me.hp} / ${me.hm}`;
     const res = etat.pred && me.e === 'ok' ? etat.pred.res : me.re;
     $('res').style.width = (res / me.rm * 100) + '%';
+    $('moi').classList.toggle('mana', PERSOS[me.p]?.ressource === 'mana');
   }
   if (P) {
     const box = $('pouvoirs');
@@ -425,8 +435,8 @@ function majHud(E, s) {
       inv.dataset.cle = cleI; inv.innerHTML = '';
       P.inv.forEach(([id, utilise], i) => {
         const d = document.createElement('div'); d.className = 'slot cons' + (utilise ? ' vide' : '');
-        d.innerHTML = '<kbd></kbd><span class="t"></span>'; d.querySelector('kbd').textContent = i + 1; d.querySelector('.t').textContent = OBJETS[id].nom;
-        d.title = OBJETS[id].description; inv.append(d);
+        d.innerHTML = '<kbd></kbd><span class="t"></span>'; d.querySelector('kbd').textContent = i + 1; d.querySelector('.t').textContent = texteObjet(id).nom;
+        d.title = texteObjet(id).description; inv.append(d);
       });
     }
   }

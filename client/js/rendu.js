@@ -1,21 +1,23 @@
 // Rendu Three.js (r128) de l'arène, adapté de la maquette 3D low-poly : caméra inclinée qui suit le joueur,
-// lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène). Le barbare est construit en code (barbare.js).
+// lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène). Le barbare et le mage sont construits en code (barbare.js, mage.js).
 // Le niveau 2 (nid, Matriarche, petites araignées) est construit en code : nid.js et araignee.js.
 
 import * as T3 from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { SkeletonUtils } from '/vendor/three/examples/jsm/utils/SkeletonUtils.js';
 import { W, H, A, PILIERS, PORTES, TORCHES } from '/shared/arene.js';
-import { Forme, graine } from './formes.js';
+import { Forme, graine, couleur } from './formes.js';
 import { creerNid, textureToile, LUEURS } from './nid.js';
 import { creerAraignee, majMatriarche, majPetite, majMorte } from './araignee.js';
 import { creerBarbare } from './barbare.js';
+import { creerMage } from './mage.js';
 
 const U = 20, tx = x => (x - W / 2) / U, tz = y => (y - H / 2) / U;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const COULEURS = [0x5ec46a, 0x4da3ff, 0xffb347, 0xd36bff];
 const BAS = /^(root|hips|thigh|shin|foot)/;
+const EN_CODE = { barbare: creerBarbare, mage: creerMage };      // les autres personnages viennent d'un fichier .glb
 
 function lerpAngle(a, b, k) { const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * k; }
 
@@ -46,7 +48,7 @@ export function creerRendu(scene3d) {
   const ambiante = new T3.AmbientLight(0x2a2238, 0.45); sc.add(ambiante); sc.add(new T3.HemisphereLight(0x405070, 0x100808, 0.15));
   const lune = new T3.DirectionalLight(0x8fa0d0, 0.4); lune.position.set(-14, 30, 12); lune.castShadow = true;
   Object.assign(lune.shadow.camera, { left: -28, right: 28, top: 20, bottom: -20, near: 1, far: 90 }); lune.shadow.camera.updateProjectionMatrix();
-  lune.shadow.mapSize.set(2048, 2048); lune.shadow.bias = -0.0006; sc.add(lune); sc.add(lune.target);
+  lune.shadow.mapSize.set(2048, 2048); lune.shadow.bias = -0.0006; lune.shadow.normalBias = 0.03; sc.add(lune); sc.add(lune.target);
   const flM = new T3.MeshBasicMaterial({ color: 0xffa040 }), flG = new T3.ConeGeometry(0.2, 0.6, 5), brM = mat(0x222228, { metalness: 0.6 });
   const torches = TORCHES.map((q, i) => {
     const haut = q.y < A.y0, x = haut ? tx(q.x) : (q.x < W / 2 ? X0 + 0.25 : X1 - 0.25), z = haut ? Z0 + 0.25 : tz(q.y);
@@ -135,7 +137,7 @@ export function creerRendu(scene3d) {
     if (prev && prev !== a) a.crossFadeFrom(prev, op.fade ?? 0.15, false); o.cur = n; o.lock = once ? a : null;
   }
 
-  // ---------- personnages des joueurs (archer ou barbare, un par joueur) ----------
+  // ---------- personnages des joueurs (archer, barbare ou mage, un par joueur) ----------
   const archers = new Map();
   const lanternes = [];
   function creerArcher(id, idx, perso) {
@@ -146,15 +148,15 @@ export function creerRendu(scene3d) {
     const relev = new T3.Mesh(new T3.RingGeometry(0.8, 0.95, 48, 1, 0, 0.001), new T3.MeshBasicMaterial({ color: 0xffe080, transparent: true, opacity: 0.9, depthWrite: false, side: T3.DoubleSide }));
     relev.rotation.x = -Math.PI / 2; relev.position.y = 0.06; relev.visible = false; gp.add(relev);
     const corps = new T3.Group(); gp.add(corps);
-    const a = { gp, corps, anneau, relev, idx, perso, toupie: 0, sens: 1, arc: null, cercle: null, soie: null, cocon: null, choc: 0, mixer: null, acts: {}, cur: { h: '', b: '' }, lock: { h: null, b: null }, mt: null, prim: null, etat: 'ok', roll: 0 };
-    const barbare = perso === 'barbare' ? creerBarbare() : null;
-    if (barbare || pret.archer) {
-      const m = barbare ? barbare.modele : SkeletonUtils.clone(pret.archer.scene);
-      if (barbare) a.mt = barbare.matiere;
+    const a = { gp, corps, anneau, relev, idx, perso, toupie: 0, sens: 1, arc: null, cercle: null, soie: null, cocon: null, choc: 0, mixer: null, acts: {}, cur: { h: '', b: '' }, lock: { h: null, b: null }, mt: null, prim: null, etat: 'ok', roll: 0, braise: null, eclat: 0 };
+    const fait = EN_CODE[perso]?.();
+    if (fait || pret.archer) {
+      const m = fait ? fait.modele : SkeletonUtils.clone(pret.archer.scene);
+      if (fait) { a.mt = fait.matiere; a.braise = fait.braise || null; }
       else m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.material.flatShading = true; o.material.metalness = 0; o.material.color.setScalar(1.55); o.material.needsUpdate = true; a.mt = o.material; } });
-      m.rotation.y = Math.PI / 2; m.scale.setScalar(barbare ? 1.2 : 1.15); corps.add(m);
+      m.rotation.y = Math.PI / 2; m.scale.setScalar(fait ? fait.echelle : 1.15); corps.add(m);
       a.mixer = new T3.AnimationMixer(m);
-      for (const c of barbare ? barbare.clips : pret.archer.animations) {
+      for (const c of fait ? fait.clips : pret.archer.animations) {
         const lo = c.tracks.filter(t => BAS.test(t.name)), up = c.tracks.filter(t => !BAS.test(t.name));
         a.acts[c.name + '|b'] = a.mixer.clipAction(new T3.AnimationClip(c.name + '_bas', c.duration, lo));
         a.acts[c.name + '|h'] = a.mixer.clipAction(new T3.AnimationClip(c.name + '_haut', c.duration, up));
@@ -166,9 +168,9 @@ export function creerRendu(scene3d) {
       a.prim = c;
     }
     // Lanterne : chaque joueur porte une lumière (ombres seulement pour le joueur local, coût GPU)
-    const L = new T3.PointLight(0xffd8a8, 1.4, 11, 2); sc.add(L); a.L = L; lanternes.push(L);
+    const L = new T3.PointLight(0xffd8a8, 1.4, 11, 2); L.shadow.normalBias = 0.05; sc.add(L); a.L = L; lanternes.push(L);
     // Traînée dessinée une première fois, transparente, dès l'arrivée : sinon l'image se fige un instant au premier coup
-    if (barbare) a.arc = trainee(a, secteur(70, 2.5, 1));
+    if (perso === 'barbare') a.arc = trainee(a, secteur(70, 2.5, 1));
     chauffe = 3;
     archers.set(id, a); return a;
   }
@@ -223,6 +225,86 @@ export function creerRendu(scene3d) {
       if (Math.random() < dt * 40) burst('stone', j.x, j.y, 0.15, 1, 2, 5, 0.5, 2, 0.3, 0.5, 0.4, 0.8, -10);
     } else { a.toupie = 0; if (a.cercle) a.cercle.visible = false; }
   }
+
+  // ---------- mage ----------
+  // Geste d'attaque à distance : l'archer décoche, le mage pointe son bâton
+  function gesteTir(a) {
+    if (!a || !a.mixer) return;
+    if (a.braise) { arJouer(a, 'h', 'Cast', { once: true, fade: 0.04 }); a.eclat = 1; }
+    else arJouer(a, 'h', 'Shoot', { once: true, fade: 0.05, t0: 0.24, ts: 1.15 });
+  }
+  // Braise du bâton : elle palpite, s'embrase à chaque sort et laisse monter quelques étincelles
+  const vb = new T3.Vector3();
+  function majMage(a, j, t, dt) {
+    a.eclat = Math.max(0, a.eclat - dt * 3.5);
+    const vie = j.e === 'ok' ? 1 : 0.35, [coeur, halo] = a.braise.children;
+    coeur.rotation.y = t * 1.5; coeur.scale.setScalar(vie * (1 + 0.08 * Math.sin(t * 7) + a.eclat * 0.5));
+    halo.scale.setScalar(vie * (1 + 0.12 * Math.sin(t * 5) + a.eclat * 1.3)); halo.material.opacity = 0.55 + a.eclat * 0.35;
+    if (j.e === 'ok' && !j.co && Math.random() < dt * (5 + a.eclat * 40)) { a.braise.getWorldPosition(vb); part('feu', vb.x + rnd(-0.08, 0.08), vb.y, vb.z + rnd(-0.08, 0.08), rnd(-0.3, 0.3), rnd(0.5, 1.4), rnd(-0.3, 0.3), rnd(0.4, 0.8), 0.32, 0.4); }
+    // Arrivée d'une téléportation : silhouette étirée qui reprend sa forme
+    const k = Math.min(1, Math.max(0, j.ro) / 0.25) ** 2;
+    a.corps.scale.set(1 - 0.75 * k, 1 + 0.6 * k, 1 - 0.75 * k);
+  }
+  // Lueurs brèves qui s'effacent : colonne d'une téléportation, boule d'une explosion (maj : taille selon le temps restant, 1 → 0)
+  const additif = (teinte, opacity, o = {}) => new T3.MeshBasicMaterial({ color: couleur(teinte), opacity, transparent: true, blending: T3.AdditiveBlending, depthWrite: false, fog: false, ...o });
+  const colonneG = new T3.CylinderGeometry(0.42, 0.55, 3, 10, 1, true), boulG = new T3.IcosahedronGeometry(1, 1), lueurs = [];
+  const colonneM = additif(0x3f86ff, 0.8, { side: T3.DoubleSide }), souffleM = additif(0xff5a12, 0.75);
+  function lueur3d(geo, modele, x, y, z, duree, maj) { const m = new T3.Mesh(geo, modele.clone()); m.position.set(x, y, z); maj(m, 1); sc.add(m); lueurs.push({ m, l: duree, d: duree, op: modele.opacity, maj }); }
+  function teleport(x0, y0, x, y) {
+    for (const [wx, wy, n] of [[x0, y0, 16], [x, y, 26]]) {
+      burst('mana', wx, wy, 0.9, n, 0.3, 2.2, 0.5, 4, 0.3, 0.7, 0.6, 1.1, 0.5);
+      ring(wx, wy, 32, couleur(0x3f86ff));
+      lueur3d(colonneG, colonneM, tx(wx), 1.5, tz(wy), 0.28, (m, k) => m.scale.set(k, 1.5 - k * 0.5, k));
+    }
+    // Traînée d'étincelles sur le trajet
+    for (let i = 1; i < 12; i++) part('mana', tx(x0 + (x - x0) * i / 12), rnd(0.6, 1.6), tz(y0 + (y - y0) * i / 12), rnd(-0.4, 0.4), rnd(0, 0.8), rnd(-0.4, 0.4), 0.2 + i * 0.03, 0.55, 0);
+  }
+
+  // Éclairs : lignes brisées tracées au hasard, cœur blanc et halo bleu
+  const eclairG = new T3.CylinderGeometry(1, 1, 1, 4, 1, true), haut = new T3.Vector3(0, 1, 0), eclairs = [];
+  const eclairM = [new T3.MeshBasicMaterial({ color: 0xf0f6ff, fog: false }), additif(0x3a78ff, 0.6)];
+  function foudre(pts) {
+    const gp = new T3.Group(), P = pts.map(([x, y], i) => new T3.Vector3(tx(x), i ? 1.1 : 1.9, tz(y)));
+    for (let i = 1; i < P.length; i++) {
+      const n = Math.max(2, Math.ceil(P[i].distanceTo(P[i - 1]) / 1.1));
+      let av = P[i - 1];
+      for (let k = 1; k <= n; k++) {
+        const q = P[i - 1].clone().lerp(P[i], k / n), e = k < n ? 0.38 : 0; q.x += rnd(-e, e); q.y += rnd(-e, e); q.z += rnd(-e, e);
+        const d = q.clone().sub(av), l = d.length();
+        eclairM.forEach((mt, h) => { const m = new T3.Mesh(eclairG, mt), r = (h ? 0.13 : 0.035) * (i > 1 ? 0.8 : 1); m.position.copy(av).add(q).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(haut, d.clone().normalize()); m.scale.set(r, l + 0.05, r); gp.add(m); });
+        av = q;
+      }
+      burst('mana', pts[i][0], pts[i][1], 1.1, 10, 1, 4, 0.5, 4, 0.2, 0.5, 0.5, 0.9, -6);
+      flashes.push({ x: pts[i][0], y: pts[i][1], l: 0.12 });
+    }
+    sc.add(gp); eclairs.push({ gp, l: 0.22 });
+  }
+
+  // Projectiles de feu : cœur clair, halo et flamme qui traîne derrière. k 'f' : attaque de base, 'b' : boule de feu
+  const feuM = { coeur: new T3.MeshBasicMaterial({ color: couleur(0xffd070) }), halo: additif(0xff7a18, 0.75), queue: additif(0xff4a08, 0.8) };
+  const flammeG = new T3.ConeGeometry(1, 1, 7, 1, true); flammeG.rotateZ(Math.PI / 2); flammeG.translate(-0.5, 0, 0);
+  function flamme(k) {
+    const o = new T3.Group(), e = k === 'b' ? 2.3 : 1;
+    for (const [g, m, s] of [[boulG, feuM.coeur, [0.16, 0.16, 0.16]], [boulG, feuM.halo, [0.29, 0.27, 0.27]], [flammeG, feuM.halo, [0.75, 0.19, 0.19]], [flammeG, feuM.queue, [1.2, 0.26, 0.26]]]) { const q = new T3.Mesh(g, m); q.scale.set(...s); o.add(q); }
+    o.scale.setScalar(e); o.userData.feu = e;
+    return o;
+  }
+
+  // Météore : cercle au sol qui se remplit, rocher en feu qui tombe en biais
+  const meteores = new Map(), rocheG = new T3.IcosahedronGeometry(0.95, 1), rocheM = mat(0x4a2a1c, { emissive: couleur(0xff5a10), emissiveIntensity: 0.7 });
+  const cibleM = new T3.MeshBasicMaterial({ color: couleur(0xff6a10), transparent: true, depthWrite: false }), MET_H = 11, MET_X = 5;      // hauteur et recul du départ
+  function meteore(z) {
+    let o = meteores.get(z.id);
+    if (!o) {
+      const plat = (g, op, y) => { const m = new T3.Mesh(g, cibleM.clone()); m.material.opacity = op; m.rotation.x = -Math.PI / 2; m.position.set(tx(z.x), y, tz(z.y)); sc.add(m); return m; };
+      o = { bord: plat(new T3.RingGeometry(0.94, 1, 56), 0.9, 0.06), fond: plat(new T3.CircleGeometry(1, 48), 0.25, 0.05), roche: new T3.Group(), d: z.d };
+      const c = mesh(rocheG, rocheM), h = new T3.Mesh(boulG, feuM.halo), q = new T3.Mesh(flammeG, feuM.queue);
+      h.scale.setScalar(1.3); q.scale.set(4.5, 1.2, 1.2); q.rotation.z = -Math.atan2(MET_H, MET_X); o.roche.add(c, h, q);      // la flamme suit la trajectoire
+      sc.add(o.roche); meteores.set(z.id, o);
+    }
+    return o;
+  }
+  function oterMeteore(id, o) { for (const m of [o.bord, o.fond]) { sc.remove(m); m.geometry.dispose(); m.material.dispose(); } sc.remove(o.roche); meteores.delete(id); }
 
   // ---------- squelettes ----------
   const boneM = mat(0xd8cfb4), rustM = mat(0x6a6c74, { metalness: 0.5, roughness: 0.5 });
@@ -397,6 +479,7 @@ export function creerRendu(scene3d) {
   const fleches = new Map();
   function fleche(id, k) {
     let o = fleches.get(id);
+    if (!o && (k === 'f' || k === 'b')) { o = flamme(k); sc.add(o); fleches.set(id, o); }
     if (!o) { o = new T3.Group(); const c = mesh(arrG, arM[k] || arM.n); o.add(c); o.add(mesh(tipG, rustM, 0.6, 0, 0)); if (k === 'p') o.scale.setScalar(1.5); sc.add(o); fleches.set(id, o); }
     return o;
   }
@@ -412,12 +495,13 @@ export function creerRendu(scene3d) {
   const PG = new T3.TetrahedronGeometry(0.12);
   const PM = { spark: new T3.MeshBasicMaterial({ color: 0xffb050 }), ember: new T3.MeshBasicMaterial({ color: 0xff6a20 }), bone: mat(0xd8cfb4), stone: mat(0x4a4058), blood: mat(0x6a0a14),
     magic: new T3.MeshBasicMaterial({ color: 0xa070ff }), red: new T3.MeshBasicMaterial({ color: 0xff4020 }), ice: new T3.MeshBasicMaterial({ color: 0x9be8ff }), gold: new T3.MeshBasicMaterial({ color: 0xffe080 }),
-    heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }) };
+    heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }), mana: new T3.MeshBasicMaterial({ color: couleur(0x5a9cff) }), feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
   const pool = [], live = [];
   // Un éclat de chaque matière, caché sous le sol et dessiné quelques images à l'arrivée d'un joueur : sa lanterne
   // oblige la carte graphique à recompiler les matières, ce qui figeait l'image au premier coup porté
   const temoins = new T3.Group(); temoins.position.y = -50; sc.add(temoins);
   for (const k in PM) { const m = new T3.Mesh(PG, PM[k]); m.castShadow = true; m.frustumCulled = false; temoins.add(m); }
+  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
   let chauffe = 3;
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
     if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
@@ -433,13 +517,20 @@ export function creerRendu(scene3d) {
   // Événements de jeu → effets (appelés au moment où l'état interpolé les atteint)
   function evenement(e, moi) {
     switch (e.k) {
-      case 'shoot': burst('spark', e.x, e.y, 1.1, 3, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); { const a = archers.get(e.id); if (a && e.id !== moi && a.mixer) arJouer(a, 'h', 'Shoot', { once: true, fade: 0.05, t0: 0.24, ts: 1.15 }); } break;
+      case 'shoot': burst('spark', e.x, e.y, 1.1, 3, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); if (e.id !== moi) gesteTir(archers.get(e.id)); break;
+      case 'tp': if (e.id !== moi) teleport(e.x0, e.y0, e.x, e.y); break;      // la nôtre est déjà affichée (main.js)
+      case 'boum': lueur3d(boulG, souffleM, tx(e.x), 0.8, tz(e.y), 0.3, (m, k) => m.scale.setScalar(e.r / U * (1 - k * k * 0.75)));
+        burst('feu', e.x, e.y, 0.8, Math.round(e.r * 0.5), 2, e.r / 11, 1, 7, 0.4, 1, 0.8, 1.7, -7); burst('spark', e.x, e.y, 0.8, 18, 2, 7, 1, 5, 0.2, 0.5, 0.5, 1, -8); burst('stone', e.x, e.y, 0.3, Math.round(e.r * 0.2), 2, 7, 2, 7, 0.6, 1.1, 0.8, 1.8, -18);
+        ring(e.x, e.y, e.r, couleur(0xff6a10)); flashes.push({ x: e.x, y: e.y, l: 0.26 }); secousse = Math.max(secousse, e.r > 80 ? 15 : 7); break;
+      case 'nova': burst('givre', e.x, e.y, 0.5, 50, 4, 9, 0.2, 3, 0.3, 0.6, 0.7, 1.4, -4); burst('ice', e.x, e.y, 0.5, 20, 3, 8, 0.2, 3, 0.3, 0.6, 0.6, 1.2, -4); ring(e.x, e.y, e.r, couleur(0x4cc4ff)); ring(e.x, e.y, e.r * 0.6, couleur(0x9ce4ff)); secousse = Math.max(secousse, 5); break;
+      case 'foudre': foudre(e.pts); secousse = Math.max(secousse, 4); break;
+      case 'rate': burst('mana', e.x, e.y, 1.7, 7, 0.4, 1.6, 0.5, 2, 0.2, 0.4, 0.4, 0.7, -4); break;
       case 'coup': if (e.id !== moi) coupDeHache(archers.get(e.id), e.r, e.o); break;
       case 'fracas': burst('stone', e.x, e.y, 0.3, 34, 2, 8, 3, 8, 0.6, 1.2, 1, 2.2, -18); burst('spark', e.x, e.y, 0.4, 16, 3, 8, 1, 4, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, e.r, 0xffc070); flashes.push({ x: e.x, y: e.y, l: 0.18 }); secousse = Math.max(secousse, 10); break;
       case 'hit': { const o = squelettes.get(e.id); if (o) { o.userData.ang = e.ang; o.userData.eclat = 0.12; } }
-        burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); break;
+        burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); if (e.fe) burst('feu', e.x, e.y, 1.1, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.6, 1.1, -4); break;
       case 'bhit': burst(areneId === 'nid' ? 'ichor' : 'red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); break;
-      case 'spark': burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
+      case 'spark': if (e.fe) burst('feu', e.x, e.y, 1.1, 9, 1, 3.5, 0.5, 3, 0.3, 0.6, 0.5, 1, -5); burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
       case 'mobdie': {
         if (PETITES[e.m]) {
           burst(e.m === 'venimeuse' ? 'poison' : 'ichor', e.x, e.y, 0.5, 14, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14);
@@ -466,7 +557,8 @@ export function creerRendu(scene3d) {
       case 'pouvoir': if (e.p === 'volee') burst('spark', e.x + Math.cos(e.ang) * 20, e.y + Math.sin(e.ang) * 20, 1.1, 10, 1, 4, 0, 2, 0.1, 0.3, 0.4, 0.7, -5);
         if (e.p === 'fleche_glacante') burst('ice', e.x, e.y, 1.1, 10, 0.5, 2, 0, 2, 0.3, 0.6, 0.4, 0.7, -3);
         if (e.p === 'charge') burst('stone', e.x, e.y, 0.2, 16, 1, 5, 0.5, 3, 0.3, 0.7, 0.6, 1.2, -12);
-        { const a = archers.get(e.id); if (a && a.mixer) { if (e.p === 'fracas') arJouer(a, 'h', 'Smash', { once: true, fade: 0.05 }); if (e.p === 'cri_de_guerre') arJouer(a, 'h', 'Cry', { once: true, fade: 0.08 }); } }
+        { const a = archers.get(e.id); if (a && a.mixer) { if (e.p === 'fracas') arJouer(a, 'h', 'Smash', { once: true, fade: 0.05 }); if (e.p === 'cri_de_guerre') arJouer(a, 'h', 'Cry', { once: true, fade: 0.08 });
+          if (a.braise) { arJouer(a, 'h', e.p === 'nova_de_givre' ? 'Plant' : 'CastBig', { once: true, fade: 0.05 }); a.eclat = 1.6; } } }
         if (e.p === 'cri_de_guerre') { ring(e.x, e.y, 150, 0xc06a28); burst('gold', e.x, e.y, 1.6, 34, 2, 7, 0, 3, 0.4, 0.8, 0.5, 0.9, -2); secousse = Math.max(secousse, 6); }
         break;
       case 'ponte': burst('soie', e.x, e.y, 2.5, 26, 1, 5, 2, 6, 0.4, 0.9, 0.6, 1.1, -10); break;
@@ -494,6 +586,8 @@ export function creerRendu(scene3d) {
     for (const c of cadavres) sc.remove(c.o); cadavres.length = 0; tombes.clear();
     for (const o of fleches.values()) sc.remove(o); fleches.clear();
     for (const o of zones.values()) sc.remove(o); zones.clear();
+    for (const [id, o] of meteores) oterMeteore(id, o);
+    for (const c of eclairs) sc.remove(c.gp); eclairs.length = 0;
     for (const o of petites.values()) { sc.remove(o.gp); o.liberer(); } petites.clear();
     for (const c of mortes) { sc.remove(c.o.gp); c.o.liberer(); } mortes.length = 0;
     for (const [id, o] of oeufs) oterOeuf(id, o);
@@ -541,11 +635,13 @@ export function creerRendu(scene3d) {
       if (!a) a = creerArcher(j.id, ordre.indexOf(j.id), perso);
       const px = tx(j.x), pz = tz(j.y);
       a.gp.position.set(px, 0, pz);
-      a.L.position.set(px, 3, pz); a.L.castShadow = j.id === moi; a.L.intensity = j.e === 'mort' ? 0 : j.id === moi ? 1.4 : 0.9;
+      a.L.position.set(px, a.braise ? 4.2 : 3, pz);      // plus haut pour le mage : son chapeau ferait de l'ombre tout autour de lui
+      a.L.castShadow = j.id === moi; a.L.intensity = j.e === 'mort' ? 0 : j.id === moi ? 1.4 : 0.9;
       a.gp.visible = j.e !== 'mort' || false;
       a.corps.visible = !j.co && !(j.iv && j.ro <= 0 && !j.ch && !j.tb && j.e === 'ok' && ((t * 24 | 0) & 1));
-      const ang = j.ro > 0 || j.ch > 0 ? Math.atan2(j.ry, j.rx) : j.a;
+      const ang = j.ro > 0 && !a.braise || j.ch > 0 ? Math.atan2(j.ry, j.rx) : j.a;
       if (perso === 'barbare') majMelee(a, j, dt);
+      if (a.braise) majMage(a, j, t, dt);
       a.corps.rotation.y = -ang + a.toupie;
       if (j.ch > 0) part('stone', px, 0.15, pz, rnd(-1, 1), rnd(0.5, 2), rnd(-1, 1), 0.4, rnd(0.6, 1.2), -8);
       if (j.cg && Math.random() < dt * 12) part('gold', px + rnd(-0.5, 0.5), 0.3, pz + rnd(-0.5, 0.5), 0, rnd(1.2, 2.2), 0, 0.7, 0.45, 0);
@@ -555,7 +651,7 @@ export function creerRendu(scene3d) {
       if (a.mixer) {
         const base = j.mv ? 'Walk' : 'Idle', ts = j.mv ? 1.3 : 1;
         if (j.e !== 'ok') { for (const L of 'hb') if (a.cur[L] !== 'Death') arJouer(a, L, 'Death', { once: true, fade: 0.1 }); }
-        else if (j.ro > 0) { if (a.roll <= 0) for (const L of 'hb') arJouer(a, L, 'Roll', { once: true, fade: 0.05, ts: 0.5 / 0.32 }); }
+        else if (j.ro > 0 && !a.braise) { if (a.roll <= 0) for (const L of 'hb') arJouer(a, L, 'Roll', { once: true, fade: 0.05, ts: 0.5 / 0.32 }); }
         else {
           if (a.cur.b === 'Death' || a.cur.b === 'Roll' && !occupe(a, 'b')) { arJouer(a, 'b', base, { fade: 0.2, ts }); }
           if (!occupe(a, 'b')) arJouer(a, 'b', base, { fade: 0.15, ts });
@@ -583,6 +679,7 @@ export function creerRendu(scene3d) {
     for (const m of E.m) {
       if (tombes.has(m.id)) continue;
       vm.add(m.id);
+      if (m.fe && Math.random() < dt * 16) part(Math.random() < 0.7 ? 'feu' : 'spark', tx(m.x) + rnd(-0.35, 0.35), rnd(0.3, PETITES[m.k] ? 0.7 : 1.7), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
       if (PETITES[m.k]) {
         let o = petites.get(m.id);
         if (!o) { o = creerAraignee(m.k, PETITES[m.k]); sc.add(o.gp); petites.set(m.id, o); }
@@ -618,6 +715,7 @@ export function creerRendu(scene3d) {
     }
 
     // Boss
+    if (E.b && E.b.fe && !(E.b.d > 0) && E.b.z < 30 && Math.random() < dt * 30) part('feu', tx(E.b.x) + rnd(-1.4, 1.4), rnd(0.8, 3.4), tz(E.b.y) + rnd(-1.4, 1.4), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     const estM = !!E.b && E.b.k === 'matriarche';
     const b = estM ? null : E.b;
     Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
@@ -673,16 +771,32 @@ export function creerRendu(scene3d) {
 
     // Flèches
     const vf = new Set();
-    for (const f of E.f) { vf.add(f.id); const o = fleche(f.id, f.k); o.position.set(tx(f.x), 1.1, tz(f.y)); o.rotation.y = -f.a; }
+    for (const f of E.f) { vf.add(f.id); const o = fleche(f.id, f.k); o.position.set(tx(f.x), 1.1, tz(f.y)); o.rotation.y = -f.a;
+      const e = o.userData.feu; if (!e) continue;
+      o.children[2].scale.x = 0.75 + 0.2 * Math.sin(t * 47 + f.id); o.children[3].scale.x = 1.2 + 0.35 * Math.sin(t * 38 + f.id);
+      if (Math.random() < dt * 45 * e) part('feu', o.position.x + rnd(-0.12, 0.12) * e, 1.1 + rnd(-0.12, 0.12) * e, o.position.z + rnd(-0.12, 0.12) * e, rnd(-0.4, 0.4), rnd(0, 1), rnd(-0.4, 0.4), rnd(0.2, 0.45), 0.4 * e ** 0.5, 0.3);
+    }
     for (const [id, o] of fleches) if (!vf.has(id)) { sc.remove(o); fleches.delete(id); }
-    // Zones (pluie de flèches)
+    // Zones (pluie de flèches, météore)
     const vz = new Set();
     for (const z of E.z) {
-      vz.add(z.id); const o = zone(z.id); o.position.set(tx(z.x), 0.06, tz(z.y)); o.scale.setScalar(z.r / U);
+      vz.add(z.id);
+      if (z.k === 'm') {
+        const o = meteore(z), R = z.r / U; o.d = Math.max(0, Math.min(o.d - dt, z.d + 0.05));      // chute continue entre deux états reçus
+        const k = Math.min(1, o.d / (z.dt || 1));
+        o.bord.scale.setScalar(R); o.fond.scale.setScalar(Math.max(0.01, R * (1 - k)));
+        o.roche.position.set(tx(z.x) - MET_X * k, 0.6 + MET_H * k, tz(z.y)); o.roche.children[0].rotation.set(t * 6, t * 4, 0);
+        if (Math.random() < dt * 90) part('feu', o.roche.position.x + rnd(-0.6, 0.6), o.roche.position.y + rnd(0, 1), o.roche.position.z + rnd(-0.6, 0.6), rnd(-1, 1), rnd(0, 2), rnd(-1, 1), rnd(0.3, 0.7), rnd(0.8, 1.6), 0);
+        continue;
+      }
+      const o = zone(z.id); o.position.set(tx(z.x), 0.06, tz(z.y)); o.scale.setScalar(z.r / U);
       o.material.opacity = z.d > 0 ? 0.4 + 0.4 * Math.sin(t * 20) : 0.85;
       if (z.d <= 0 && Math.random() < dt * 40) { const a = rnd(0, 6.283), rr = Math.sqrt(Math.random()) * z.r; part('spark', tx(z.x + Math.cos(a) * rr), 6, tz(z.y + Math.sin(a) * rr), 0, -22, 0, 0.3, 0.5, 0); }
     }
     for (const [id, o] of zones) if (!vz.has(id)) { sc.remove(o); o.geometry.dispose(); zones.delete(id); }
+    for (const [id, o] of meteores) if (!vz.has(id)) oterMeteore(id, o);
+    for (let i = eclairs.length - 1; i >= 0; i--) { const c = eclairs[i]; c.l -= dt; c.gp.visible = c.l > 0.1 || Math.random() < 0.6; if (c.l <= 0) { sc.remove(c.gp); eclairs.splice(i, 1); } }
+    for (let i = lueurs.length - 1; i >= 0; i--) { const c = lueurs[i], k = Math.max(0.001, c.l / c.d); c.l -= dt; c.m.material.opacity = c.op * k; c.maj(c.m, k); if (c.l <= 0) { sc.remove(c.m); c.m.material.dispose(); lueurs.splice(i, 1); } }
 
     // Œufs : vol en cloche, puis palpitation de plus en plus forte et rougeoiement avant l'éclosion
     const vo = new Set();
@@ -759,7 +873,7 @@ export function creerRendu(scene3d) {
   const infos = () => ({ appels: r.info.render.calls, triangles: r.info.render.triangles, geometries: r.info.memory.geometries, textures: r.info.memory.textures });
 
   // Animation locale immédiate du tir (le joueur local n'attend pas le serveur pour voir son geste)
-  function tirLocal(id, melee) { const a = archers.get(id); if (melee) return coupDeHache(a, melee.portee, melee.angle); if (a && a.mixer) arJouer(a, 'h', 'Shoot', { once: true, fade: 0.05, t0: 0.24, ts: 1.15 }); }
+  function tirLocal(id, melee) { const a = archers.get(id); if (melee) coupDeHache(a, melee.portee, melee.angle); else gesteTir(a); }
 
   // Position écran (px CSS) d'un point du monde, pour les noms au-dessus des têtes
   function versEcran(x, y, h = 2.6) {
@@ -771,6 +885,6 @@ export function creerRendu(scene3d) {
     if (!rc.ray.intersectPlane(plan, pt)) return null; return { x: pt.x * U + W / 2, y: pt.z * U + H / 2 };
   }
   taille();
-  return { image, evenement, vider, versMonde, versEcran, tirLocal, chargement, infos, el: r.domElement, recentrer: () => { premier = true; },
+  return { image, evenement, vider, versMonde, versEcran, tirLocal, teleport, chargement, infos, el: r.domElement, recentrer: () => { premier = true; },
     compte: () => ({ debout: squelettes.size + petites.size, corps: cadavres.length + mortes.length }) };      // pour les essais automatisés
 }

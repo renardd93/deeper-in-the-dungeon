@@ -1,14 +1,11 @@
 // Le barbare : modèle low-poly et animations construits en code (comme les araignées), sans fichier .glb.
 // Os rigides aux mêmes noms que ceux de l'archer pour les jambes (root, hips, thigh…, shin…, foot…) : le rendu
 // sépare ainsi chaque animation en deux couches, le bas (marche) et le haut (coups de hache).
-//
-// Repère du modèle : il regarde +Z, sa gauche est +X, Y vers le haut, le sol est à y = 0. Tous les os ont une
-// orientation nulle au repos : une rotation d'os se lit donc directement dans ce repère.
+// Repère du modèle et outils d'animation : voir ossature.js.
 
 import * as T3 from 'three';
 import { Forme, graine } from './formes.js';
-
-const rad = d => d * Math.PI / 180;
+import { ossature, rad, lisse, suite, boucle, X, Y, Z } from './ossature.js';
 
 // nom : [parent, position de l'articulation au repos]
 const OS = {
@@ -29,7 +26,7 @@ for (const [s, x] of [['L', 1], ['R', -1]]) Object.assign(OS, {
 });
 // La hache : le manche part de la main vers +Z, les deux tranchants s'étalent sur ±X
 OS.hache = ['handR', [-0.46, 0.8, 0.03]];
-const NOMS = Object.keys(OS), NUM = Object.fromEntries(NOMS.map((n, i) => [n, i]));
+const { NUM, clip, assembler } = ossature(OS);
 
 const C = { peau: 0xc98a5c, peinture: 0x8f2a22, barbe: 0xb4541e, barbe2: 0x8a3c14, fourrure: 0x7a6048, fourrure2: 0xa08a6c, cuir: 0x5a3a22, cuir2: 0x38251a,
   kilt: 0x6e2c22, kilt2: 0x4e2018, fer: 0x8d929c, fer2: 0x5c606a, acier: 0xc6ccd6, corne: 0xd8cba8, corne2: 0x8a7a58, bois: 0x6e4424, laiton: 0xb8903c, oeil: 0x15100c };
@@ -128,32 +125,6 @@ function construire() {
 }
 
 // ---------- animations ----------
-const X = 'x', Y = 'y', Z = 'z', AXES = { x: new T3.Vector3(1, 0, 0), y: new T3.Vector3(0, 1, 0), z: new T3.Vector3(0, 0, 1) };
-const _q = new T3.Quaternion();
-const lisse = t => t * t * (3 - 2 * t);
-
-/** pose : { os: [[axe, degrés], …] (appliqués dans l'ordre), '+os': [x, y, z] (déplacement) } */
-function clip(nom, duree, images) {
-  const temps = images.map(i => i[0] * duree), rot = {}, pos = {}, pistes = [];
-  for (const n of NOMS) rot[n] = [];
-  for (const n of ['root', 'hips']) pos[n] = [];
-  for (const [, pose] of images) {
-    for (const n of NOMS) {
-      const q = new T3.Quaternion();
-      for (const [axe, deg] of pose[n] || []) q.premultiply(_q.setFromAxisAngle(AXES[axe], rad(deg)));
-      const v = rot[n], k = v.length - 4;
-      if (k >= 0 && v[k] * q.x + v[k + 1] * q.y + v[k + 2] * q.z + v[k + 3] * q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w);
-      v.push(q.x, q.y, q.z, q.w);
-    }
-    for (const n of ['root', 'hips']) { const p = decalage(n), d = pose['+' + n] || [0, 0, 0]; pos[n].push(p[0] + d[0], p[1] + d[1], p[2] + d[2]); }
-  }
-  for (const n of NOMS) pistes.push(new T3.QuaternionKeyframeTrack(n + '.quaternion', temps, rot[n]));
-  for (const n of ['root', 'hips']) pistes.push(new T3.VectorKeyframeTrack(n + '.position', temps, pos[n]));
-  return new T3.AnimationClip(nom, duree, pistes);
-}
-const decalage = n => { const [parent, p] = OS[n], q = parent ? OS[parent][1] : [0, 0, 0]; return [p[0] - q[0], p[1] - q[1], p[2] - q[2]]; };
-const suite = (n, f) => Array.from({ length: n + 1 }, (_, i) => [i / n, f(i / n)]);
-
 let clips = null;
 function animer() {
   // Hache portée au repos : manche vers l'avant et vers le haut, lame bien visible du dessus
@@ -163,7 +134,6 @@ function animer() {
     '+hips': [0, -0.03 - 0.01 * b, 0], ...jambes, spine: [[X, 6]], chest: [[X, 4 + 2 * b], [Y, 5]], head: [[X, -7 - 1.5 * b]],
     upperarmL: [[X, -6], [Z, 14 + 2 * b]], forearmL: [[X, -34]], ...garde(b), cape: [[X, 4 + 2 * b]],
   });
-  const boucle = f => suite(12, t => f(Math.sin(t * 2 * Math.PI), Math.cos(t * 2 * Math.PI), t * 2 * Math.PI));
 
   const Idle = clip('Idle', 2, boucle(s => repos(s)));
   const Walk = clip('Walk', 0.86, boucle((s, c, ph) => {
@@ -231,17 +201,9 @@ function animer() {
   return [Idle, Walk, Attack1, Attack2, Spin, Charge, Smash, Cry, Roll, Hit, Death];
 }
 
-/** Crée un barbare : { modele (à placer dans la scène), matiere, clips } */
+/** Crée un barbare : { modele (à placer dans la scène), matiere, clips, echelle } */
 export function creerBarbare() {
   geometrie = geometrie || construire();
   clips = clips || animer();
-  const os = NOMS.map(n => { const b = new T3.Bone(); b.name = n; b.position.set(...decalage(n)); return b; });
-  NOMS.forEach((n, i) => { const p = OS[n][0]; if (p) os[NUM[p]].add(os[i]); });
-  const matiere = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8, metalness: 0, side: T3.DoubleSide, skinning: true });
-  matiere.color.setScalar(1.55);
-  const modele = new T3.SkinnedMesh(geometrie, matiere);
-  modele.castShadow = modele.receiveShadow = true; modele.frustumCulled = false;
-  modele.add(os[0]);
-  modele.bind(new T3.Skeleton(os, NOMS.map(n => new T3.Matrix4().setPosition(...OS[n][1].map(v => -v)))), new T3.Matrix4());
-  return { modele, matiere, clips };
+  return { ...assembler(geometrie), clips, echelle: 1.2 };
 }

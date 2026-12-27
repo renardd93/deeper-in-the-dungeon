@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
 import { emballer } from '../server/matriarche.js';
-import { DT, CENTRE, ARENES } from '../shared/arene.js';
+import { A, DT, CENTRE, ARENES, bougerJoueur } from '../shared/arene.js';
 
 const d = chargerDonnees();
 const profil = () => ({ perso: 'archer', niveau: 1, choix: [] });
@@ -496,8 +496,139 @@ test('barbare au nid : la hache casse les œufs et ouvre les cocons sans blesser
   assert.ok(!j.tourb && !(j.charge > 0) && P.boss.hp === n, 'aucune attaque dans un cocon');
 });
 
+// ---------- le mage ----------
+function mages(n = 1, opts = {}, pouvoirs = []) {
+  const P = new Partie(d, opts);
+  for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : 'mage', niveau: 1, choix: [], pouvoirs: i ? [] : pouvoirs });
+  for (const j of P.joueurs.values()) j.lv.fait = true;
+  P.step(DT);
+  P.aSpawner = 99; P.spawnT = 1e9;
+  for (const j of P.joueurs.values()) j.inv = 0;
+  return { P, j: P.joueurs.get('j0'), cible: (x, y, k = 'squelette') => { const m = P.ajouterMob(k, x, y); m.hp = m.max = 1e5; m.cd = 1e9; return m; } };
+}
+const TOUS = ['boule_de_feu', 'nova_de_givre', 'chaine_eclairs', 'meteore'];
+const pouvoir = i => [0, 1, 2, 3].map(k => k === i);
+
+test('mage : le moins de PV, un projectile enflammé payé en mana, et la cible brûle sans être arrêtée', () => {
+  const { P, j, cible } = mages(), M = d.personnages.mage, pa = d.pouvoirs.passifs.embrasement;
+  for (const [id, p] of Object.entries(d.personnages)) if (id !== 'mage') assert.ok(M.stats.pvMax < p.stats.pvMax);
+  Object.assign(j, { x: 300, y: 300 }); const m = cible(500, 300);
+  agir(P, 1, { fire: true });
+  assert.equal(P.fleches[0].k, 'f'); assert.equal(j.res, j.st.ressourceMax - M.attaque.cout);
+  while (P.fleches.length) agir(P, 1);
+  assert.ok(m.feu && 1e5 - m.hp >= j.st.degats);
+  agir(P, 5); assert.ok(m.hurt <= 0, 'la brûlure ne l\'interrompt pas');
+  agir(P, 30 * pa.duree + 2);
+  assert.ok(Math.abs(1e5 - m.hp - j.st.degats * (1 + pa.degats * pa.duree)) < 0.01, 'coup + brûlure entière');
+  assert.equal(m.feu, null);
+  // Une brûlure peut achever, et le bonus de distance de l'archer ne profite pas au mage
+  m.hp = 0.1; m.feu = { t: 1, dps: 30 }; agir(P, 2); assert.equal(P.mobs.length, 0);
+  assert.equal(P.degatsFleche({ dmg: 10, dist: 500, loin: false }), 10);
+});
+
+test('mage : téléportation instantanée, payée en mana, avec un court instant d\'invincibilité', () => {
+  const { P, j } = mages(), c = d.personnages.mage.roulade;
+  Object.assign(j, { x: 300, y: 300 });
+  agir(P, 1, { roll: true, mx: 1 });
+  assert.equal(j.x, 300 + c.distance); assert.equal(j.y, 300); assert.equal(j.res, j.st.ressourceMax - c.cout);
+  assert.ok(P.ev.some(e => e.k === 'tp' && e.x0 === 300) && !P.ev.some(e => e.k === 'roll'));
+  assert.ok(Math.abs(j.vx) < 200, 'la Matriarche ne prend pas le saut pour une course');
+  const hp = j.hp; P.blesserJoueur(j, 20, 0, 0); assert.equal(j.hp, hp);
+  agir(P, Math.ceil(c.duree * 30) + 1); P.blesserJoueur(j, 20, 0, 0); assert.ok(j.hp < hp);
+  // Sans direction : vers le curseur. Sans assez de mana ou englué : rien
+  Object.assign(j, { x: 480, y: 300, kx: 0, ky: 0, res: 100 }); agir(P, 1, { roll: true, aim: Math.PI / 2 }); assert.ok(j.y > 300 + c.distance - 1 && Math.abs(j.x - 480) < 0.01);
+  for (const o of [{ res: c.cout - 1, imm: 0 }, { res: 100, imm: 9 }]) { Object.assign(j, { x: 480, y: 300, roll: 0, ...o }); agir(P, 1, { roll: true, aim: 0 }); assert.equal(j.x, 480); assert.ok(j.roll <= 0); }
+  // Dans une toile, elle garde toute sa portée
+  const N = mages(1, { episode: 2 }), z = ARENES.nid.toiles[0]; Object.assign(N.j, { x: z.x, y: z.y }); agir(N.P, 1); const y = N.j.y; agir(N.P, 1, { roll: true, my: 1 }); assert.ok(N.j.y - y > c.distance - 1);
+});
+
+test('mage : la téléportation franchit les piliers et arrive toujours sur un sol libre, dans la salle', () => {
+  const D = d.personnages.mage.roulade.distance, s = mages().j.st;
+  for (const ar of Object.values(ARENES)) {
+    const libre = (x, y) => x >= A.x0 + 12 && x <= A.x1 - 12 && y >= A.y0 + 12 && y <= A.y1 - 12 && ar.piliers.every(q => Math.hypot(x - q.x, y - q.y) >= q.r + 12 - 1e-6);
+    let n = 0, traverses = 0;
+    for (let x = A.x0 + 12; x <= A.x1 - 12; x += 17) for (let y = A.y0 + 12; y <= A.y1 - 12; y += 17) {
+      if (!libre(x, y)) continue;
+      for (let k = 0; k < 16; k++) {
+        const p = { x, y, r: 12, roll: 0, rollCd: 0, charge: 0, kx: 0, ky: 0, res: 100, resD: 0, lent: 0, imm: 0 }, aim = k / 16 * Math.PI * 2;
+        bougerJoueur(p, { mx: 0, my: 0, aim, roll: true }, DT, s, ar);
+        assert.ok(libre(p.x, p.y), `${ar.id} ${x},${y} → ${p.x},${p.y}`);
+        assert.ok(Math.hypot(p.x - x, p.y - y) <= D + 0.01); n++;
+        if (ar.piliers.some(q => Math.hypot((x + p.x) / 2 - q.x, (y + p.y) / 2 - q.y) < q.r)) traverses++;
+      }
+    }
+    assert.ok(n > 5000 && traverses > 20);
+  }
+});
+
+test('mage : boule de feu qui explose, nova qui repousse et ralentit, météore sous le curseur', () => {
+  const { P, j, cible } = mages(2, {}, TOUS), a = P.joueurs.get('j1'), [B, N, , M] = j.pv;
+  assert.deepEqual(j.pv.map(p => p.id), TOUS);
+  Object.assign(j, { x: 300, y: 300 }); Object.assign(a, { x: 850, y: 450 });
+  let l = [cible(450, 300), cible(480, 330)]; const loin = cible(450, 300 + B.rayon + 60);
+  agir(P, 1, { pw: pouvoir(0) }); while (P.fleches.length) agir(P, 1);
+  for (const m of l) { assert.ok(1e5 - m.hp >= j.st.degats * B.degats && 1e5 - m.hp < j.st.degats * B.degats + 1, 'une seule fois chacun'); assert.ok(m.feu); }
+  assert.equal(loin.hp, 1e5); assert.ok(P.ev.some(e => e.k === 'boum'));
+  P.mobs = []; j.res = 100; l = [cible(340, 300), cible(300, 240)]; const hors = cible(300 + N.rayon + 60, 300);
+  const x = l[0].x; agir(P, 1, { pw: pouvoir(1) });
+  for (const m of l) assert.ok(Math.abs(1e5 - m.hp - j.st.degats * N.degats) < 0.01 && m.lent > 2);
+  assert.ok(l[0].x > x + 30, 'repoussé'); assert.equal(hors.hp, 1e5);
+  P.mobs = []; j.res = 100; l = [cible(600, 200)]; agir(P, 1, { pw: pouvoir(3), ax: 600, ay: 200 });
+  assert.equal(P.instantane().z[0].k, 'm'); l[0].hp = 1e5; Object.assign(l[0], { x: 600, y: 200 });
+  for (let i = 0; i < 30 * M.delai - 3; i++) { agir(P, 1); Object.assign(l[0], { x: 600, y: 200 }); } assert.equal(l[0].hp, 1e5, 'pas avant l\'impact');
+  agir(P, 4); assert.ok(1e5 - l[0].hp >= j.st.degats * M.degats); assert.equal(P.zones.length, 0);
+  // Tir ami : l'explosion blesse l'allié (réduit), jamais le mage lui-même
+  P.mobs = []; j.res = 100; j.cds.fill(0); Object.assign(a, { x: 400, y: 300, inv: 0, kx: 0, ky: 0 }); const hp = a.hp, moi = j.hp; agir(P, 1, { pw: pouvoir(0) }); for (let i = 0; i < 40 && P.fleches.length; i++) agir(P, 1);
+  assert.ok(Math.abs(hp - a.hp - j.st.degats * B.degats * d.episodes.regles.tirAmi) < 0.01); assert.equal(j.hp, moi);
+});
+
+test('mage : la chaîne d\'éclairs saute de cible en cible, s\'arrête aux piliers et reste prête s\'il n\'y a rien', () => {
+  const { P, j, cible } = mages(2, {}, TOUS), a = P.joueurs.get('j1'), F = j.pv[2];
+  Object.assign(j, { x: 100, y: 280 }); Object.assign(a, { x: 260, y: 290 });
+  const res = j.res; agir(P, 1, { pw: pouvoir(2) }); assert.deepEqual([j.cds[2], j.res], [0, res], 'rien à portée : pas dépensée');
+  const l = [0, 1, 2, 3, 4, 5].map(i => cible(200 + i * 100, 280)), derriere = cible(60, 280), hp = a.hp;
+  agir(P, 1, { pw: pouvoir(2) });
+  assert.deepEqual(l.map(m => m.hp < 1e5), l.map((_, i) => i <= F.rebonds)); assert.equal(derriere.hp, 1e5); assert.equal(a.hp, hp, 'un allié ne risque rien');
+  assert.equal(P.ev.find(e => e.k === 'foudre').pts.length, F.rebonds + 2);
+  const p = ARENES.arene_ep1.piliers[0]; P.mobs = []; j.cds.fill(0); j.res = 100; Object.assign(j, { x: p.x - 80, y: p.y }); const cache = cible(p.x + 80, p.y);
+  agir(P, 1, { pw: pouvoir(2) }); assert.equal(cache.hp, 1e5);
+});
+
+test('mage au nid : chaque attaque casse les œufs et ouvre les cocons sans blesser celui qui est dedans', () => {
+  for (const i of [-1, 0, 1, 2, 3]) {
+    const { P, j } = mages(2, { episode: 2 }, TOUS), a = P.joueurs.get('j1');
+    P.creerBoss(P.confEpisode(), 2); Object.assign(P.boss, { x: 800, y: 200, z: 0, st: 'rec', tm: 1e9 });
+    const viser = { aim: 0, ax: 520, ay: 460 }, tirer = i < 0 ? { ...viser, fire: true } : { ...viser, pw: pouvoir(i) };
+    Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 850, y: 420 });
+    P.oeufs = [{ id: 900, x: 500, y: 460, sx: 0, sy: 0, r: 13, hp: 10, vol: 0, volT: 1, t: 99, mult: 1 }];
+    agir(P, 40, tirer); assert.equal(P.oeufs.length, 0, 'œuf, attaque ' + i);
+    Object.assign(a, { x: 500, y: 460 }); emballer(P, a); a.cocon.pv = 5; const hp = a.hp; j.cds.fill(0); j.res = 100; Object.assign(j, { x: 420, y: 460 });
+    for (let n = 0; n < 40 && a.cocon; n++) agir(P, 1, n && i >= 0 ? viser : tirer);
+    assert.equal(a.cocon, null, 'cocon, attaque ' + i); assert.equal(a.hp, hp);
+  }
+});
+
+test('mage : l\'égide paie 30 % des coups en mana ; la brûlure peut achever un boss, qui le reste', () => {
+  const { P, j } = mages(); j.st.talents.add('egide'); const hp = j.hp, res = j.res;
+  P.blesserJoueur(j, 20, 0, 0); assert.ok(Math.abs(hp - j.hp - 14) < 1e-6 && Math.abs(res - j.res - 6) < 1e-6);
+  j.res = 0; j.inv = 0; P.blesserJoueur(j, 20, 0, 0); assert.ok(Math.abs(hp - j.hp - 34) < 1e-6, 'sans mana, plus de protection');
+  P.creerBoss(P.confEpisode(), 1); const b = P.boss; Object.assign(b, { hp: 0.1, feu: { t: 3, dps: 30 } }); Object.assign(j, { x: 200, y: 280, hp: 50 });
+  P.step(DT); assert.equal(P.phase, 'victoire');
+  for (let i = 0; i < 30 * 5.5; i++) { P.step(DT); assert.ok(b.dead > 0); }
+  assert.equal(j.hp, 50);
+});
+
+test('mort du boss avec plusieurs zones au sol : la partie continue', () => {
+  for (const boum of [null, { rayon: 95, degats: 4.5, recul: 30 }]) {
+    const { P, j } = mages(); P.creerBoss(P.confEpisode(), 1); Object.assign(P.boss, { x: 480, y: 280, hp: 0.1 }); Object.assign(j, { x: 200, y: 280 });
+    for (let i = 0; i < 2; i++) P.zones.push({ id: P.nid++, x: 480, y: 280, r: 90, delai: 0.01, tm: 2, dps: 30, own: 'j0', boum });
+    for (let i = 0; i < 3; i++) P.step(DT);
+    assert.equal(P.phase, 'victoire'); assert.equal(P.zones.length, 0);
+  }
+});
+
 test('récompenses : chacun ne reçoit que celles de son personnage', () => {
-  for (const perso of ['archer', 'barbare']) {
+  for (const perso of Object.keys(d.personnages)) {
     const vus = new Set(), P = new Partie(d); const j = P.ajouterJoueur('a', 'A', { perso, niveau: 1, choix: [] });
     for (let i = 0; i < 300; i++) { j.lv = null; P.genererNiveau(j); assert.equal(j.lv.choix.length, 4); j.lv.choix.forEach(c => vus.add(c)); }
     assert.ok([...vus].every(c => !d.objetsParId[c].perso || d.objetsParId[c].perso === perso));

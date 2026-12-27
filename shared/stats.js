@@ -20,8 +20,9 @@ export function statsJoueur(donnees, profil, boosts = {}) {
   if (boosts.criDegats) s.degats *= 1 + boosts.criDegats;      // cri de guerre du barbare : se cumule avec les potions
   if (boosts.criArmure) s.armure += boosts.criArmure;
   s.rouladeDuree = perso.roulade.duree;
-  s.rouladeVitesse = perso.roulade.vitesse;
-  s.rouladeCout = Math.max(0, perso.roulade.cout - (talents.has('danseur') ? 8 : 0));
+  s.rouladeVitesse = perso.roulade.vitesse || 0;
+  s.teleport = perso.roulade.distance || 0;      // mage : la roulade est une téléportation de cette distance
+  s.rouladeCout = Math.max(0, perso.roulade.cout - (talents.has('danseur') ? 8 : 0) - (talents.has('ether') ? 10 : 0));
   // Recharge de la roulade (barbare) : 0 = aucune, seule l'endurance la limite (archer)
   s.rouladeRecharge = Math.max(0, (perso.roulade.recharge || 0) - (talents.has('pied_leger') ? 0.6 : 0)) * s.cooldown;
   s.cadence = perso.attaque.cadence * s.cooldown;
@@ -44,6 +45,7 @@ export function pouvoirsJoueur(donnees, profil) {
       if (a.cooldown) p.cooldown = Math.max(1, p.cooldown + a.cooldown);
       if (a.rayonMult) p.rayon *= 1 + a.rayonMult;
       if (a.duree) p.duree += a.duree;
+      if (a.rebonds) p.rebonds += a.rebonds;
     }
     return p;
   });
