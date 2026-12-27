@@ -255,7 +255,7 @@ $('n-relance').onclick = () => envoyer({ t: 'relance' });
 // ---------- entrées ----------
 const touches = {};
 const souris = { x: -1, y: -1, bas: false };
-const fronts = { roll: false, pw: [false, false, false, false], use: -1 };
+const fronts = { fire: false, roll: false, pw: [false, false, false, false], use: -1 };
 const TOUCHES_POUVOIRS = ['KeyQ', 'KeyE', 'KeyR', 'KeyC'];
 const DEPL = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'];
 let etiquettes = { KeyQ: 'A', KeyE: 'E', KeyR: 'R', KeyC: 'C', KeyF: 'F' };
@@ -283,13 +283,13 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { touches[e.code] = false; });
 function relacher() {
   for (const k in touches) touches[k] = false;
-  souris.bas = false; fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
+  souris.bas = fronts.fire = fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
 }
 addEventListener('blur', relacher);
 const scene = $('scene');
 const posSouris = e => { souris.x = e.clientX; souris.y = e.clientY; };
 addEventListener('pointermove', e => { if (!menuOuvert()) posSouris(e); });
-scene.addEventListener('pointerdown', e => { posSouris(e); scene.focus({ preventScroll: true }); if (e.button === 2) fronts.pw[0] = true; else if (e.button === 0) souris.bas = true; });
+scene.addEventListener('pointerdown', e => { posSouris(e); scene.focus({ preventScroll: true }); if (e.button === 2) fronts.pw[0] = true; else if (e.button === 0) souris.bas = fronts.fire = true; });
 addEventListener('pointerup', e => { if (e.button === 0) souris.bas = false; });
 scene.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -302,10 +302,10 @@ function echantillonner() {
   const ox = p ? p.x : 0, oy = p ? p.y : 0;
   const e = {
     t: 'in', seq: ++etat.seq, mx, my, aim: w && p ? Math.round(Math.atan2(w.y - oy, w.x - ox) * 1000) / 1000 : (p ? p.aim : 0),
-    fire: souris.bas, roll: fronts.roll, pw: fronts.pw.slice(), use: fronts.use, rel: !!touches.KeyF,
+    fire: souris.bas || fronts.fire, roll: fronts.roll, pw: fronts.pw.slice(), use: fronts.use, rel: !!touches.KeyF,
     ax: w ? Math.round(w.x) : 0, ay: w ? Math.round(w.y) : 0,
   };
-  fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
+  fronts.fire = fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
   envoyer(e);      // avant d'y noter la charge prédite, qui ne concerne que ce navigateur
   if (p && p.e === 'ok' && srv && ['vague', 'boss', 'victoire'].includes(srv.ph) && etat.stats) {
     p.aim = e.aim;
@@ -337,7 +337,12 @@ function instantane(s) {
   etat.snaps.push(s);
   if (etat.snaps.length > 40) etat.snaps.shift();
   if (etat.horloge === null || Math.abs(etat.horloge - s.h) > 0.5) etat.horloge = s.h;
-  for (const e of s.ev) { e.ts = s.h; etat.evs.push(e); }
+  for (const e of s.ev) {
+    // Nos propres coups de hache s'affichent dès leur arrivée : le geste est déjà à l'écran, contrairement aux flèches
+    // (elles sont dessinées avec le retard d'interpolation, leurs effets doivent l'attendre aussi)
+    if (e.me && e.me === etat.moi) { rendu.evenement(e, etat.moi); continue; }
+    e.ts = s.h; etat.evs.push(e);
+  }
   if (s.moi?.st) {
     const q = s.moi.st;
     etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr, regenImmobile: q.ri, rouladeRecharge: q.ro || 0, cadence: q.ca ?? 0.32, coutTir: q.ct ?? 8, portee: q.po };

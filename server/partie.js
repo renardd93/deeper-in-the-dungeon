@@ -285,11 +285,11 @@ export class Partie {
     for (const m of this.mobs) {
       if (m.hp <= 0 || !atteint(m, m.id)) continue;
       const a = vers(m);
-      m.hp -= d; m.hurt = 0.2; m.tueur = j.id;
+      m.hp -= d; m.hurt = 0.2; m.tueur = m.melee = j.id;      // melee : le navigateur de l'attaquant montre la mort sans attendre
       if (o.recul) { m.x += Math.cos(a) * o.recul; m.y += Math.sin(a) * o.recul; collision(m, this.arene); }
       if (o.lent) m.lent = o.lent;
       this.toucheEnnemi(own);
-      this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(a) });
+      this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(a), id: m.id, me: j.id });
     }
     for (const e of this.oeufs) if (e.vol <= 0 && e.hp > 0 && atteint(e, e.id)) { e.hp -= d; this.toucheEnnemi(own); }
     for (const a of this.joueurs.values()) {
@@ -530,7 +530,7 @@ export class Partie {
         if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + 4 || (a.perce && a.perce.has(m.id))) continue;
         m.hp -= this.degatsFleche(a); m.hurt = 0.12; m.x += a.vx * 0.02; m.y += a.vy * 0.02;
         if (a.lent) m.lent = a.lent;
-        m.tueur = a.own;
+        m.tueur = a.own; m.melee = null;
         this.toucheEnnemi(a);
         this.ev.push({ k: 'hit', x: r1(a.x), y: r1(a.y), ang: r2(a.ang) });
         if (a.perce) a.perce.add(m.id); else { fin = true; break; }
@@ -661,7 +661,7 @@ export class Partie {
     const mult = this.confEpisode().mult, ar = this.arene;
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i], s = this.d.episodes.monstres[m.k || 'squelette'];
-      if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k }); this.mobs.splice(i, 1);
+      if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k, me: m.melee || undefined }); this.mobs.splice(i, 1);
         if (s.nuage && this.phase !== 'victoire') this.nuage(m.x, m.y, s.nuage, mult);
         continue;
       }

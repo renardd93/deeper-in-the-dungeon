@@ -167,6 +167,9 @@ export function creerRendu(scene3d) {
     }
     // Lanterne : chaque joueur porte une lumière (ombres seulement pour le joueur local, coût GPU)
     const L = new T3.PointLight(0xffd8a8, 1.4, 11, 2); sc.add(L); a.L = L; lanternes.push(L);
+    // Traînée dessinée une première fois, transparente, dès l'arrivée : sinon l'image se fige un instant au premier coup
+    if (barbare) a.arc = trainee(a, secteur(70, 2.5, 1));
+    chauffe = 3;
     archers.set(id, a); return a;
   }
   function arJouer(a, L, n, o = {}) {
@@ -207,7 +210,7 @@ export function creerRendu(scene3d) {
   }
   // Traînées et rotation du tourbillon, à chaque image
   function majMelee(a, j, dt) {
-    if (a.arc) {
+    if (a.arc && a.arcT !== undefined) {
       a.arcT += dt;
       const t = a.arcT - 0.06, u = Math.min(1, Math.max(0, t / 0.1));
       a.arc.visible = t > 0 && t < 0.3;
@@ -224,6 +227,21 @@ export function creerRendu(scene3d) {
   // ---------- squelettes ----------
   const boneM = mat(0xd8cfb4), rustM = mat(0x6a6c74, { metalness: 0.5, roughness: 0.5 });
   const squelettes = new Map(), cadavres = [];
+  // Monstres déjà tombés à l'écran : l'état interpolé peut encore les contenir un instant, on ne les redessine pas
+  const tombes = new Set();
+  // Fait tomber un monstre. Appelé par l'événement de mort ou dès qu'il manque dans l'état reçu, au premier des deux :
+  // attendre l'événement seul laissait le temps d'effacer le corps avant son animation.
+  function faireTomber(id) {
+    tombes.add(id);
+    const p = petites.get(id), o = squelettes.get(id);
+    if (p) { petites.delete(id); mortes.push({ o: p, x: p.gp.position.x, z: p.gp.position.z, f: -p.gp.rotation.y, t: 0 }); }
+    if (!o) return;
+    squelettes.delete(id);
+    const G = o.userData.G;
+    if (!G) { sc.remove(o); return; }
+    o.userData.bm.emissive.setHex(0);
+    mixJouer(G, 'Death', { once: true, fade: 0.05, t0: 0.07, ts: 1.5 }); cadavres.push({ o, G, t: 2.2, ang: o.userData.ang, v: o.userData.ang === undefined ? 0 : 3.5 });
+  }
   function creerSquelette() {
     const gp = new T3.Group();
     if (pret.squelette) {
@@ -396,6 +414,11 @@ export function creerRendu(scene3d) {
     magic: new T3.MeshBasicMaterial({ color: 0xa070ff }), red: new T3.MeshBasicMaterial({ color: 0xff4020 }), ice: new T3.MeshBasicMaterial({ color: 0x9be8ff }), gold: new T3.MeshBasicMaterial({ color: 0xffe080 }),
     heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }) };
   const pool = [], live = [];
+  // Un éclat de chaque matière, caché sous le sol et dessiné quelques images à l'arrivée d'un joueur : sa lanterne
+  // oblige la carte graphique à recompiler les matières, ce qui figeait l'image au premier coup porté
+  const temoins = new T3.Group(); temoins.position.y = -50; sc.add(temoins);
+  for (const k in PM) { const m = new T3.Mesh(PG, PM[k]); m.castShadow = true; m.frustumCulled = false; temoins.add(m); }
+  let chauffe = 3;
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
     if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
     m.scale.setScalar(s); m.position.set(x, y, z); m.userData = { vx, vy, vz, life, max: life, g: gv, s }; sc.add(m); live.push(m);
@@ -413,19 +436,18 @@ export function creerRendu(scene3d) {
       case 'shoot': burst('spark', e.x, e.y, 1.1, 3, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); { const a = archers.get(e.id); if (a && e.id !== moi && a.mixer) arJouer(a, 'h', 'Shoot', { once: true, fade: 0.05, t0: 0.24, ts: 1.15 }); } break;
       case 'coup': if (e.id !== moi) coupDeHache(archers.get(e.id), e.r, e.o); break;
       case 'fracas': burst('stone', e.x, e.y, 0.3, 34, 2, 8, 3, 8, 0.6, 1.2, 1, 2.2, -18); burst('spark', e.x, e.y, 0.4, 16, 3, 8, 1, 4, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, e.r, 0xffc070); flashes.push({ x: e.x, y: e.y, l: 0.18 }); secousse = Math.max(secousse, 10); break;
-      case 'hit': burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); break;
+      case 'hit': { const o = squelettes.get(e.id); if (o) { o.userData.ang = e.ang; o.userData.eclat = 0.12; } }
+        burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); break;
       case 'bhit': burst(areneId === 'nid' ? 'ichor' : 'red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); break;
       case 'spark': burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
       case 'mobdie': {
         if (PETITES[e.m]) {
           burst(e.m === 'venimeuse' ? 'poison' : 'ichor', e.x, e.y, 0.5, 14, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14);
-          const o = petites.get(e.id);
-          if (o) { petites.delete(e.id); mortes.push({ o, x: o.gp.position.x, z: o.gp.position.z, f: -o.gp.rotation.y, t: 0 }); }
+          faireTomber(e.id);
           break;
         }
         burst('bone', e.x, e.y, 1, 20, 1.5, 5, 2, 6, 0.7, 1.3, 0.7, 1.4, -16); burst('magic', e.x, e.y, 1, 10, 0.3, 1, 1, 3, 0.6, 1.1, 0.6, 1, 1.5);
-        const o = squelettes.get(e.id);
-        if (o) { squelettes.delete(e.id); const G = o.userData.G; if (G) { mixJouer(G, 'Death', { once: true, fade: 0.08 }); cadavres.push({ o, G, t: 2.4 }); } else sc.remove(o); }
+        faireTomber(e.id);
         break;
       }
       case 'slam': burst('stone', e.x, e.y, 0.3, 40, 3, 10, 4, 9, 0.8, 1.4, 1.2, 2.6, -18); burst('spark', e.x, e.y, 0.4, 22, 3, 9, 1, 5, 0.2, 0.5, 0.4, 0.8, -9); ring(e.x, e.y, e.r); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = 16; break;
@@ -469,7 +491,7 @@ export function creerRendu(scene3d) {
   function vider() {
     for (const m of live) { sc.remove(m); pool.push(m); } live.length = 0;
     for (const o of squelettes.values()) sc.remove(o); squelettes.clear();
-    for (const c of cadavres) sc.remove(c.o); cadavres.length = 0;
+    for (const c of cadavres) sc.remove(c.o); cadavres.length = 0; tombes.clear();
     for (const o of fleches.values()) sc.remove(o); fleches.clear();
     for (const o of zones.values()) sc.remove(o); zones.clear();
     for (const o of petites.values()) { sc.remove(o.gp); o.liberer(); } petites.clear();
@@ -559,6 +581,7 @@ export function creerRendu(scene3d) {
     // Squelettes
     const vm = new Set();
     for (const m of E.m) {
+      if (tombes.has(m.id)) continue;
       vm.add(m.id);
       if (PETITES[m.k]) {
         let o = petites.get(m.id);
@@ -571,7 +594,8 @@ export function creerRendu(scene3d) {
       if (!o) { o = creerSquelette(); squelettes.set(m.id, o); }
       o.position.set(tx(m.x), 0, tz(m.y)); o.rotation.y = -m.f;
       const G = o.userData.G;
-      if (o.userData.bm) o.userData.bm.emissive.setHex(m.hu ? 0x808080 : m.le ? 0x204060 : 0);
+      o.userData.eclat = (o.userData.eclat || 0) - dt;
+      if (o.userData.bm) o.userData.bm.emissive.setHex(m.hu || o.userData.eclat > 0 ? 0x808080 : m.le ? 0x204060 : 0);
       if (G) {
         const mv = G.px !== null && Math.hypot(m.x - G.px, m.y - G.py) > dt * 20; G.px = m.x; G.py = m.y;
         const busy = G.lock && G.lock.isRunning();
@@ -581,10 +605,12 @@ export function creerRendu(scene3d) {
         G.atk = m.at; G.mixer.update(dt);
       }
     }
-    for (const [id, o] of squelettes) if (!vm.has(id)) { squelettes.delete(id); sc.remove(o); }
-    for (let i = cadavres.length - 1; i >= 0; i--) { const c = cadavres[i]; c.t -= dt; c.G.mixer.update(dt); if (c.t < 0.6) c.o.position.y = -(0.6 - c.t) * 0.8; if (c.t <= 0) { sc.remove(c.o); cadavres.splice(i, 1); } }
+    for (const id of [...squelettes.keys()]) if (!vm.has(id)) faireTomber(id);
+    for (let i = cadavres.length - 1; i >= 0; i--) { const c = cadavres[i]; c.t -= dt; c.G.mixer.update(dt);
+      if (c.v > 0) { c.o.position.x += Math.cos(c.ang) * c.v * dt; c.o.position.z += Math.sin(c.ang) * c.v * dt; c.v -= dt * 9; }      // projeté dans le sens du coup
+      if (c.t < 0.6) c.o.position.y = -(0.6 - c.t) * 0.8; if (c.t <= 0) { sc.remove(c.o); cadavres.splice(i, 1); } }
 
-    for (const [id, o] of petites) if (!vm.has(id)) { petites.delete(id); sc.remove(o.gp); o.liberer(); }
+    for (const id of [...petites.keys()]) if (!vm.has(id)) faireTomber(id);
     for (let i = mortes.length - 1; i >= 0; i--) {
       const c = mortes[i]; c.t += dt; majMorte(c.o, dt, c.x, c.z, c.f, c.t);
       if (c.t > 1.6) c.o.gp.position.y -= (c.t - 1.6) * 0.9;
@@ -705,6 +731,7 @@ export function creerRendu(scene3d) {
       for (const [i, L] of arene.braz.entries()) L.intensity = 1.3 + (RM ? 0 : Math.sin(t * 11 + i * 2) * 0.15 + Math.sin(t * 23 + i) * 0.1);
       for (const h of arene.herses) { if (!h.o) continue; h.up -= dt; const k = h.up > 1.1 ? 1 - (h.up - 1.1) / 0.5 : h.up > 0 ? 1 : Math.max(0, 1 + h.up / 0.6); h.o.position.y = h.y0 + Math.max(0, Math.min(1, k)) * 2.4; }
     }
+    temoins.visible = chauffe-- > 0;
     r.render(sc, cam);
   }
 
@@ -744,5 +771,6 @@ export function creerRendu(scene3d) {
     if (!rc.ray.intersectPlane(plan, pt)) return null; return { x: pt.x * U + W / 2, y: pt.z * U + H / 2 };
   }
   taille();
-  return { image, evenement, vider, versMonde, versEcran, tirLocal, chargement, infos, el: r.domElement, recentrer: () => { premier = true; } };
+  return { image, evenement, vider, versMonde, versEcran, tirLocal, chargement, infos, el: r.domElement, recentrer: () => { premier = true; },
+    compte: () => ({ debout: squelettes.size + petites.size, corps: cadavres.length + mortes.length }) };      // pour les essais automatisés
 }
