@@ -7,6 +7,7 @@ html, body { margin: 0; height: 100%; background: var(--fond); color: var(--text
 
 .ecran { position: fixed; inset: 0; display: grid; place-items: center; background: radial-gradient(ellipse at center, rgba(20,12,28,.75), rgba(5,4,8,.95)); z-index: 10; }
 .ecran.voile { background: rgba(5,4,8,.78); }
+#menu { z-index: 12; }
 .carte { width: min(420px, 92vw); background: var(--carte); border: 1px solid var(--bord); border-radius: 10px; padding: 28px; box-shadow: 0 20px 60px #000a; display: grid; gap: 14px; }
 .large { width: min(980px, 94vw); text-align: center; display: grid; gap: 14px; justify-items: center; }
 h1, h2 { margin: 0; color: var(--or); font-weight: normal; letter-spacing: .04em; }

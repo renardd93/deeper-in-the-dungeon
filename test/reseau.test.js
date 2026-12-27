@@ -84,6 +84,22 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     b2.envoyer({ t: 'rejoindre', code, profil: { id: 'pb', nom: 'Bob' } });
     await b2.attendre(m => m.t === 'debut');
     await b2.attendre(m => m.t === 's' && m.ph === 'vague');
+
+    // Départ volontaire : la place de Bob est libérée tout de suite, Alice continue, puis Bob ouvre un autre salon
+    b2.envoyer({ t: 'quitter' });
+    const apres = await a.attendre(m => m.t === 'salon' && m.enJeu && m.joueurs.length === 1);
+    assert.deepEqual(apres.joueurs.map(j => j.id), ['pa']);
+    const n = a.recus.length;
+    await new Promise(r => setTimeout(r, 200));
+    const suite = a.recus.slice(n).filter(m => m.t === 's').at(-1);
+    assert.deepEqual(suite.j.map(j => j.id), ['pa']);
+    b2.envoyer({ t: 'creer', profil: { id: 'pb', nom: 'Bob' } });
+    await b2.attendre(m => m.t === 'bienvenue' && m.code !== code);
+
+    // L'hôte quitte à son tour : le salon se vide sans erreur
+    a.envoyer({ t: 'quitter' });
+    a.envoyer({ t: 'creer', profil: { id: 'pa', nom: 'Alice' } });
+    await a.attendre(m => m.t === 'bienvenue' && m.code !== code);
     a.ws.close(); b2.ws.close();
   } finally {
     await srv.fermer();

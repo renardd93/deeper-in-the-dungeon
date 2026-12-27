@@ -58,13 +58,15 @@ function connecter() {
 function envoyer(m) { const s = JSON.stringify(m); if (ws && ws.readyState === 1) ws.send(s); else fileEnvoi.push(s); }
 async function reconnecter() {
   const code = etat.code; if (!code) return;
-  try { ws = null; await connecter(); envoyer({ t: 'rejoindre', code, profil: profilEnvoye() }); } catch { setTimeout(reconnecter, 3000); }
+  try { ws = null; await connecter(); if (etat.code === code) envoyer({ t: 'rejoindre', code, profil: profilEnvoye() }); } catch { setTimeout(reconnecter, 3000); }
 }
 setInterval(() => { if (ws && ws.readyState === 1) envoyer({ t: 'ping', c: performance.now() }); }, 2000);
 
 function erreur(m) { $('erreur').textContent = m; $('s-erreur').textContent = m; }
 
 function recevoir(m) {
+  // Messages encore en route après un départ volontaire : ils ne doivent pas rouvrir la partie
+  if (!etat.code && ['salon', 'debut', 's'].includes(m.t)) return;
   switch (m.t) {
     case 'pong': etat.ping = Math.round(performance.now() - m.c); $('ping').textContent = `${etat.ping} ms`; break;
     case 'erreur':
@@ -110,7 +112,38 @@ $('reinit').onclick = () => {
 $('s-copier').onclick = async () => { try { await navigator.clipboard.writeText($('s-lien').value); $('s-copier').textContent = 'Copié !'; } catch { $('s-lien').select(); } setTimeout(() => ($('s-copier').textContent = 'Copier le lien'), 1500); };
 $('s-pret').onclick = () => { const j = etat.salon?.joueurs.find(j => j.id === etat.moi); envoyer({ t: 'pret', v: !(j && j.pret) }); };
 $('s-lancer').onclick = () => envoyer({ t: 'lancer' });
-$('s-quitter').onclick = () => { envoyer({ t: 'quitter' }); etat.code = null; history.replaceState(null, '', '/'); afficherProgression(); montrer('accueil'); };
+// Départ volontaire (salon ou partie) : la place est libérée tout de suite et on revient à l'accueil
+function quitter() {
+  fileEnvoi = [];
+  if (ws && ws.readyState === 1) envoyer({ t: 'quitter' });
+  Object.assign(etat, {
+    code: null, salon: null, ordre: [], enJeu: false, snaps: [], horloge: null, evs: [],
+    dernier: null, perso: null, pred: null, enAttente: [], decal: { x: 0, y: 0 },
+  });
+  lvAffiche = '';
+  rendu.vider();
+  for (const el of noms.values()) el.remove();
+  noms.clear();
+  fermerMenu(); erreur('');
+  history.replaceState(null, '', '/'); afficherProgression(); montrer('accueil');
+}
+$('s-quitter').onclick = quitter;
+
+// ---------- menu en jeu (Échap) ----------
+// Le serveur continue de simuler la partie : le menu ne met rien en pause, il relâche seulement les commandes.
+const menuOuvert = () => !$('menu').hidden;
+function ouvrirMenu() {
+  relacher();
+  const seul = (etat.salon?.joueurs.length || 1) < 2;
+  $('m-info').textContent = `La partie continue pendant ce menu${seul ? '' : ', tes alliés jouent toujours'}. Si tu quittes, tes récompenses sont conservées.`;
+  $('niveau').inert = true;
+  $('menu').hidden = false;
+  $('m-reprendre').focus();
+}
+function fermerMenu() { $('menu').hidden = true; $('niveau').inert = false; }
+function reprendre() { fermerMenu(); scene.focus({ preventScroll: true }); }
+$('m-reprendre').onclick = reprendre;
+$('m-quitter').onclick = quitter;
 
 function majSalon(m) {
   etat.salon = m;
@@ -187,6 +220,12 @@ navigator.keyboard?.getLayoutMap?.().then(map => {
 
 addEventListener('keydown', e => {
   if (!etat.enJeu || e.target.tagName === 'INPUT') return;
+  if (e.code === 'Escape') {
+    e.preventDefault();
+    if (!e.repeat) { if (menuOuvert()) reprendre(); else ouvrirMenu(); }
+    return;
+  }
+  if (menuOuvert()) return;
   if (DEPL.includes(e.code) || TOUCHES_POUVOIRS.includes(e.code) || e.code === 'KeyF') e.preventDefault();
   if (e.repeat) return;
   touches[e.code] = true;
@@ -195,10 +234,14 @@ addEventListener('keydown', e => {
   if (/^Digit[1-9]$/.test(e.code)) fronts.use = Number(e.code.slice(5)) - 1;
 });
 addEventListener('keyup', e => { touches[e.code] = false; });
-addEventListener('blur', () => { for (const k in touches) touches[k] = false; souris.bas = false; });
+function relacher() {
+  for (const k in touches) touches[k] = false;
+  souris.bas = false; fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
+}
+addEventListener('blur', relacher);
 const scene = $('scene');
 const posSouris = e => { souris.x = e.clientX; souris.y = e.clientY; };
-addEventListener('pointermove', posSouris);
+addEventListener('pointermove', e => { if (!menuOuvert()) posSouris(e); });
 scene.addEventListener('pointerdown', e => { posSouris(e); scene.focus({ preventScroll: true }); if (e.button === 2) fronts.pw[0] = true; else if (e.button === 0) souris.bas = true; });
 addEventListener('pointerup', e => { if (e.button === 0) souris.bas = false; });
 scene.addEventListener('contextmenu', e => e.preventDefault());

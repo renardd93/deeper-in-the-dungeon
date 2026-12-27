@@ -37,6 +37,7 @@
       <p><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> se déplacer · souris viser · clic gauche tirer · <kbd>Espace</kbd> roulade (invincible)</p>
       <p>Pouvoirs : clic droit ou <kbd class="k-p0">A</kbd>, <kbd class="k-p1">E</kbd>, <kbd class="k-p2">R</kbd>, <kbd class="k-p3">C</kbd> · consommables <kbd>1</kbd>…<kbd>9</kbd> · relever un allié : maintenir <kbd class="k-rel">F</kbd></p>
       <p>Le tir ami est actif : attention à vos alliés.</p>
+      <p><kbd>Échap</kbd> ouvre le menu pour quitter la partie.</p>
       <p><kbd>F2</kbd> affiche ou masque le compteur d'images par seconde.</p>
     </details>
     <button id="reinit" class="lien">Recommencer avec un nouveau personnage</button>
@@ -71,6 +72,16 @@
     <div id="n-choix" class="choix"></div>
     <button id="n-relance">Relancer</button>
     <p id="n-attente" class="info" hidden>En attente des autres joueurs…</p>
+  </div>
+</section>
+
+<!-- Menu en jeu (Échap) -->
+<section id="menu" class="ecran voile" role="dialog" aria-modal="true" aria-labelledby="m-titre" hidden>
+  <div class="carte">
+    <h2 id="m-titre">Menu</h2>
+    <p id="m-info" class="info"></p>
+    <button id="m-reprendre" class="principal">Reprendre</button>
+    <button id="m-quitter">Quitter la partie</button>
   </div>
 </section>
 

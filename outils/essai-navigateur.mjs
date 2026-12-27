@@ -4,7 +4,7 @@ import { demarrer } from '../server/index.js';
 const srv = await demarrer(0);
 import { mkdirSync } from 'node:fs'; mkdirSync(process.env.CAPTURES || '/tmp/shots', { recursive: true });
 const url = `http://localhost:${srv.port}/`;
-const nav = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const nav = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const ouvrir = async nom => {
   const p = await nav.newPage(); await p.setViewport({ width: 1280, height: 720 });
   p.on('console', m => { if (m.type() !== 'debug') console.log(nom, m.type(), m.text()); });
@@ -43,4 +43,42 @@ const info = await a.evaluate(() => { const e = window.__jeu.etat; return { ph: 
 console.log(JSON.stringify(info));
 await pause(3000);
 await b.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/5_bob.png' });
+// Menu Échap : Bob l'ouvre, le referme, puis quitte ; Alice reste en jeu
+const verifier = (ok, quoi) => { console.log(ok ? 'ok' : 'ÉCHEC', quoi); if (!ok) process.exitCode = 1; };
+const cache = (p, id) => p.$eval('#' + id, e => e.hidden);
+await b.bringToFront();
+await b.keyboard.down('KeyD');
+await b.keyboard.press('Escape');
+verifier(!(await cache(b, 'menu')), 'Échap ouvre le menu');
+const envois = await b.evaluate(() => new Promise(r => {
+  const recu = [], envoi = WebSocket.prototype.send;
+  WebSocket.prototype.send = function (m) { const e = JSON.parse(m); if (e.t === 'in') recu.push(e); return envoi.call(this, m); };
+  // le rendu logiciel est lent : on attend 5 entrées (10 s au plus)
+  const t0 = Date.now(), i = setInterval(() => {
+    if (recu.length < 5 && Date.now() - t0 < 10000) return;
+    clearInterval(i); WebSocket.prototype.send = envoi; r(recu);
+  }, 50);
+}));
+verifier(envois.length > 0 && envois.every(e => e.mx === 0 && e.my === 0 && !e.fire), `les commandes sont relâchées (${envois.length} envois)`);
+await b.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/6_menu.png' });
+await b.keyboard.up('KeyD');
+await b.keyboard.press('Escape');
+verifier(await cache(b, 'menu') && !(await cache(b, 'hud')), 'Échap referme le menu');
+await b.keyboard.press('Escape'); await b.click('#m-reprendre');
+verifier(await cache(b, 'menu') && !(await cache(b, 'hud')), 'Reprendre referme le menu');
+await b.keyboard.press('Escape'); await b.click('#m-quitter');
+await pause(1000);
+verifier(!(await cache(b, 'accueil')) && await cache(b, 'hud') && await cache(b, 'niveau') && await cache(b, 'menu'), 'Quitter ramène à l\'accueil');
+verifier(!new URL(b.url()).search, 'le lien du salon est retiré de l\'adresse');
+verifier(await b.$eval('#noms', e => e.children.length === 0), 'plus de noms affichés');
+await b.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/7_accueil.png' });
+verifier(await a.evaluate(() => { const e = window.__jeu.etat; return e.enJeu && e.dernier.j.length === 1 && e.salon.joueurs.length === 1; }), 'Alice continue sans Bob');
+// Bob relance une nouvelle partie dans la foulée, puis ouvre et quitte le menu pendant le choix de niveau
+await b.click('#creer'); await b.waitForFunction(() => !document.getElementById('salon').hidden);
+await b.click('#s-lancer'); await b.waitForSelector('#n-choix button:not(:disabled)', { visible: true });
+await b.keyboard.press('Escape');
+verifier(!(await cache(b, 'menu')), 'le menu s\'ouvre aussi pendant le choix de niveau');
+await b.screenshot({ path: (process.env.CAPTURES || '/tmp/shots') + '/8_menu_niveau.png' });
+await b.click('#m-quitter'); await pause(500);
+verifier(!(await cache(b, 'accueil')) && await cache(b, 'niveau'), 'Quitter pendant le choix de niveau');
 await nav.close(); await srv.fermer();

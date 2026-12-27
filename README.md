@@ -23,6 +23,7 @@ Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur 
 | Pouvoirs 1 à 4 | clic droit ou A, E, R, C (AZERTY ; touches physiques Q, E, R, C en QWERTY) |
 | Consommables | 1 à 9 (une fois par épisode chacun) |
 | Relever un allié à terre | maintenir F à côté de lui |
+| Menu (reprendre / quitter la partie) | Échap (la partie continue pendant le menu) |
 
 Le tir ami est actif (dégâts réduits de moitié).
 
