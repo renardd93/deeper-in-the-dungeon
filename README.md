@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. MVP : l'archer, épisode 1 (la salle du Gardien).
+Serveur Node.js autoritaire + client Three.js. L'archer, deux épisodes : la salle du Gardien, puis le nid de la Matriarche.
 
 ## Lancer en local
 
@@ -11,6 +11,7 @@ npm start            # http://localhost:3000
 ```
 
 Ouvre la page, choisis un nom, **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
+En local, `http://localhost:3000/?episode=2` démarre directement à l'épisode 2 (la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
 ## Commandes
@@ -30,23 +31,39 @@ Le tir ami est actif (dégâts réduits de moitié).
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
-2. **Vague** : des squelettes surgissent des herses.
-3. **Boss** : le Gardien (PV adaptés au nombre de joueurs), avec des squelettes en renfort.
+2. **Vague** : des squelettes surgissent des herses (épisode 1), de petites araignées rapides sortent des terriers (épisode 2).
+3. **Boss** : le Gardien avec des squelettes en renfort, ou la Matriarche (PV adaptés au nombre de joueurs).
 4. **Victoire** → épisode suivant (nouveau level up). **Tout le groupe à terre** → on recommence l'épisode.
 
 Un joueur à terre saigne 25 s : un allié peut le relever en restant à côté avec F.
+
+Après le dernier épisode, le nid recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
+
+### Épisode 2 : la Matriarche
+
+Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'une revienne, jamais deux fois la même de suite.
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Ponte | des œufs partout ; 2 s après leur chute, chacun libère une petite araignée | une flèche détruit un œuf |
+| Jets de toile | salve de projectiles rapides qui immobilisent (on peut encore viser et tirer) | roulade, ou se cacher derrière une colonne |
+| Saut au plafond | elle disparaît, puis tombe sur un joueur, sans zone annoncée | ne pas rester immobile |
+| Grande toile | zone au sol qui ralentit | en sortir en roulade |
+| Nuage de poison | grande zone, dégâts continus | en sortir |
 
 ## Architecture
 
 ```
 server/index.js     HTTP (fichiers statiques, /sante) + WebSocket /ws
 server/salons.js    salons, codes d'invitation, reconnexion, boucle à 30 ticks/s, diffusion de l'état
-server/partie.js    simulation autoritaire : joueurs, flèches, pouvoirs, squelettes, Gardien, phases
-shared/arene.js     géométrie de l'arène + déplacement du joueur (même code serveur et client)
+server/partie.js    simulation autoritaire : joueurs, flèches, pouvoirs, monstres, Gardien, phases
+server/matriarche.js  boss de l'épisode 2 : attaques, œufs, jets de toile, nappes de toile et de poison
+shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up
 client/             page, rendu Three.js (r128), prédiction + interpolation, HUD
-client/modeles/     modèles GLB (archer, squelette, gardien, arène) générés avec Blender
+client/modeles/     modèles GLB (archer, squelette, gardien, arène 1) générés avec Blender
+client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
 ```
 
 - **Réseau** : le client envoie ses entrées 30 fois par seconde ; le serveur les applique et renvoie l'état à chaque tick.
@@ -59,6 +76,7 @@ client/modeles/     modèles GLB (archer, squelette, gardien, arène) générés
 ```bash
 npm test                              # simulation + partie réseau à 2 joueurs
 node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), captures dans /tmp/shots
+node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par attaque de la Matriarche
 node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)
 node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
 ```

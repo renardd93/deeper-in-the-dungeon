@@ -11,14 +11,30 @@ export const TORCHES = [[170, A.y0 - 14, 0, 1], [350, A.y0 - 14, 0, 1], [610, A.
 export const CENTRE = { x: 480, y: 280 };   // milieu du pentagramme au sol (nœud « Cercle » de arene_ep1.glb)
 export const DEPARTS = [{ x: 200, y: 250 }, { x: 200, y: 310 }, { x: 150, y: 220 }, { x: 150, y: 340 }];
 
+// Une arène = obstacles ronds (piliers), entrées des monstres (portes), centre et départs. Les murs (A) sont communs.
+// Le serveur envoie l'identifiant de l'arène en cours à chaque état ; un identifiant absent = salle du Gardien.
+const rond = ([x, y, r]) => ({ x, y, r });
+export const ARENES = {
+  arene_ep1: { id: 'arene_ep1', piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
+  nid: {
+    id: 'nid', centre: CENTRE, departs: DEPARTS,
+    // Colonnes de roche prises dans la toile, puis les amas de soie qui arrondissent les coins
+    colonnes: [[300, 170, 26], [655, 160, 22], [735, 335, 28], [350, 415, 24], [590, 440, 20]].map(rond),
+    amas: [[48, 64, 70], [912, 64, 70], [48, 492, 60], [912, 492, 60]].map(rond),
+    portes: [{ x: 400, y: A.y0 + 14 }, { x: 545, y: A.y0 + 14 }, { x: 790, y: A.y0 + 14 }, { x: A.x1 - 14, y: 200 }, { x: A.x1 - 14, y: 390 }],
+  },
+};
+ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
+export const areneDe = id => ARENES[id] || ARENES.arene_ep1;
+
 export const TICK = 30;          // ticks serveur par seconde
 export const DT = 1 / TICK;
 
 export const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const hyp = Math.hypot;
 
-export function collision(e) {
-  for (const q of PILIERS) {
+export function collision(e, ar = ARENES.arene_ep1) {
+  for (const q of ar.piliers) {
     const dx = e.x - q.x, dy = e.y - q.y, d = hyp(dx, dy), m = q.r + e.r;
     if (d < m && d > 0) { e.x = q.x + dx / d * m; e.y = q.y + dy / d * m; }
   }
@@ -26,25 +42,28 @@ export function collision(e) {
   e.y = cl(e.y, A.y0 + e.r, A.y1 - e.r);
 }
 
-export function dansPilier(x, y) {
-  for (const q of PILIERS) if (hyp(x - q.x, y - q.y) < q.r) return true;
+export function dansPilier(x, y, ar = ARENES.arene_ep1) {
+  for (const q of ar.piliers) if (hyp(x - q.x, y - q.y) < q.r) return true;
   return false;
 }
 
 /**
  * Applique une entrée (une période de 1/30 s) au joueur : roulade, marche, recul, collisions,
  * récupération de la ressource. Même code sur le serveur (autorité) et le client (prédiction).
- * p : {x,y,r,roll,rx,ry,kx,ky,res,resD,lent}  e : {mx,my,aim,roll}  s : stats calculées du joueur
+ * p : {x,y,r,roll,rx,ry,kx,ky,res,resD,lent,lentK,imm}  e : {mx,my,aim,roll}  s : stats calculées du joueur
+ * lent : temps de ralentissement restant (lentK : facteur de vitesse) ; imm : temps d'immobilisation restant
+ * (englué dans une toile : ni marche ni roulade, mais on peut encore viser et tirer).
  */
-export function bougerJoueur(p, e, dt, s) {
-  let mx = e.mx || 0, my = e.my || 0;
+export function bougerJoueur(p, e, dt, s, ar) {
+  const englue = p.imm > 0;
+  let mx = englue ? 0 : e.mx || 0, my = englue ? 0 : e.my || 0;
   const l = hyp(mx, my);
   if (l > 0) { mx /= l; my /= l; }
-  const lent = p.lent > 0 ? 0.6 : 1;
+  const lent = p.lent > 0 ? p.lentK || 0.6 : 1;
   if (p.roll > 0) {
     p.roll -= dt;
     p.x += p.rx * s.rouladeVitesse * dt; p.y += p.ry * s.rouladeVitesse * dt;
-  } else if (e.roll && p.res >= s.rouladeCout) {
+  } else if (e.roll && !englue && p.res >= s.rouladeCout) {
     p.roll = s.rouladeDuree; p.res -= s.rouladeCout; p.resD = 0.7;
     p.rx = l ? mx : Math.cos(e.aim); p.ry = l ? my : Math.sin(e.aim);
     p.evRoll = 1;
@@ -56,7 +75,7 @@ export function bougerJoueur(p, e, dt, s) {
   const amort = Math.pow(0.002, dt); p.kx *= amort; p.ky *= amort;
   if (Math.abs(p.kx) < 1) p.kx = 0;
   if (Math.abs(p.ky) < 1) p.ky = 0;
-  collision(p);
+  collision(p, ar);
   p.resD -= dt;
   // À l'arrêt (aucune touche de déplacement, pas de roulade), la ressource remonte plus vite
   const regen = s.regenRessource * (l === 0 && p.roll <= 0 ? s.regenImmobile || 1 : 1);

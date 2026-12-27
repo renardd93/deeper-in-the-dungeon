@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
-import { DT, CENTRE } from '../shared/arene.js';
+import { DT, CENTRE, ARENES } from '../shared/arene.js';
 
 const d = chargerDonnees();
 const profil = () => ({ perso: 'archer', niveau: 1, choix: [] });
@@ -61,6 +61,7 @@ test('tir ami : une flèche blesse un allié (dégâts réduits)', () => {
   const P = partieA(2);
   const a = P.joueurs.get('j0'), b = P.joueurs.get('j1');
   a.x = 300; a.y = 300; b.x = 400; b.y = 300; b.inv = 0; a.inv = 0;
+  b.st.regenPV = 0;   // l'anneau de sang, tiré au hasard au level up, fausserait le compte
   P.mobs = []; P.aSpawner = 99; P.spawnT = 99;
   P.entree('j0', { seq: 1, aim: 0, fire: true });
   for (let i = 0; i < 15; i++) P.step(DT);
@@ -125,4 +126,146 @@ test('pouvoirs : la volée tire plusieurs flèches et part en recharge', () => {
   P.entree('j0', { seq: 1, aim: 0, pw: [true] }); P.step(DT);
   assert.equal(P.fleches.length, j.pv[0].fleches);
   assert.ok(j.cds[0] > 0);
+});
+
+// ---------- niveau 2 : le nid de la Matriarche ----------
+function nid(n = 1) {
+  const P = partieA(n, { episode: 2 });
+  P.aSpawner = 99; P.spawnT = 1e9;
+  return P;
+}
+function avecMatriarche(n = 1) {
+  const P = nid(n);
+  P.creerBoss(P.confEpisode(), n);
+  const g = d.episodes.monstres.matriarche;
+  P.boss.st = 'rec'; P.boss.z = 0; P.boss.tm = P.boss.td = 1e9;
+  for (const j of P.joueurs.values()) { j.inv = 0; j.st.armure = 0; j.st.regenPV = 0; }
+  return { P, b: P.boss, g };
+}
+const attaquer = (b, st) => { b.st = st; b.tm = b.td = 0.01; };
+
+test('niveau 2 : l\'arène du nid et ses petites araignées rapides', () => {
+  const P = partieA(1, { episode: 2 });
+  assert.equal(P.instantane().ar, 'nid');
+  for (let i = 0; i < 60; i++) P.step(DT);
+  assert.ok(P.mobs.length > 0 && P.mobs.every(m => m.k === 'araignee'));
+  const s = d.episodes.monstres;
+  assert.ok(s.araignee.vitesse > 2 * s.squelette.vitesse && s.araignee.pv < s.squelette.pv);
+  assert.equal(new Partie(d).instantane().ar, 'arene_ep1', 'le niveau 1 garde sa salle');
+});
+
+test('nid : aucun obstacle ne bloque les départs, les terriers ni le centre', () => {
+  const ar = ARENES.nid;
+  for (const q of [...ar.departs, ...ar.portes, ar.centre]) for (const p of ar.piliers) assert.ok(Math.hypot(q.x - p.x, q.y - p.y) > p.r + 12, JSON.stringify([q, p]));
+});
+
+test('Matriarche : elle descend du plafond, puis toutes ses attaques passent', () => {
+  const P = nid(2);
+  P.creerBoss(P.confEpisode(), 2);
+  assert.ok(P.boss.z > 300);
+  const vus = new Set();
+  for (let i = 0; i < 30 * 60; i++) {
+    for (const j of P.joueurs.values()) { j.hp = j.st.pvMax; j.etat = 'ok'; }
+    if (P.mobs.length > 4) P.mobs.length = 4;
+    P.step(DT); vus.add(P.boss.st);
+    assert.ok(Number.isFinite(P.boss.x + P.boss.y + P.boss.z));
+  }
+  for (const st of ['entree', 'walk', 'oeufs', 'jets', 'tir', 'accroupi', 'monte', 'plafond', 'chute', 'toile', 'poison', 'rec']) assert.ok(vus.has(st), `état ${st} jamais vu`);
+});
+
+test('œufs : 2 s après être tombés, ceux qui restent libèrent une araignée ; ceux détruits non', () => {
+  const { P, b, g } = avecMatriarche(1);
+  attaquer(b, 'oeufs'); P.step(DT); b.tm = 1e9;
+  assert.equal(P.oeufs.length, g.oeufs.nombre);
+  const vol = Math.ceil(g.oeufs.vol * 1.2 * 30) + 1;
+  for (let i = 0; i < vol; i++) P.step(DT);
+  assert.ok(P.oeufs.every(o => o.vol <= 0));
+  assert.equal(P.mobs.length, 0);
+  // Une flèche suffit pour un œuf
+  const o = P.oeufs[0], j = P.joueurs.get('j0');
+  P.fleches.push({ id: 9999, x: o.x - 5, y: o.y, vx: 60, vy: 0, ang: 0, life: 1, dist: 0, own: 'j0', dmg: d.personnages.archer.stats.degats, k: 'n', perce: null, lent: 0 });
+  P.step(DT); P.step(DT);
+  assert.equal(P.oeufs.length, g.oeufs.nombre - 1);
+  j.inv = 1e9;
+  for (let i = 0; i < 30 * g.oeufs.eclosion; i++) P.step(DT);
+  assert.equal(P.oeufs.length, 0);
+  assert.equal(P.mobs.length, g.oeufs.nombre - 1);
+});
+
+test('jet de toile : le joueur touché ne peut ni marcher ni rouler, mais peut tirer ; la roulade l\'évite', () => {
+  const { P, b, g } = avecMatriarche(1), j = P.joueurs.get('j0');
+  Object.assign(b, { x: 480, y: 280 }); Object.assign(j, { x: 200, y: 280 });
+  attaquer(b, 'jets');
+  let seq = 0;
+  for (let i = 0; i < 30 && j.imm <= 0; i++) P.step(DT);
+  assert.ok(j.imm > 0, 'englué');
+  b.reste = 0; P.jets = [];
+  const x = j.x, y = j.y, res = j.res;
+  P.fleches = [];
+  for (let i = 0; i < 20; i++) { P.entree('j0', { seq: ++seq, mx: 1, my: 1, aim: 0, roll: true, fire: i === 10 }); P.step(DT); P.jets = []; }
+  assert.deepEqual([j.x, j.y], [x, y]);
+  assert.ok(j.roll <= 0 && P.fleches.length === 1, 'pas de roulade, mais un tir');
+  for (let i = 0; i < 30 * g.jets.immobilise; i++) { P.entree('j0', { seq: ++seq, mx: 1, my: 0, aim: 0 }); P.step(DT); P.jets = []; }
+  assert.ok(j.x > x + 10, 'il repart ensuite');
+  // Roulade au bon moment
+  j.imm = 0; j.repit = 0; j.inv = 0; j.roll = 0.3; const hp = j.hp;
+  P.jets = [{ id: 1, x: j.x + 20, y: j.y, vx: -560, vy: 0, ang: Math.PI, mult: 1 }];
+  P.step(DT); P.step(DT);
+  assert.equal(j.hp, hp); assert.ok(j.imm <= 0);
+});
+
+test('saut au plafond : intouchable en haut, aucune annonce dans l\'état envoyé, chute sur le joueur', () => {
+  const { P, b, g } = avecMatriarche(1), j = P.joueurs.get('j0');
+  Object.assign(b, { x: 700, y: 400 }); Object.assign(j, { x: 200, y: 280 });
+  attaquer(b, 'accroupi');
+  let annonce = false;
+  for (let i = 0; i < 30 * 4 && b.st !== 'chute'; i++) {
+    P.step(DT);
+    if (b.st === 'plafond') { const s = P.instantane(); annonce ||= Math.hypot(s.b.x - j.x, s.b.y - j.y) < 100 || Math.hypot(s.b.tx - j.x, s.b.ty - j.y) < 100 || s.n.length > 0; assert.ok(b.z > 30); }
+  }
+  assert.ok(!annonce, 'rien ne trahit la cible avant la chute');
+  assert.deepEqual([b.x, b.y], [200, 280]);
+  for (let i = 0; i < 12 && b.st === 'chute'; i++) P.step(DT);
+  assert.equal(Math.round(j.st.pvMax - j.hp), g.plafond.degats);
+});
+
+test('saut au plafond : un joueur qui court en ligne droite y échappe', () => {
+  const { P, b } = avecMatriarche(1), j = P.joueurs.get('j0');
+  j.st.vitesse = d.personnages.archer.stats.vitesse;
+  Object.assign(j, { x: 420, y: 280 });
+  b.x = 800; b.y = 420; b.z = 420; attaquer(b, 'plafond');
+  const hp = j.hp;
+  for (let i = 1; i < 12; i++) { P.entree('j0', { seq: i, mx: 1, my: 0, aim: 0 }); P.step(DT); }
+  assert.equal(b.st, 'rec'); assert.equal(j.hp, hp);
+});
+
+test('grande toile : ralentit tant qu\'on est dedans ; poison : dégâts continus qui peuvent mettre à terre', () => {
+  const { P, b, g } = avecMatriarche(1), j = P.joueurs.get('j0');
+  j.st.vitesse = 175;
+  Object.assign(b, { x: 700, y: 280, tx: 450, ty: 280 }); Object.assign(j, { x: 450, y: 280 });
+  attaquer(b, 'toile'); P.step(DT); b.tm = 1e9;
+  assert.equal(P.nappes[0].k, 'toile');
+  for (let i = 0; i < 30 * g.toile.vol + 2; i++) P.step(DT);
+  let x = j.x;
+  for (let i = 1; i <= 15; i++) { P.entree('j0', { seq: i, mx: 1, my: 0, aim: 0 }); P.step(DT); }
+  assert.ok(Math.abs(j.x - x - 175 * g.toile.ralenti / 2) < 3, `ralenti (${j.x - x} px en 0,5 s)`);
+  P.nappes = []; Object.assign(b, { tx: 450, ty: 280 }); Object.assign(j, { x: 450, y: 280, hp: 100 });
+  attaquer(b, 'poison'); P.step(DT); b.tm = 1e9;
+  for (let i = 0; i < 30 * g.poison.vol + 1; i++) P.step(DT);
+  const hp = j.hp;
+  for (let i = 0; i < 30; i++) P.step(DT);
+  assert.ok(Math.abs(hp - j.hp - g.poison.degatsParSeconde) < 1);
+  j.hp = 5;
+  for (let i = 0; i < 30; i++) P.step(DT);
+  assert.notEqual(j.etat, 'ok');
+});
+
+test('victoire sur la Matriarche : œufs, toiles, poison et araignées disparaissent', () => {
+  const { P, b } = avecMatriarche(1);
+  attaquer(b, 'oeufs'); P.step(DT); attaquer(b, 'poison'); P.step(DT);
+  P.ajouterMob('araignee', 300, 300);
+  P.tuerBoss(); P.step(DT);
+  assert.equal(P.phase, 'victoire');
+  assert.deepEqual([P.mobs.length, P.oeufs.length, P.jets.length, P.nappes.length], [0, 0, 0, 0]);
+  assert.equal(P.joueurs.get('j0').profil.episode, 3);
 });

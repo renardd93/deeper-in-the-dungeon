@@ -1,7 +1,7 @@
 // Client : écrans (accueil, salon, level up), connexion WebSocket, entrées clavier/souris,
 // prédiction du joueur local + réconciliation, interpolation des autres entités, HUD.
 
-import { DT, bougerJoueur } from '/shared/arene.js';
+import { DT, bougerJoueur, areneDe } from '/shared/arene.js';
 import { creerRendu, COULEURS } from './rendu.js';
 import { creerCompteur } from './fps.js';
 
@@ -9,16 +9,21 @@ const $ = id => document.getElementById(id);
 const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retard pour interpoler
 
 // ---------- données de jeu (JSON partagé avec le serveur) ----------
-const [levelup, pouvoirsJ] = await Promise.all(['levelup', 'pouvoirs'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
+const [levelup, pouvoirsJ, episodesJ] = await Promise.all(['levelup', 'pouvoirs', 'episodes'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
 const OBJETS = Object.fromEntries(levelup.objets.map(o => [o.id, o]));
 const POUVOIRS = pouvoirsJ.pouvoirs;
+// Textes de l'épisode en cours, retrouvés par l'arène que le serveur annonce
+const episodeDe = ar => episodesJ.episodes.find(e => e.arene === ar) || episodesJ.episodes[0];
 
 // ---------- profil sauvegardé (progression entre les sessions) ----------
 const CLE = 'deeper-profil';
 let profil = (() => { try { return JSON.parse(localStorage.getItem(CLE)) || null; } catch { return null; } })();
 if (!profil || !profil.id) profil = { id: (crypto.randomUUID?.() || String(Math.random()).slice(2)), nom: '', perso: 'archer', choix: [], pouvoirs: [], niveau: 1, episode: 1 };
 const ID_PROFIL = profil.id;
-const sauver = () => localStorage.setItem(CLE, JSON.stringify({ ...profil, id: ID_PROFIL }));
+// Essai en local : /?episode=2 démarre directement à cet épisode, sans rien enregistrer de la partie
+const episodeEssai = ['localhost', '127.0.0.1'].includes(location.hostname) ? Number(new URLSearchParams(location.search).get('episode')) | 0 : 0;
+if (episodeEssai > 0) profil.episode = episodeEssai;
+const sauver = () => episodeEssai > 0 || localStorage.setItem(CLE, JSON.stringify({ ...profil, id: ID_PROFIL }));
 // Identité envoyée au serveur : celle du profil, ou celle de l'onglet si un autre onglet joue déjà avec ce profil
 const profilEnvoye = () => ({ ...profil, id: sessionStorage.getItem('deeper-onglet') || ID_PROFIL });
 sauver();
@@ -262,7 +267,7 @@ function echantillonner() {
   envoyer(e);
   if (p && p.e === 'ok' && srv && ['vague', 'boss', 'victoire'].includes(srv.ph) && etat.stats) {
     p.aim = e.aim;
-    bougerJoueur(p, e, DT, etat.stats);
+    predire(p, e, srv.ar);
     etat.enAttente.push(e);
     if (etat.enAttente.length > 90) etat.enAttente.shift();
     // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
@@ -272,6 +277,9 @@ function echantillonner() {
 }
 
 // ---------- instantanés : prédiction + interpolation ----------
+// Un pas de prédiction, dans le même ordre que le serveur : les ralentissements et l'immobilisation s'écoulent d'abord
+function predire(p, e, ar) { p.lent -= DT; p.imm -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar)); }
+
 function instantane(s) {
   const premier = !etat.dernier;
   if (etat.dernier && etat.dernier.ph !== s.ph && s.ph === 'niveau') rendu.vider();
@@ -292,8 +300,8 @@ function instantane(s) {
   const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
-  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le ? 1 : 0, e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
-  if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) bougerJoueur(p, e, DT, etat.stats);
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
+  if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
     // Petite erreur : lissée ; grosse erreur (téléportation, nouvel épisode) : on se cale directement
@@ -312,13 +320,18 @@ function etatAffiche(rt) {
   for (let i = 0; i < S.length - 1; i++) if (S[i].h <= rt && S[i + 1].h >= rt) { s0 = S[i]; s1 = S[i + 1]; break; }
   if (rt > S[S.length - 1].h) s0 = s1 = S[S.length - 1];
   const k = s1.h > s0.h ? Math.min(1, Math.max(0, (rt - s0.h) / (s1.h - s0.h))) : 1;
-  const m0 = parId(s0.j), mm0 = parId(s0.m), f0 = parId(s0.f);
+  const m0 = parId(s0.j), mm0 = parId(s0.m), f0 = parId(s0.f), p0 = parId(s0.p || []), o0 = parId(s0.o || []), n0 = parId(s0.n || []);
   const j = s1.j.map(b => { const a = m0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });
   const m = s1.m.map(b => { const a = mm0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), f: lerpA(a.f, b.f, k) } : b; });
   const f = s1.f.map(b => { const a = f0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
+  // Niveau 2 : jets de toile, œufs et nappes (seul le temps de vol restant est interpolé)
+  const p = (s1.p || []).map(b => { const a = p0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
+  const vol = av => b => { const a = av.get(b.id); return a ? { ...b, v: lerp(a.v, b.v, k) } : b; };
+  const o = (s1.o || []).map(vol(o0)), n = (s1.n || []).map(vol(n0));
   let b = s1.b;
-  if (b && s0.b) b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
-  return { j, m, b, f, z: s1.z };
+  // En quittant le plafond, la Matriarche change de place d'un coup : on n'interpole pas ce passage
+  if (b && s0.b && s0.b.st !== 'plafond') b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
+  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n };
 }
 
 // ---------- HUD ----------
@@ -357,7 +370,9 @@ function majHud(E, s) {
     }
   }
   // Boss
+  const ep = episodeDe(s.ar);
   $('boss').hidden = !s.b || s.b.d > 0;
+  if ($('boss-nom').textContent !== ep.boss.nom) $('boss-nom').textContent = ep.boss.nom;
   if (s.b) $('boss-pv').style.width = (s.b.hp / s.b.hm * 100) + '%';
   // Alliés
   const al = $('allies');
@@ -373,9 +388,9 @@ function majHud(E, s) {
   // Bandeau de phase
   const b = $('bandeau');
   let txt = '', cls = '';
-  if (s.ph === 'vague') txt = s.pt < 3 ? `Épisode ${s.ep}\nLa salle du Gardien` : `Squelettes restants : ${s.rest}`;
+  if (s.ph === 'vague') txt = s.pt < 3 ? `Épisode ${s.ep}\n${ep.nom}` : `${ep.vague.libelle} : ${s.rest}`;
   if (s.ph === 'vague' && s.pt < 3) cls = 'grand';
-  if (s.ph === 'victoire') { txt = 'Gardien vaincu !'; cls = 'grand'; }
+  if (s.ph === 'victoire') { txt = ep.boss.victoire; cls = 'grand'; }
   if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }
   if (b.textContent !== txt) b.textContent = txt;
   b.className = cls;
@@ -387,6 +402,7 @@ function majHud(E, s) {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
     if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
+    else if (me.im) aide = 'Englué dans la toile ! Tu peux encore viser et tirer.';
   }
   $('aide-jeu').textContent = aide;
   // Noms au-dessus des têtes

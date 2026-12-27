@@ -2,16 +2,30 @@
   "episodes": [
     {
       "numero": 1, "nom": "La salle du Gardien", "arene": "arene_ep1",
-      "vague": { "squelettes": 8, "parJoueurEnPlus": 3, "maxEnVie": 5, "intervalle": 1.6 },
-      "boss": { "id": "gardien", "pv": 900, "pvParJoueurEnPlus": 0.7, "squelettesPendant": { "intervalle": 3, "maxEnVie": 5 } }
+      "vague": { "monstre": "squelette", "nombre": 8, "parJoueurEnPlus": 3, "maxEnVie": 5, "intervalle": 1.6, "libelle": "Squelettes restants" },
+      "boss": { "id": "gardien", "nom": "Le Gardien", "annonce": "Le Gardien se réveille…", "victoire": "Gardien vaincu !",
+        "pv": 900, "pvParJoueurEnPlus": 0.7, "renforts": { "monstre": "squelette", "intervalle": 3, "maxEnVie": 5 } }
+    },
+    {
+      "numero": 2, "nom": "Le nid de la Matriarche", "arene": "nid",
+      "vague": { "monstre": "araignee", "nombre": 14, "parJoueurEnPlus": 5, "maxEnVie": 4, "intervalle": 1, "libelle": "Araignées restantes" },
+      "boss": { "id": "matriarche", "nom": "La Matriarche", "annonce": "Quelque chose descend du plafond…", "victoire": "Matriarche vaincue !",
+        "pv": 1200, "pvParJoueurEnPlus": 0.7 }
     }
   ],
   "difficulteApresDernier": 1.3,
   "monstres": {
     "squelette": { "pv": 30, "vitesse": 70, "degats": 9, "rayon": 11, "cadence": 1.1, "portee": 10 },
+    "araignee": { "pv": 12, "vitesse": 150, "degats": 6, "rayon": 9, "cadence": 0.9, "portee": 9, "zigzag": 0.55 },
     "gardien": { "rayon": 34, "vitesse": 85, "degatsContact": 25, "pause": [0.7, 1.5],
       "saut": { "degats": 55, "rayon": 95, "preparation": 0.65, "vol": 0.35, "recuperation": 0.55 },
-      "tourbillon": { "degats": 42, "rayon": 115, "preparation": 0.55, "recuperation": 0.45 } }
+      "tourbillon": { "degats": 42, "rayon": 115, "preparation": 0.55, "recuperation": 0.45 } },
+    "matriarche": { "rayon": 38, "vitesse": 95, "degatsContact": 22, "pause": [0.8, 1.5], "entree": 1.6,
+      "oeufs": { "poids": 1, "nombre": 10, "parJoueurEnPlus": 3, "pv": 10, "rayon": 13, "eclosion": 2, "vol": 0.6, "maxAraignees": 8, "preparation": 0.7, "recuperation": 0.5 },
+      "jets": { "poids": 2, "nombre": 3, "parJoueurEnPlus": 1, "intervalle": 0.18, "vitesse": 560, "rayon": 7, "degats": 8, "immobilise": 1.5, "repit": 2, "preparation": 0.45, "recuperation": 0.4 },
+      "plafond": { "poids": 1, "preparation": 0.4, "montee": 0.4, "attente": [1, 2], "chute": 0.32, "degats": 50, "rayon": 46, "recuperation": 0.9 },
+      "toile": { "poids": 1, "rayon": 130, "duree": 8, "ralenti": 0.45, "vol": 0.6, "max": 2, "preparation": 0.6, "recuperation": 0.4 },
+      "poison": { "poids": 1, "rayon": 150, "duree": 6, "degatsParSeconde": 14, "vol": 0.5, "max": 2, "preparation": 0.8, "recuperation": 0.5 } }
   },
   "regles": {
     "tirAmi": 0.5, "saignement": 25, "tempsRelever": 2.5, "porteeRelever": 45, "pvRelever": 0.35,

@@ -1,13 +1,15 @@
 // Simulation autoritaire d'une partie (un salon en jeu). Tourne à tick fixe sur le serveur.
 // Reprend la logique de combat de la maquette (squelettes, Gardien, flèches) en multijoueur.
+// Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
 
-import { A, PILIERS, PORTES, CENTRE, DEPARTS, cl, hyp, collision, dansPilier, bougerJoueur } from '../shared/arene.js';
+import { A, cl, hyp, areneDe, collision, dansPilier, bougerJoueur } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
+import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes } from './matriarche.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
 
-function tourner(a, cible, pas) {
+export function tourner(a, cible, pas) {
   const d = ((cible - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
   return a + cl(d, -pas, pas);
 }
@@ -26,6 +28,9 @@ export class Partie {
     this.mobs = [];
     this.fleches = [];
     this.zones = [];
+    this.oeufs = [];    // œufs de la Matriarche (en vol puis au sol)
+    this.jets = [];     // projectiles de toile
+    this.nappes = [];   // zones au sol des monstres : toile (ralentit) et poison
     this.boss = null;
     this.ev = [];
     this.temps = 0;
@@ -46,12 +51,14 @@ export class Partie {
     return { ...eps[i], mult: Math.pow(this.d.episodes.difficulteApresDernier, extra) };
   }
 
+  get arene() { return areneDe(this.confEpisode().arene); }
+
   // ---------- joueurs ----------
   ajouterJoueur(id, nom, profil) {
     const enCombat = this.phase === 'vague' || this.phase === 'boss';
     const j = {
       id, nom, profil, r: 12, x: 0, y: 0, aim: 0, hp: 1, res: 0, resD: 0, roll: 0, rx: 1, ry: 0, kx: 0, ky: 0,
-      inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0,
+      inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0, lentK: 0.6, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0,
       boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0,
     };
     this.joueurs.set(id, j);
@@ -75,9 +82,9 @@ export class Partie {
   }
 
   placer(j, i) {
-    const p = DEPARTS[i % DEPARTS.length];
+    const departs = this.arene.departs, p = departs[i % departs.length];
     Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
-      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, boosts: {} });
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {} });
     j.cds = j.cds.map(() => 0);
     j.conso = new Set();
     this.recalculer(j);
@@ -148,10 +155,11 @@ export class Partie {
     const n = Math.max(1, this.joueurs.size);
     let i = 0;
     for (const j of this.joueurs.values()) this.placer(j, i++);
-    this.mobs = []; this.fleches = []; this.zones = []; this.boss = null;
+    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.boss = null;
+    this.attenteBoss = 0;
     this.phase = 'vague';
     this.phaseT = 0;
-    this.aSpawner = c.vague.squelettes + c.vague.parJoueurEnPlus * (n - 1);
+    this.aSpawner = c.vague.nombre + c.vague.parJoueurEnPlus * (n - 1);
     this.spawnT = 1.5;
     this.ev.push({ k: 'episode', n: this.episode });
   }
@@ -185,15 +193,32 @@ export class Partie {
     this.ev.push({ k: 'phit', x: r1(j.x), y: r1(j.y), id: j.id });
     const dx = j.x - sx, dy = j.y - sy, l = hyp(dx, dy) || 1, f = ami ? 120 : 260;
     j.kx = dx / l * f; j.ky = dy / l * f;
-    if (j.hp <= 0) {
-      j.hp = 0;
-      j.etat = 'aterre';
-      j.saigne = this.regles.saignement;
-      j.relev = 0;
-      j.roll = 0;
-      this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
-    }
+    if (j.hp <= 0) this.tomber(j);
     return true;
+  }
+
+  tomber(j) {
+    j.hp = 0;
+    j.etat = 'aterre';
+    j.saigne = this.regles.saignement;
+    j.relev = 0;
+    j.roll = 0;
+    j.lent = j.imm = j.poison = 0;
+    this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
+  }
+
+  // Dégâts continus (poison) : pas de recul ni d'invincibilité, seule la roulade protège
+  drainer(j, d) {
+    if (j.etat !== 'ok' || j.roll > 0) return;
+    j.hp -= d * 100 / (100 + Math.max(0, j.st.armure));
+    j.poison = 0.25;
+    if (j.hp <= 0) this.tomber(j);
+  }
+
+  ralentir(j, duree, facteur) {
+    // Deux ralentissements en même temps : on garde le plus fort
+    j.lentK = j.lent > 0 ? Math.min(j.lentK, facteur) : facteur;
+    j.lent = Math.max(j.lent, duree);
   }
 
   impact(x, y, r, d) {
@@ -288,6 +313,9 @@ export class Partie {
     this.stepJoueurs(dt);
     this.stepFleches(dt);
     this.stepZones(dt);
+    stepOeufs(this, dt);
+    stepJets(this, dt);
+    stepNappes(this, dt);
     if (this.phase === 'vague' || this.phase === 'boss') this.stepApparitions(dt);
     this.stepMobs(dt);
     this.stepBoss(dt);
@@ -299,12 +327,12 @@ export class Partie {
   }
 
   stepJoueurs(dt) {
-    const R = this.regles;
+    const R = this.regles, ar = this.arene;
     for (const j of this.joueurs.values()) {
       for (const [k, b] of Object.entries(j.boosts)) {
         if (b.t > 0) { b.t -= dt; if (b.t <= 0) { delete j.boosts[k]; this.recalculer(j); } }
       }
-      j.inv -= dt; j.hurt -= dt; j.cd -= dt; j.lent -= dt; j.tir -= dt;
+      j.inv -= dt; j.hurt -= dt; j.cd -= dt; j.lent -= dt; j.tir -= dt; j.imm -= dt; j.repit -= dt; j.poison -= dt;
       for (let i = 0; i < j.cds.length; i++) j.cds[i] = Math.max(0, j.cds[i] - dt);
 
       if (j.etat !== 'ok') {
@@ -333,6 +361,7 @@ export class Partie {
       // Entrées en attente : chaque entrée = un pas de 1/30 s (même calcul que la prédiction client).
       // On en applique au plus 2 par tick pour rattraper un retard sans permettre d'accélérer.
       let n = 0;
+      const x0 = j.x, y0 = j.y;
       j.relDemande = false;
       while (j.file.length && n < 2) {
         const e = j.file.shift();
@@ -340,7 +369,7 @@ export class Partie {
         j.ack = e.seq;
         j.aim = e.aim;
         j.relDemande = e.rel;
-        bougerJoueur(j, e, dt, j.st);
+        bougerJoueur(j, e, dt, j.st, ar);
         if (j.evRoll) { j.evRoll = 0; this.ev.push({ k: 'roll', id: j.id, x: r1(j.x), y: r1(j.y) }); }
         if (e.fire && j.cd <= 0 && j.roll <= 0 && j.res >= j.st.coutTir) {
           j.cd = j.st.cadence; j.res -= j.st.coutTir; j.resD = 0.45; j.tir = 0.2;
@@ -351,18 +380,21 @@ export class Partie {
         e.pw.forEach((v, i) => v && this.lancerPouvoir(j, i, e));
         if (e.use >= 0) this.utiliser(j, e.use);
       }
+      // Vitesse lissée : la Matriarche s'en sert pour anticiper ses tirs
+      const k = Math.min(1, dt * 10);
+      j.vx += ((j.x - x0) / dt - j.vx) * k; j.vy += ((j.y - y0) / dt - j.vy) * k;
       if (j.st.regenPV > 0) j.hp = Math.min(j.st.pvMax, j.hp + j.st.regenPV * dt);
     }
   }
 
   stepFleches(dt) {
-    const b = this.boss;
+    const b = this.boss, ar = this.arene;
     for (let i = this.fleches.length - 1; i >= 0; i--) {
       const a = this.fleches[i];
       a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; a.dist += hyp(a.vx, a.vy) * dt;
       let fin = a.life <= 0;
       if (a.x < A.x0 || a.x > A.x1 || a.y < A.y0 || a.y > A.y1) { fin = true; this.ev.push({ k: 'spark', x: r1(cl(a.x, A.x0, A.x1)), y: r1(cl(a.y, A.y0, A.y1)) }); }
-      if (!fin && dansPilier(a.x, a.y)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y) }); }
+      if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y) }); }
       if (!fin) for (const m of this.mobs) {
         if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + 4 || (a.perce && a.perce.has(m.id))) continue;
         m.hp -= this.degatsFleche(a); m.hurt = 0.12; m.x += a.vx * 0.02; m.y += a.vy * 0.02;
@@ -371,6 +403,12 @@ export class Partie {
         this.toucheEnnemi(a);
         this.ev.push({ k: 'hit', x: r1(a.x), y: r1(a.y), ang: r2(a.ang) });
         if (a.perce) a.perce.add(m.id); else { fin = true; break; }
+      }
+      if (!fin) for (const o of this.oeufs) {
+        if (o.vol > 0 || o.hp <= 0 || hyp(a.x - o.x, a.y - o.y) >= o.r + 4 || (a.perce && a.perce.has(o.id))) continue;
+        o.hp -= this.degatsFleche(a);
+        this.toucheEnnemi(a);
+        if (a.perce) a.perce.add(o.id); else { fin = true; break; }
       }
       if (!fin && b && b.dead <= 0 && b.z < 30 && hyp(a.x - b.x, a.y - b.y) < b.r + 4 && !(a.perce && a.perce.has('b'))) {
         b.hp -= this.degatsFleche(a); b.hurt = 0.1;
@@ -384,7 +422,7 @@ export class Partie {
       if (!fin) for (const j of this.joueurs.values()) {
         if (j.id === a.own || j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= j.r + 3) continue;
         if (this.blesserJoueur(j, this.degatsFleche(a) * this.regles.tirAmi, a.x - a.vx * 0.05, a.y - a.vy * 0.05, true)) {
-          if (a.lent) j.lent = a.lent * 0.5;
+          if (a.lent) this.ralentir(j, a.lent * 0.5, 0.6);
           this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: a.own, a: j.id });
           fin = true; break;
         }
@@ -400,6 +438,7 @@ export class Partie {
       z.tm -= dt;
       const d = z.dps * dt;
       for (const m of this.mobs) if (hyp(m.x - z.x, m.y - z.y) < z.r + m.r) { m.hp -= d; m.hurt = 0.05; }
+      for (const o of this.oeufs) if (o.vol <= 0 && hyp(o.x - z.x, o.y - z.y) < z.r + o.r) o.hp -= d;
       const b = this.boss;
       if (b && b.dead <= 0 && b.z < 30 && hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hp -= d; b.hurt = 0.05; if (b.hp <= 0) this.tuerBoss(); }
       for (const j of this.joueurs.values()) if (j.etat === 'ok' && j.roll <= 0 && hyp(j.x - z.x, j.y - z.y) < z.r) j.hp = Math.max(1, j.hp - d * this.regles.tirAmi * 0.5);
@@ -413,32 +452,39 @@ export class Partie {
     if (this.phase === 'vague') {
       const max = c.vague.maxEnVie + (n - 1);
       if (this.spawnT <= 0 && this.aSpawner > 0 && this.mobs.length < max) {
-        this.spawnT = c.vague.intervalle; this.aSpawner--; this.apparaitre(c);
+        this.spawnT = c.vague.intervalle; this.aSpawner--; this.apparaitre(c.vague.monstre, c.mult);
       }
       if (this.aSpawner <= 0 && this.mobs.length === 0) {
-        if (!this.attenteBoss) { this.attenteBoss = 2.5; this.ev.push({ k: 'annonce', t: 'Le Gardien se réveille…' }); }
+        if (!this.attenteBoss) { this.attenteBoss = 2.5; this.ev.push({ k: 'annonce', t: c.boss.annonce }); }
         this.attenteBoss -= dt;
         if (this.attenteBoss <= 0) { this.attenteBoss = 0; this.creerBoss(c, n); }
       }
-    } else if (this.boss && this.boss.dead <= 0) {
-      const p = c.boss.squelettesPendant, max = p.maxEnVie + (n - 1);
-      if (this.spawnT <= 0 && this.mobs.length < max) { this.spawnT = p.intervalle; this.apparaitre(c); }
+    } else if (this.boss && this.boss.dead <= 0 && c.boss.renforts) {
+      const p = c.boss.renforts, max = p.maxEnVie + (n - 1);
+      if (this.spawnT <= 0 && this.mobs.length < max) { this.spawnT = p.intervalle; this.apparaitre(p.monstre, c.mult); }
     }
   }
 
-  apparaitre(c) {
-    const s = this.d.episodes.monstres.squelette, g = PORTES[Math.floor(this.alea() * PORTES.length)];
-    const pv = s.pv * c.mult;
-    this.mobs.push({ id: this.nid++, x: g.x, y: g.y, r: s.rayon, hp: pv, max: pv, cd: 0.8, atk: 0, hurt: 0, face: 0, lent: 0 });
+  apparaitre(type, mult) {
+    const portes = this.arene.portes, g = portes[Math.floor(this.alea() * portes.length)];
+    this.ajouterMob(type, g.x, g.y, mult);
     this.ev.push({ k: 'spawn', x: g.x, y: g.y });
   }
 
+  ajouterMob(type, x, y, mult = 1) {
+    const s = this.d.episodes.monstres[type], pv = s.pv * mult;
+    const m = { id: this.nid++, k: type, x, y, r: s.rayon, hp: pv, max: pv, cd: 0.8, atk: 0, hurt: 0, face: 0, lent: 0, ph: this.rnd(0, 6.28) };
+    this.mobs.push(m);
+    return m;
+  }
+
   creerBoss(c, n) {
-    const g = this.d.episodes.monstres.gardien;
     const pv = Math.round(c.boss.pv * (1 + c.boss.pvParJoueurEnPlus * (n - 1)) * c.mult);
-    this.boss = { x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
+    if (c.boss.id === 'matriarche') return creerMatriarche(this, c, pv);
+    const g = this.d.episodes.monstres.gardien, CENTRE = this.arene.centre;
+    this.boss = { k: 'gardien', x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
       hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult };
-    this.phase = 'boss'; this.phaseT = 0; this.spawnT = c.boss.squelettesPendant.intervalle;
+    this.phase = 'boss'; this.phaseT = 0; this.spawnT = c.boss.renforts.intervalle;
     this.ev.push({ k: 'spawn', x: CENTRE.x, y: CENTRE.y, big: 1 }, { k: 'phase', phase: 'boss' });
     // Un joueur qui se trouve au centre à ce moment-là a le temps de s'écarter
     for (const j of this.joueurs.values()) if (hyp(j.x - CENTRE.x, j.y - CENTRE.y) < g.rayon + j.r + 40) j.inv = Math.max(j.inv, 1.5);
@@ -449,7 +495,7 @@ export class Partie {
     b.hp = 0; b.dead = 4; b.z = 0;
     this.ev.push({ k: 'bossdie', x: r1(b.x), y: r1(b.y) });
     for (const m of this.mobs) m.hp = 0;
-    this.zones = [];
+    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = [];
     this.phase = 'victoire'; this.phaseT = 0;
     this.ev.push({ k: 'phase', phase: 'victoire' });
     // Les joueurs à terre se relèvent pour la suite
@@ -461,22 +507,25 @@ export class Partie {
   }
 
   stepMobs(dt) {
-    const s = this.d.episodes.monstres.squelette, mult = this.confEpisode().mult;
+    const mult = this.confEpisode().mult, ar = this.arene;
     for (let i = this.mobs.length - 1; i >= 0; i--) {
-      const m = this.mobs[i];
-      if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id }); this.mobs.splice(i, 1); continue; }
+      const m = this.mobs[i], s = this.d.episodes.monstres[m.k || 'squelette'];
+      if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k }); this.mobs.splice(i, 1); continue; }
       m.cd -= dt; m.atk -= dt; m.hurt -= dt; m.lent -= dt;
       const p = this.plusProche(m.x, m.y);
       if (!p) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
       m.face = Math.atan2(dy, dx);
       const v = s.vitesse * (m.lent > 0 ? 0.45 : 1);
-      if (d > m.r + p.r + 4 && m.hurt <= 0) { m.x += dx / d * v * dt; m.y += dy / d * v * dt; }
+      // Les araignées courent en zigzag tant qu'elles sont loin (plus dures à viser)
+      if (s.zigzag && d > 70) m.face += Math.sin(this.temps * 5 + m.ph) * s.zigzag;
+      if (d > m.r + p.r + 4 && m.hurt <= 0) { m.x += Math.cos(m.face) * v * dt; m.y += Math.sin(m.face) * v * dt; }
+      const ecart = s.rayon * 2 + 2;
       for (const o of this.mobs) if (o !== m) {
         const ex = m.x - o.x, ey = m.y - o.y, e = hyp(ex, ey);
-        if (e < 24 && e > 0) { m.x += ex / e * (24 - e) * 0.5; m.y += ey / e * (24 - e) * 0.5; }
+        if (e < ecart && e > 0) { m.x += ex / e * (ecart - e) * 0.5; m.y += ey / e * (ecart - e) * 0.5; }
       }
-      collision(m);
+      collision(m, ar);
       if (d < m.r + p.r + s.portee && m.cd <= 0) { m.cd = s.cadence; m.atk = 0.25; this.blesserJoueur(p, s.degats * mult, m.x, m.y); }
     }
   }
@@ -484,9 +533,10 @@ export class Partie {
   stepBoss(dt) {
     const b = this.boss;
     if (!b) return;
-    const g = this.d.episodes.monstres.gardien;
     b.hurt -= dt; b.lent -= dt;
     if (b.dead > 0) { b.dead -= dt; return; }
+    if (b.k === 'matriarche') return stepMatriarche(this, b, dt);
+    const g = this.d.episodes.monstres.gardien;
     const lent = b.lent > 0 ? 0.6 : 1;
     let p = this.joueurs.get(b.cible);
     if (!p || p.etat !== 'ok') { p = this.plusProche(b.x, b.y); b.cible = p ? p.id : null; }
@@ -531,25 +581,29 @@ export class Partie {
         }
         break;
     }
-    if (b.st !== 'leap') collision(b);
+    if (b.st !== 'leap') collision(b, this.arene);
   }
 
   // ---------- état envoyé aux clients ----------
   instantane() {
     const b = this.boss;
     return {
-      tick: this.tick, h: r2(this.temps), ph: this.phase, pt: r1(this.phaseT), ep: this.episode,
+      tick: this.tick, h: r2(this.temps), ph: this.phase, pt: r1(this.phaseT), ep: this.episode, ar: this.arene.id,
       rest: this.phase === 'vague' ? this.aSpawner + this.mobs.length : 0,
       j: [...this.joueurs.values()].map(j => ({
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res), rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
-        iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? 1 : 0,
+        iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, po: j.poison > 0 ? 1 : 0,
       })),
-      m: this.mobs.map(m => ({ id: m.id, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0 })),
-      b: b && { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
+      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0 })),
+      b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0 },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: this.zones.map(z => ({ id: z.id, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0 })),
+      // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
+      o: this.oeufs.map(o => ({ id: o.id, x: r1(o.x), y: r1(o.y), sx: r1(o.sx), sy: r1(o.sy), v: r2(Math.max(0, o.vol)), vt: o.volT, t: r2(o.t) })),
+      p: this.jets.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })),
+      n: this.nappes.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: z.r, sx: r1(z.sx), sy: r1(z.sy), v: r2(Math.max(0, z.vol)), vt: z.volT, t: r2(z.t), tt: z.duree })),
     };
   }
 
