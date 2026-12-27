@@ -4,6 +4,7 @@
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
+import { emballer } from '../server/matriarche.js';
 
 const DOSSIER = process.env.CAPTURES || '/tmp/shots';
 mkdirSync(DOSSIER, { recursive: true });
@@ -45,7 +46,11 @@ placer(560, 280, 420, 300); Object.assign(b, { tx: 420, ty: 300, ar: g.poison.ra
 placer(560, 280, 420, 300); await forcer('accroupi', g.plafond.preparation); await pause(650); await photo('16_saut'); await pause(500); await photo('17_plafond');
 while (b.st !== 'chute') await pause(5);
 await pause(250); await photo('18_chute'); await pause(250); await photo('19_impact');
-placer(540, 280, 400, 300); P.tuerBoss(); await pause(1200); await photo('20_mort');
+placer(600, 280, 380, 300); b.st = 'rec'; b.tm = 9; emballer(P, j); await pause(400); await photo('20_cocon');
+await p.keyboard.press('Space'); await pause(130); await photo('21_cocon_debat'); j.cocon.pv = 1; await p.keyboard.press('Space'); await pause(300); await photo('22_cocon_ouvert');
+placer(700, 330, 340, 330); b.st = 'rec'; b.tm = 9; const v = P.ajouterMob('venimeuse', 480, 250); await pause(350); await photo('23_venimeuse'); v.hp = 0; await pause(900); await photo('24_nuage');
+placer(560, 280, 380, 300); b.hp = b.max * 0.49; b.st = 'rec'; b.tm = 1; await pause(900); await photo('25_furie_cri'); await pause(1500); placer(560, 280, 380, 300); b.st = 'walk'; b.tm = 5; await pause(600); await photo('26_furie');
+placer(540, 280, 400, 300); P.tuerBoss(); await pause(1200); await photo('27_mort');
 clearInterval(soigner);
 console.log(erreurs ? `ÉCHEC : ${erreurs} erreur(s)` : 'ok : aucune erreur de page');
 process.exitCode = erreurs ? 1 : 0;

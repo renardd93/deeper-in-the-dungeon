@@ -272,7 +272,7 @@ function echantillonner() {
     if (etat.enAttente.length > 90) etat.enAttente.shift();
     // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
     etat.cdTir -= DT;
-    if (e.fire && etat.cdTir <= 0 && p.roll <= 0 && p.res >= 8) { etat.cdTir = 0.32; rendu.tirLocal(etat.moi); }
+    if (e.fire && etat.cdTir <= 0 && p.roll <= 0 && p.res >= 8 && !p.co) { etat.cdTir = 0.32; rendu.tirLocal(etat.moi); }
   }
 }
 
@@ -300,7 +300,7 @@ function instantane(s) {
   const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
-  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, co: j.co || 0, e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
   if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
@@ -382,7 +382,7 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e; d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
@@ -390,6 +390,7 @@ function majHud(E, s) {
   let txt = '', cls = '';
   if (s.ph === 'vague') txt = s.pt < 3 ? `Épisode ${s.ep}\n${ep.nom}` : `${ep.vague.libelle} : ${s.rest}`;
   if (s.ph === 'vague' && s.pt < 3) cls = 'grand';
+  if (s.ph === 'boss' && s.b?.st === 'cri') { txt = ep.boss.furie || ''; cls = 'grand rouge'; }
   if (s.ph === 'victoire') { txt = ep.boss.victoire; cls = 'grand'; }
   if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }
   if (b.textContent !== txt) b.textContent = txt;
@@ -401,8 +402,11 @@ function majHud(E, s) {
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
-    if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
-    else if (me.im) aide = 'Englué dans la toile ! Tu peux encore viser et tirer.';
+    const emballe = autres.find(j => j.e === 'ok' && j.co);
+    if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit tirer dessus pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
+    else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
+    else if (me.im) aide = 'Englué ! Tu peux encore viser et tirer. Esquive la prochaine salve, sinon c\'est le cocon.';
+    else if (emballe) aide = `Tire sur le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
   }
   $('aide-jeu').textContent = aide;
   // Noms au-dessus des têtes

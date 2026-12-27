@@ -4,7 +4,7 @@
 
 import { A, cl, hyp, areneDe, collision, dansPilier, bougerJoueur } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
-import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes } from './matriarche.js';
+import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes, ouvrirCocon, frapperCocon, seDebattre } from './matriarche.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -59,7 +59,7 @@ export class Partie {
     const j = {
       id, nom, profil, r: 12, x: 0, y: 0, aim: 0, hp: 1, res: 0, resD: 0, roll: 0, rx: 1, ry: 0, kx: 0, ky: 0,
       inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0, lentK: 0.6, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0,
-      boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0,
+      boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0, cocon: null, salve: -9, debat: false,
     };
     this.joueurs.set(id, j);
     this.recalculer(j);
@@ -84,7 +84,7 @@ export class Partie {
   placer(j, i) {
     const departs = this.arene.departs, p = departs[i % departs.length];
     Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
-      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {} });
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, salve: -9 });
     j.cds = j.cds.map(() => 0);
     j.conso = new Set();
     this.recalculer(j);
@@ -174,6 +174,9 @@ export class Partie {
   // ---------- combat : utilitaires ----------
   joueursActifs() { return [...this.joueurs.values()].filter(j => j.etat === 'ok'); }
 
+  // Joueurs debout qui ne sont pas dans un cocon ; s'il n'y en a aucun, tous les joueurs debout
+  joueursLibres() { const l = this.joueursActifs(), libres = l.filter(j => !j.cocon); return libres.length ? libres : l; }
+
   plusProche(x, y) {
     let best = null, bd = 1e9;
     for (const j of this.joueurs.values()) {
@@ -186,13 +189,13 @@ export class Partie {
 
   blesserJoueur(j, d, sx, sy, ami = false) {
     if (j.etat !== 'ok' || j.roll > 0 || j.inv > 0) return false;
-    const reel = d * 100 / (100 + Math.max(0, j.st.armure));
+    const reel = d * (j.cocon ? this.d.episodes.monstres.matriarche.cocon.degatsRecus : 1) * 100 / (100 + Math.max(0, j.st.armure));
     j.hp -= reel;
     j.inv = ami ? 0.3 : 0.6;
     j.hurt = 0.2;
     this.ev.push({ k: 'phit', x: r1(j.x), y: r1(j.y), id: j.id });
     const dx = j.x - sx, dy = j.y - sy, l = hyp(dx, dy) || 1, f = ami ? 120 : 260;
-    j.kx = dx / l * f; j.ky = dy / l * f;
+    if (!j.cocon) { j.kx = dx / l * f; j.ky = dy / l * f; }
     if (j.hp <= 0) this.tomber(j);
     return true;
   }
@@ -204,12 +207,13 @@ export class Partie {
     j.relev = 0;
     j.roll = 0;
     j.lent = j.imm = j.poison = 0;
+    j.cocon = null;
     this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
   }
 
-  // Dégâts continus (poison) : pas de recul ni d'invincibilité, seule la roulade protège
+  // Dégâts continus (poison) : pas de recul ni d'invincibilité, seuls la roulade et le cocon protègent
   drainer(j, d) {
-    if (j.etat !== 'ok' || j.roll > 0) return;
+    if (j.etat !== 'ok' || j.roll > 0 || j.cocon) return;
     j.hp -= d * 100 / (100 + Math.max(0, j.st.armure));
     j.poison = 0.25;
     if (j.hp <= 0) this.tomber(j);
@@ -223,7 +227,7 @@ export class Partie {
 
   impact(x, y, r, d) {
     this.ev.push({ k: 'slam', x: r1(x), y: r1(y), r });
-    for (const j of this.joueurs.values()) if (hyp(j.x - x, j.y - y) < r + j.r) this.blesserJoueur(j, d, x, y);
+    for (const j of this.joueurs.values()) if (hyp(j.x - x, j.y - y) < r + j.r) { this.blesserJoueur(j, d, x, y); ouvrirCocon(this, j); }     // le choc éventre un cocon
     for (const m of this.mobs) if (hyp(m.x - x, m.y - y) < r + m.r) { m.hp -= 40; m.hurt = 0.15; }
   }
 
@@ -358,6 +362,9 @@ export class Partie {
         continue;
       }
 
+      // Emballé : immobilisé jusqu'à l'ouverture du cocon (qui finit par céder tout seul)
+      if (j.cocon) { j.imm = 0.5; j.cocon.t -= dt; if (j.cocon.t <= 0) ouvrirCocon(this, j); }
+
       // Entrées en attente : chaque entrée = un pas de 1/30 s (même calcul que la prédiction client).
       // On en applique au plus 2 par tick pour rattraper un retard sans permettre d'accélérer.
       let n = 0;
@@ -370,6 +377,9 @@ export class Partie {
         j.aim = e.aim;
         j.relDemande = e.rel;
         bougerJoueur(j, e, dt, j.st, ar);
+        const appui = e.roll && !j.debat;
+        j.debat = e.roll;
+        if (j.cocon) { j.relDemande = false; if (appui) seDebattre(this, j); continue; }      // ni tir, ni pouvoir, ni objet
         if (j.evRoll) { j.evRoll = 0; this.ev.push({ k: 'roll', id: j.id, x: r1(j.x), y: r1(j.y) }); }
         if (e.fire && j.cd <= 0 && j.roll <= 0 && j.res >= j.st.coutTir) {
           j.cd = j.st.cadence; j.res -= j.st.coutTir; j.resD = 0.45; j.tir = 0.2;
@@ -420,7 +430,14 @@ export class Partie {
       }
       // Tir ami : la flèche touche aussi les autres joueurs
       if (!fin) for (const j of this.joueurs.values()) {
-        if (j.id === a.own || j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= j.r + 3) continue;
+        if (j.id === a.own || j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= j.r + (j.cocon ? 8 : 3)) continue;
+        if (j.cocon) {      // la flèche d'un allié entame le cocon sans blesser celui qui est dedans
+          if (a.perce && a.perce.has(j.id)) continue;
+          this.ev.push({ k: 'cocon', id: j.id, x: r1(a.x), y: r1(a.y) });
+          frapperCocon(this, j, this.degatsFleche(a));
+          if (a.perce) { a.perce.add(j.id); continue; }
+          fin = true; break;
+        }
         if (this.blesserJoueur(j, this.degatsFleche(a) * this.regles.tirAmi, a.x - a.vx * 0.05, a.y - a.vy * 0.05, true)) {
           if (a.lent) this.ralentir(j, a.lent * 0.5, 0.6);
           this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: a.own, a: j.id });
@@ -441,7 +458,10 @@ export class Partie {
       for (const o of this.oeufs) if (o.vol <= 0 && hyp(o.x - z.x, o.y - z.y) < z.r + o.r) o.hp -= d;
       const b = this.boss;
       if (b && b.dead <= 0 && b.z < 30 && hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hp -= d; b.hurt = 0.05; if (b.hp <= 0) this.tuerBoss(); }
-      for (const j of this.joueurs.values()) if (j.etat === 'ok' && j.roll <= 0 && hyp(j.x - z.x, j.y - z.y) < z.r) j.hp = Math.max(1, j.hp - d * this.regles.tirAmi * 0.5);
+      for (const j of this.joueurs.values()) {
+        if (j.etat !== 'ok' || j.roll > 0 || hyp(j.x - z.x, j.y - z.y) >= z.r) continue;
+        if (j.cocon) frapperCocon(this, j, d); else j.hp = Math.max(1, j.hp - d * this.regles.tirAmi * 0.5);
+      }
       if (z.tm <= 0) this.zones.splice(i, 1);
     }
   }
@@ -467,8 +487,17 @@ export class Partie {
 
   apparaitre(type, mult) {
     const portes = this.arene.portes, g = portes[Math.floor(this.alea() * portes.length)];
-    this.ajouterMob(type, g.x, g.y, mult);
+    this.ajouterMob(this.variante(type), g.x, g.y, mult);
     this.ev.push({ k: 'spawn', x: g.x, y: g.y });
+  }
+
+  // Variante rare de l'épisode (araignée venimeuse), tirée au hasard à la place du monstre normal
+  variante(type) { const v = this.confEpisode().variante; return v && this.alea() < v.chance ? v.monstre : type; }
+
+  // Petit nuage de poison laissé par une araignée venimeuse
+  nuage(x, y, g, mult) {
+    this.nappes.push({ id: this.nid++, k: 'poison', mob: 1, x, y, sx: x, sy: y, r: g.rayon, vol: 0, volT: 0, t: g.duree, duree: g.duree, ralenti: 0, dps: g.degatsParSeconde * mult });
+    this.ev.push({ k: 'etale', q: 'poison', x: r1(x), y: r1(y), r: g.rayon });
   }
 
   ajouterMob(type, x, y, mult = 1) {
@@ -502,6 +531,7 @@ export class Partie {
     for (const j of this.joueurs.values()) {
       j.profil.episode = Math.max(j.profil.episode || 1, this.episode + 1);
       if (j.etat !== 'ok') { j.etat = 'ok'; j.hp = j.st.pvMax * this.regles.pvRelever; }
+      ouvrirCocon(this, j);
       this.surProfil(j.id, j.profil);
     }
   }
@@ -510,7 +540,10 @@ export class Partie {
     const mult = this.confEpisode().mult, ar = this.arene;
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i], s = this.d.episodes.monstres[m.k || 'squelette'];
-      if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k }); this.mobs.splice(i, 1); continue; }
+      if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k }); this.mobs.splice(i, 1);
+        if (s.nuage && this.phase !== 'victoire') this.nuage(m.x, m.y, s.nuage, mult);
+        continue;
+      }
       m.cd -= dt; m.atk -= dt; m.hurt -= dt; m.lent -= dt;
       const p = this.plusProche(m.x, m.y);
       if (!p) continue;
@@ -593,11 +626,11 @@ export class Partie {
       j: [...this.joueurs.values()].map(j => ({
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res), rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
-        iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, po: j.poison > 0 ? 1 : 0,
+        iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
       })),
       m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0 })),
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
-        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0 },
+        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0 },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: this.zones.map(z => ({ id: z.id, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0 })),
       // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison

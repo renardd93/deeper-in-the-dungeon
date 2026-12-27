@@ -20,7 +20,10 @@ const OS = { corps: 0, abdomen: 1, crocG: 2, crocD: 3, palpes: 4, patte: i => 5 
 const PALETTES = {
   matriarche: { corps: 0x4a3650, clair: 0x6e5474, patte: 0x3a2b42, bande: 0xc49a5c, abdomen: 0x523a5a, motif: 0xe0b468, rouge: 0xb8322a, croc: 0x1a1216, soie: 0xd8d2c4 },
   araignee: { corps: 0x6a5444, clair: 0x86705a, patte: 0x54423a, bande: 0xb89a70, abdomen: 0x7a5e4a, motif: 0xd0b080, rouge: 0xb04a2a, croc: 0x1a1216, soie: 0xd8d2c4 },
+  // Venimeuse : corps sombre, abdomen gonflé d'un vert vif qui la trahit de loin
+  venimeuse: { corps: 0x26322a, clair: 0x3c5a34, patte: 0x1e2a24, bande: 0x6aa82c, abdomen: 0x4f9a1c, motif: 0xb8f03c, rouge: 0xd8ff60, croc: 0x10160e, soie: 0xd8d2c4 },
 };
+const YEUX = { matriarche: 0xff3a20, araignee: 0xffa030, venimeuse: 0xa8ff30 };
 
 function construire(type) {
   const gros = type === 'matriarche', C = PALETTES[type], f = new Forme(graine(gros ? 11 : 5), 0.12);
@@ -51,6 +54,8 @@ function construire(type) {
   f.boule([-0.2, 0.05, 0], 0.35, [1.2, 1, 1], C.croc, { os: OS.abdomen, detail: 0 });
   f.boule([-1.75, 0.35, 0], 1, [1.85, 1.42, 1.55], dos, { detail: gros ? 3 : 1, os: OS.abdomen, bosse: gros ? 0.035 : 0 });
   for (const s of [-0.16, 0.16]) f.chaine([[-3.35, 0.1, s, 0.16], [-3.75, 0.0, s * 1.5, 0.05]], C.clair, { os: OS.abdomen, cotes: 5 });
+  // Venimeuse : pustules de venin sur le dos
+  if (type === 'venimeuse') for (const [x, z, r] of [[-1.1, 0.75, 0.42], [-1.3, -0.8, 0.46], [-2.3, 0.7, 0.5], [-2.5, -0.55, 0.42], [-1.8, 0.05, 0.5]]) f.boule([x, 1.45 - Math.abs(z) * 0.35, z], r, [1, 0.9, 1], C.rouge, { os: OS.abdomen, detail: 0 });
   if (gros) {
     // Épines sur le dos et grappe d'œufs portée sous l'abdomen
     for (const [x, z, h] of [[-0.75, 0, 0.55], [-1.3, 0.5, 0.6], [-1.3, -0.5, 0.6], [-1.95, 0.62, 0.65], [-1.95, -0.62, 0.65], [-2.6, 0.42, 0.5], [-2.6, -0.42, 0.5]]) {
@@ -80,12 +85,12 @@ const lisse = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t)
 // lev pattes avant levées, air pattes repliées (en l'air), rep pattes recroquevillées (mort), gonfle abdomen gonflé
 const REPOS = { h: 1.75, tang: 0, roulis: 0, abd: 0, croc: 0, lev: 0, air: 0, rep: 0, gonfle: 0 };
 
-/** Crée une araignée. type : 'matriarche' | 'araignee' ; ech : échelle (unités 3D) */
+/** Crée une araignée. type : 'matriarche' | 'araignee' | 'venimeuse' ; ech : échelle (unités 3D) */
 export function creerAraignee(type, ech) {
   const gp = new T3.Group(); gp.scale.setScalar(ech);
   const peau = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.7, metalness: 0, skinning: true });
   peau.color.setScalar(1.7);
-  const yeux = new T3.MeshBasicMaterial({ color: type === 'matriarche' ? 0xff3a20 : 0xffa030, skinning: true, toneMapped: false });
+  const yeux = new T3.MeshBasicMaterial({ color: YEUX[type], skinning: true, toneMapped: false });
   const os = Array.from({ length: 5 + PATTES.length * 2 }, () => new T3.Bone());
   const [corps, abdomen, crocG, crocD, palpes] = os;
   corps.add(abdomen, crocG, crocD, palpes);
@@ -190,6 +195,7 @@ const POSTURES = {
   plafond: { air: 1, h: 1.9 },
   chute: { air: 1, tang: -0.45, croc: 1, h: 1.9 },
   rec: { h: 1.45 },
+  cri: { h: 2.25, tang: 0.6, abd: -0.25, croc: 1, lev: 1 },
   mort: { h: 0.8, tang: -0.12, abd: -0.15, rep: 0.75 },
 };
 
@@ -198,6 +204,7 @@ export function majMatriarche(A, dt, b, x, y, z, av, t) {
   const st = b.d > 0 ? 'mort' : b.st, cible = { ...(POSTURES[st] || POSTURES.walk) };
   let vif = 11, tremble = 0;
   if (st === 'oeufs') { cible.gonfle = 0.05 + 0.13 * av * (0.6 + 0.4 * Math.sin(t * 22)); tremble = 0.05 * av; }
+  if (st === 'cri') { cible.croc = 0.7 + 0.3 * Math.sin(t * 34); tremble = 0.1 * Math.sin(Math.min(1, av * 1.1) * Math.PI); }
   if (st === 'poison') cible.gonfle = 0.08 * av;
   if (st === 'accroupi') { vif = 16; tremble = 0.07 * av; }
   if (st === 'monte' || st === 'chute') vif = 26;

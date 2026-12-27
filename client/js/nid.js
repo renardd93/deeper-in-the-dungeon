@@ -203,5 +203,13 @@ export function creerNid() {
   toile(toileMur, X0 + 1.7, 3.2, Z0 + 1.7, 6.2, 5.2, -0.25, Math.PI / 4, 0.8); toile(toileMur, X1 - 1.7, 3.2, Z0 + 1.7, 6.2, 5.2, -0.25, -Math.PI / 4, 0.2);
   toile(toileMur, X0 + 0.35, 2.2, tz(300), 4.4, 3.6, -0.1, Math.PI / 2, 0.5); toile(toileMur, X1 - 0.35, 2.2, tz(295), 4.2, 3.6, -0.1, -Math.PI / 2, 0.9);
 
-  return { gp, maj(t) { mLueur.emissiveIntensity = 0.7 + Math.sin(t * 1.7) * 0.18; } };
+  // furie (0 → 1) : seconde phase du combat, les œufs du décor virent au pourpre sombre et battent plus vite
+  // (surtout pas à l'orange : c'est la couleur des œufs du boss sur le point d'éclore)
+  const vert = new T3.Color(0x18a868), pourpre = new T3.Color(0x5a0848), blanc = new T3.Color(0xffffff), terne = new T3.Color(0x602050);
+  let pouls = 0, avant = 0;
+  return { gp, maj(t, furie = 0) {
+    pouls += Math.min(0.1, Math.max(0, t - avant)) * (1.7 + furie * 4); avant = t;
+    mLueur.emissive.copy(vert).lerp(pourpre, furie); mLueur.color.copy(blanc).lerp(terne, furie);
+    mLueur.emissiveIntensity = 0.7 + Math.sin(pouls) * (0.18 + furie * 0.2);
+  } };
 }

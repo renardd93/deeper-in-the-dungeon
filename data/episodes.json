@@ -10,17 +10,22 @@
       "numero": 2, "nom": "Le nid de la Matriarche", "arene": "nid",
       "vague": { "monstre": "araignee", "nombre": 14, "parJoueurEnPlus": 5, "maxEnVie": 4, "intervalle": 1, "libelle": "Araignées restantes" },
       "boss": { "id": "matriarche", "nom": "La Matriarche", "annonce": "Quelque chose descend du plafond…", "victoire": "Matriarche vaincue !",
-        "pv": 1200, "pvParJoueurEnPlus": 0.7 }
+        "pv": 1200, "pvParJoueurEnPlus": 0.7, "furie": "La Matriarche est furieuse !" },
+      "variante": { "monstre": "venimeuse", "chance": 0.15 }
     }
   ],
   "difficulteApresDernier": 1.3,
   "monstres": {
     "squelette": { "pv": 30, "vitesse": 70, "degats": 9, "rayon": 11, "cadence": 1.1, "portee": 10 },
     "araignee": { "pv": 12, "vitesse": 150, "degats": 6, "rayon": 9, "cadence": 0.9, "portee": 9, "zigzag": 0.55 },
+    "venimeuse": { "pv": 12, "vitesse": 125, "degats": 6, "rayon": 10, "cadence": 0.9, "portee": 9, "zigzag": 0.4,
+      "nuage": { "rayon": 75, "duree": 4, "degatsParSeconde": 12 } },
     "gardien": { "rayon": 34, "vitesse": 85, "degatsContact": 25, "pause": [0.7, 1.5],
       "saut": { "degats": 55, "rayon": 95, "preparation": 0.65, "vol": 0.35, "recuperation": 0.55 },
       "tourbillon": { "degats": 42, "rayon": 115, "preparation": 0.55, "recuperation": 0.45 } },
     "matriarche": { "rayon": 38, "vitesse": 95, "degatsContact": 22, "pause": [0.8, 1.5], "entree": 1.6,
+      "furie": { "seuil": 0.5, "cri": 1.4, "pause": [0.4, 0.8], "attaques": 2, "entre": 0.25 },
+      "cocon": { "pv": 36, "debat": 4, "dureeMax": 12, "degatsRecus": 0.5 },
       "oeufs": { "poids": 1, "nombre": 12, "parJoueurEnPlus": 5, "pv": 10, "rayon": 13, "eclosion": 2, "vol": 0.6, "maxAraignees": 20, "preparation": 0.7, "recuperation": 0.5 },
       "jets": { "poids": 2, "nombre": 3, "parJoueurEnPlus": 1, "intervalle": 0.18, "vitesse": 580, "rayon": 7, "degats": 8, "immobilise": 1.7, "repit": 2, "preparation": 0.45, "recuperation": 0.4 },
       "plafond": { "poids": 1, "preparation": 0.4, "montee": 0.4, "attente": [1, 2], "chute": 0.32, "degats": 50, "rayon": 46, "recuperation": 0.9 },

@@ -6,6 +6,10 @@
 //   accroupi → monte → plafond (invisible, intouchable) → chute sur un joueur, SANS zone annoncée (c'est voulu)
 //   toile    crache une grosse boule de soie qui s'étale en zone ralentissante
 //   poison   crache un grand nuage qui empoisonne
+//   cri      passage en furie à mi-vie : ensuite, pauses courtes et attaques enchaînées deux par deux
+//
+// Cocon : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent à coups de flèches ;
+// s'il ne reste personne pour l'aider (ou en solo), il se débat avec la touche de roulade.
 
 import { A, cl, hyp, collision, dansPilier } from '../shared/arene.js';
 import { tourner } from './partie.js';
@@ -22,7 +26,7 @@ function etat(b, st, duree) { b.st = st; b.tm = b.td = duree; }
 export function creerMatriarche(P, c, pv) {
   const g = conf(P), { x, y } = P.arene.centre;
   P.boss = { k: 'matriarche', x, y, z: HAUT, r: g.rayon, hp: pv, max: pv, st: 'entree', tm: g.entree, td: g.entree, tx: x, ty: y, sx: x, sy: y, ar: 0, face: Math.PI,
-    hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult, sac: [], derniere: '', reste: 0, iCible: 0 };
+    hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult, sac: [], derniere: '', reste: 0, iCible: 0, salve: 0, furie: 0, suite: 0 };
   P.phase = 'boss'; P.phaseT = 0;
   P.ev.push({ k: 'phase', phase: 'boss' });
 }
@@ -31,7 +35,7 @@ export function creerMatriarche(P, c, pv) {
 // jamais deux fois la même de suite. Une attaque impossible pour l'instant reste dans le sac.
 function choisirAttaque(P, b, g) {
   const n = Math.max(1, P.joueurs.size);
-  const actives = k => P.nappes.filter(z => z.k === k).length;
+  const actives = k => P.nappes.filter(z => z.k === k && !z.mob).length;     // sans les nuages des araignées venimeuses
   const possible = {
     oeufs: P.mobs.length + P.oeufs.length <= g.oeufs.maxAraignees + 2 * (n - 1),
     jets: true, plafond: true,
@@ -49,6 +53,19 @@ function choisirAttaque(P, b, g) {
   return b.derniere === 'jets' ? 'plafond' : 'jets';
 }
 
+// Prépare une attaque visant le joueur p
+function lancer(P, b, g, p) {
+  const a = b.derniere = choisirAttaque(P, b, g);
+  etat(b, a === 'plafond' ? 'accroupi' : a, g[a].preparation);
+  if (a === 'toile' || a === 'poison') {
+    b.ar = g[a].rayon;
+    b.tx = cl(p.x, A.x0 + 50, A.x1 - 50); b.ty = cl(p.y, A.y0 + 50, A.y1 - 50);
+  }
+}
+
+// Récupération après une attaque ; presque nulle si une autre s'enchaîne (furie)
+function recuperer(b, g, duree) { etat(b, 'rec', b.suite > 0 ? Math.min(duree, g.furie.entre) : duree); }
+
 export function stepMatriarche(P, b, dt) {
   const g = conf(P), n = Math.max(1, P.joueurs.size);
   let p = P.joueurs.get(b.cible);
@@ -56,6 +73,11 @@ export function stepMatriarche(P, b, dt) {
   const versCible = p ? Math.atan2(p.y - b.y, p.x - b.x) : b.face;
   const lent = b.lent > 0 ? 0.6 : 1;
   b.tm -= b.st === 'walk' ? dt * lent : dt;
+  // Mi-vie : elle entre en furie dès qu'elle a fini son attaque en cours
+  if (!b.furie && b.hp <= b.max * g.furie.seuil && (b.st === 'walk' || b.st === 'rec')) {
+    b.furie = 1; etat(b, 'cri', g.furie.cri);
+    P.ev.push({ k: 'furie', x: r1(b.x), y: r1(b.y) });
+  }
   const fini = b.tm <= 0;
 
   switch (b.st) {
@@ -75,18 +97,19 @@ export function stepMatriarche(P, b, dt) {
       if (hyp(p.x - b.x, p.y - b.y) > b.r + p.r + 6) { b.x += Math.cos(b.face) * g.vitesse * lent * dt; b.y += Math.sin(b.face) * g.vitesse * lent * dt; }
       for (const j of P.joueurs.values()) if (j.etat === 'ok' && hyp(j.x - b.x, j.y - b.y) < b.r + j.r + 6) P.blesserJoueur(j, g.degatsContact * b.mult, b.x, b.y);
       if (!fini) break;
-      const a = b.derniere = choisirAttaque(P, b, g);
-      etat(b, a === 'plafond' ? 'accroupi' : a, g[a].preparation);
-      if (a === 'toile' || a === 'poison') {
-        b.ar = g[a].rayon;
-        b.tx = cl(p.x, A.x0 + 50, A.x1 - 50); b.ty = cl(p.y, A.y0 + 50, A.y1 - 50);
-      }
+      b.suite = b.furie ? g.furie.attaques - 1 : 0;
+      lancer(P, b, g, p);
       break;
     }
 
+    case 'cri':
+      b.face = tourner(b.face, versCible, dt * 3);
+      if (fini) etat(b, 'walk', 0.4);
+      break;
+
     // ---------- œufs ----------
     case 'oeufs':
-      if (fini) { pondre(P, b, g.oeufs, n); etat(b, 'rec', g.oeufs.recuperation); }
+      if (fini) { pondre(P, b, g.oeufs, n); recuperer(b, g, g.oeufs.recuperation); }
       break;
 
     // ---------- projectiles de toile ----------
@@ -94,21 +117,22 @@ export function stepMatriarche(P, b, dt) {
       b.face = tourner(b.face, versCible, dt * 7);
       if (fini) {
         b.reste = g.jets.nombre + g.jets.parJoueurEnPlus * (n - 1);
-        b.iCible = Math.max(0, P.joueursActifs().indexOf(p));
+        b.iCible = Math.max(0, P.joueursLibres().indexOf(p));
+        b.salve++;
         etat(b, 'tir', 0);
       }
       break;
     case 'tir': {
-      const actifs = P.joueursActifs();
+      const actifs = P.joueursLibres();
       if (!fini) break;
-      if (b.reste <= 0 || !actifs.length) { etat(b, 'rec', g.jets.recuperation); break; }
+      if (b.reste <= 0 || !actifs.length) { recuperer(b, g, g.jets.recuperation); break; }
       // La salve passe d'un joueur à l'autre ; un tir sur deux anticipe la course de la cible
       const q = actifs[b.iCible++ % actifs.length], d = hyp(q.x - b.x, q.y - b.y);
       const avance = b.reste % 2 ? 0 : d / g.jets.vitesse;
       const ang = Math.atan2(q.y + q.vy * avance - b.y, q.x + q.vx * avance - b.x);
       b.face = ang; b.reste--;
       const c = Math.cos(ang), s = Math.sin(ang);
-      P.jets.push({ id: P.nid++, x: b.x + c * b.r, y: b.y + s * b.r, vx: c * g.jets.vitesse, vy: s * g.jets.vitesse, ang, mult: b.mult });
+      P.jets.push({ id: P.nid++, x: b.x + c * b.r, y: b.y + s * b.r, vx: c * g.jets.vitesse, vy: s * g.jets.vitesse, ang, mult: b.mult, salve: b.salve });
       P.ev.push({ k: 'jet', x: r1(b.x + c * b.r), y: r1(b.y + s * b.r), ang: r2(ang) });
       etat(b, 'tir', g.jets.intervalle);
       break;
@@ -125,7 +149,7 @@ export function stepMatriarche(P, b, dt) {
     case 'plafond': {
       if (!fini) break;
       // Cible au hasard, sa position est verrouillée au moment où elle se laisse tomber : rien ne l'annonce avant
-      const actifs = P.joueursActifs(), q = actifs[Math.floor(P.alea() * actifs.length)];
+      const actifs = P.joueursLibres(), q = actifs[Math.floor(P.alea() * actifs.length)];
       const cible = { x: q ? q.x : b.x, y: q ? q.y : b.y, r: b.r };
       if (q) b.cible = q.id;
       collision(cible, P.arene);
@@ -136,7 +160,7 @@ export function stepMatriarche(P, b, dt) {
     case 'chute': {
       const k = cl(1 - b.tm / b.td, 0, 1);
       b.z = HAUT * (1 - k);
-      if (fini) { b.z = 0; P.impact(b.x, b.y, g.plafond.rayon, g.plafond.degats * b.mult); etat(b, 'rec', g.plafond.recuperation); }
+      if (fini) { b.z = 0; P.impact(b.x, b.y, g.plafond.rayon, g.plafond.degats * b.mult); recuperer(b, g, g.plafond.recuperation); }
       break;
     }
 
@@ -149,13 +173,14 @@ export function stepMatriarche(P, b, dt) {
       P.nappes.push({ id: P.nid++, k: b.st, x: b.tx, y: b.ty, sx: b.x + Math.cos(b.face) * b.r, sy: b.y + Math.sin(b.face) * b.r, r: a.rayon, vol: a.vol, volT: a.vol,
         t: a.duree, duree: a.duree, ralenti: a.ralenti || 0, dps: (a.degatsParSeconde || 0) * b.mult });
       P.ev.push({ k: 'crache', q: b.st, x: r1(b.x), y: r1(b.y), ang: r2(b.face) });
-      etat(b, 'rec', a.recuperation);
+      recuperer(b, g, a.recuperation);
       break;
     }
 
     case 'rec':
       if (fini) {
-        etat(b, 'walk', P.rnd(...g.pause));
+        if (b.suite > 0 && p) { b.suite--; lancer(P, b, g, p); break; }
+        etat(b, 'walk', P.rnd(...(b.furie ? g.furie.pause : g.pause)));
         const actifs = P.joueursActifs();
         if (actifs.length > 1 && P.alea() < AUTRES) b.cible = actifs[Math.floor(P.alea() * actifs.length)].id;
       }
@@ -191,7 +216,7 @@ export function stepOeufs(P, dt) {
     o.t -= dt;      // le compte à rebours commence quand l'œuf touche le sol
     if (o.t > 0) continue;
     P.oeufs.splice(i, 1);
-    P.ajouterMob('araignee', o.x, o.y, o.mult).cd = 0.5;
+    P.ajouterMob(P.variante('araignee'), o.x, o.y, o.mult).cd = 0.5;
     P.ev.push({ k: 'eclot', x: r1(o.x), y: r1(o.y) });
   }
 }
@@ -206,15 +231,49 @@ export function stepJets(P, dt) {
     let fin = a.x < A.x0 || a.x > A.x1 || a.y < A.y0 || a.y > A.y1 || dansPilier(a.x, a.y, ar);
     if (!fin) for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= g.rayon + j.r) continue;
+      if (j.cocon) { fin = true; break; }                // le cocon arrête les jets
       if (!P.blesserJoueur(j, g.degats * a.mult, a.x - a.vx * 0.05, a.y - a.vy * 0.05)) continue;   // roulade : le tir passe
       j.kx = j.ky = 0;
+      const deSuite = j.salve === a.salve - 1;             // déjà touché par la salve précédente
+      j.salve = a.salve;
       // Après une immobilisation, un court répit évite d'être englué en boucle
-      if (j.etat === 'ok' && j.repit <= 0) { j.imm = g.immobilise; j.repit = g.immobilise + g.repit; P.ev.push({ k: 'englue', id: j.id, x: r1(j.x), y: r1(j.y) }); }
+      if (j.etat === 'ok' && j.repit <= 0) {
+        if (deSuite) emballer(P, j);
+        else { j.imm = g.immobilise; j.repit = g.immobilise + g.repit; P.ev.push({ k: 'englue', id: j.id, x: r1(j.x), y: r1(j.y) }); }
+      }
       fin = true;
       break;
     }
     if (fin) { P.ev.push({ k: 'splat', x: r1(cl(a.x, A.x0, A.x1)), y: r1(cl(a.y, A.y0, A.y1)) }); P.jets.splice(i, 1); }
   }
+}
+
+// ---------- cocon ----------
+export function emballer(P, j) {
+  const c = conf(P).cocon;
+  j.cocon = { pv: c.pv, max: c.pv, t: c.dureeMax };
+  j.roll = j.kx = j.ky = 0;
+  P.ev.push({ k: 'emballe', id: j.id, x: r1(j.x), y: r1(j.y) });
+}
+
+export function ouvrirCocon(P, j) {
+  if (!j.cocon) return;
+  j.cocon = null; j.imm = 0; j.salve = -9;
+  j.inv = Math.max(j.inv, 0.8); j.repit = conf(P).jets.repit;
+  P.ev.push({ k: 'libere', id: j.id, x: r1(j.x), y: r1(j.y) });
+}
+
+export function frapperCocon(P, j, degats) {
+  if (!j.cocon) return;
+  j.cocon.pv -= degats;
+  if (j.cocon.pv <= 0) ouvrirCocon(P, j);
+}
+
+// Appui sur la touche de roulade : sans effet tant qu'un allié debout et libre peut venir ouvrir le cocon
+export function seDebattre(P, j) {
+  if (!j.cocon || P.joueursActifs().some(o => o !== j && !o.cocon)) return;
+  P.ev.push({ k: 'debat', id: j.id, x: r1(j.x), y: r1(j.y) });
+  frapperCocon(P, j, conf(P).cocon.debat);
 }
 
 // ---------- nappes au sol : toile (ralentit) et poison (dégâts continus) ----------

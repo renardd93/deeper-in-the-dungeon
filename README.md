@@ -53,13 +53,17 @@ Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'u
 
 Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pendant tout le niveau, autant que la grande toile.
 
+- **Furie** : à 50 % de vie, elle crie, le nid s'assombrit et rougeoie. Ensuite ses pauses sont plus courtes et ses attaques s'enchaînent deux par deux.
+- **Cocon** : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent en tirant dessus (sans le blesser). En solo, ou s'il ne reste aucun allié valide, il se débat en martelant la roulade. Le cocon arrête le poison et les jets et réduit les coups de moitié.
+- **Araignée venimeuse** (verte) : variante rare des petites araignées, laisse un nuage de poison en mourant. À tuer de loin.
+
 ## Architecture
 
 ```
 server/index.js     HTTP (fichiers statiques, /sante) + WebSocket /ws
 server/salons.js    salons, codes d'invitation, reconnexion, boucle à 30 ticks/s, diffusion de l'état
 server/partie.js    simulation autoritaire : joueurs, flèches, pouvoirs, monstres, Gardien, phases
-server/matriarche.js  boss de l'épisode 2 : attaques, œufs, jets de toile, nappes de toile et de poison
+server/matriarche.js  boss de l'épisode 2 : attaques, furie, œufs, jets de toile, cocon, nappes de toile et de poison
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up

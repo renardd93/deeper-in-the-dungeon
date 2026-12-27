@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
+import { emballer } from '../server/matriarche.js';
 import { DT, CENTRE, ARENES } from '../shared/arene.js';
 
 const d = chargerDonnees();
@@ -148,7 +149,7 @@ test('niveau 2 : l\'arène du nid et ses petites araignées rapides', () => {
   const P = partieA(1, { episode: 2 });
   assert.equal(P.instantane().ar, 'nid');
   for (let i = 0; i < 60; i++) P.step(DT);
-  assert.ok(P.mobs.length > 0 && P.mobs.every(m => m.k === 'araignee'));
+  assert.ok(P.mobs.length > 0 && P.mobs.every(m => ['araignee', 'venimeuse'].includes(m.k)));
   const s = d.episodes.monstres;
   assert.ok(s.araignee.vitesse > 2 * s.squelette.vitesse && s.araignee.pv < s.squelette.pv);
   assert.equal(new Partie(d).instantane().ar, 'arene_ep1', 'le niveau 1 garde sa salle');
@@ -302,4 +303,116 @@ test('nid : les trois toiles au sol ralentissent les joueurs, pas les araignées
   Object.assign(P.joueurs.get('j0'), { x: 200, y: 280, inv: 1e9 });
   P.step(DT);
   assert.ok(Math.hypot(m.x - z.x, m.y - z.y) * 30 > 0.95 * d.episodes.monstres.araignee.vitesse);
+});
+
+// ---------- furie, cocon et araignée venimeuse ----------
+test('furie : à mi-vie elle crie une fois, puis enchaîne ses attaques deux par deux avec des pauses courtes', () => {
+  const { P, b, g } = avecMatriarche(1), j = P.joueurs.get('j0');
+  const suites = () => {      // nombre d'attaques entre deux marches, et durée des marches
+    const l = [], pauses = []; let n = 0, av = b.st;
+    for (let i = 0; i < 30 * 60; i++) {
+      j.hp = j.st.pvMax; j.etat = 'ok'; j.cocon = null; P.mobs = []; P.oeufs = [];
+      P.step(DT);
+      if (b.st === av) continue;
+      if (['oeufs', 'jets', 'accroupi', 'toile', 'poison'].includes(b.st)) n++;
+      if (b.st === 'walk') { if (n) l.push(n); n = 0; pauses.push(b.td); }
+      av = b.st;
+    }
+    return { l, pauses };
+  };
+  b.tm = 0.01;
+  const avant = suites();
+  assert.ok(avant.l.length > 5 && avant.l.every(n => n === 1), 'une seule attaque à la fois au début');
+  assert.equal(P.instantane().b.fu, 0);
+  b.hp = b.max * g.furie.seuil; b.st = 'rec'; b.tm = b.td = 5; P.step(DT);
+  assert.equal(b.st, 'cri'); assert.equal(P.instantane().b.fu, 1);
+  const apres = suites();
+  assert.ok(apres.l.length > 5 && apres.l.every(n => n === g.furie.attaques), 'attaques enchaînées : ' + apres.l);
+  assert.ok(apres.pauses.slice(1).every(p => p <= g.furie.pause[1]));
+});
+
+test('furie : le cri attend la fin de l\'attaque en cours (pas au plafond, pas en pleine salve)', () => {
+  for (const st of ['plafond', 'chute', 'tir', 'oeufs']) {
+    const { P, b } = avecMatriarche(1);
+    b.hp = 1; b.st = st; b.tm = b.td = 0.5; b.reste = 1; if (st === 'plafond' || st === 'chute') b.z = 300;
+    P.step(DT);
+    assert.equal(b.st, st);
+  }
+});
+
+const toucher = (P, j, salve) => {      // un jet de cette salve touche le joueur
+  j.inv = 0; j.roll = 0;
+  P.jets = [{ id: 1, x: j.x + 15, y: j.y, vx: -100, vy: 0, ang: Math.PI, mult: 1, salve }]; P.step(DT);
+};
+
+test('cocon : deux salves de suite emballent le joueur ; une salve évitée entre les deux remet à zéro', () => {
+  const { P } = avecMatriarche(1), j = P.joueurs.get('j0');
+  toucher(P, j, 1); assert.ok(j.imm > 0 && !j.cocon, 'première salve : seulement englué');
+  j.repit = 0; toucher(P, j, 3); assert.ok(!j.cocon, 'la salve 2 a été évitée');
+  j.repit = 0; toucher(P, j, 4); assert.ok(j.cocon, 'touché par 3 puis 4');
+  const hp = j.hp; j.inv = 0;
+  toucher(P, j, 5); assert.equal(j.hp, hp, 'le cocon arrête les jets'); assert.equal(P.jets.length, 0);
+});
+
+test('cocon en solo : ni marche ni tir, la roulade martelée l\'ouvre, la garder enfoncée ne compte qu\'une fois', () => {
+  const { P, g } = avecMatriarche(1), j = P.joueurs.get('j0');
+  emballer(P, j);
+  const x = j.x, n = Math.ceil(g.cocon.pv / g.cocon.debat); let seq = 0;
+  for (let i = 0; i < 30; i++) { P.entree('j0', { seq: ++seq, mx: 1, aim: 0, fire: true, roll: true, pw: [true] }); P.step(DT); }
+  assert.deepEqual([j.x, P.fleches.length], [x, 0]);
+  assert.equal(j.cocon.pv, g.cocon.pv - g.cocon.debat);
+  for (let i = 1; i < n; i++) { assert.ok(j.cocon, 'appui ' + i); for (const roll of [false, true]) { P.entree('j0', { seq: ++seq, aim: 0, roll }); P.step(DT); } }
+  assert.equal(j.cocon, null);
+  for (let i = 0; i < 5; i++) { P.entree('j0', { seq: ++seq, mx: 1, aim: 0 }); P.step(DT); }
+  assert.ok(j.x > x, 'il repart aussitôt');
+});
+
+test('cocon en coop : seuls les alliés l\'ouvrent, à la flèche et sans blesser ; sans allié valide on se débat', () => {
+  const { P, g } = avecMatriarche(2), a = P.joueurs.get('j0'), c = P.joueurs.get('j1');
+  Object.assign(P.boss, { x: 800, y: 300 }); Object.assign(a, { x: 420, y: 460 }); Object.assign(c, { x: 500, y: 460 });
+  a.st.degats = 12; emballer(P, c);
+  let seq = 0;
+  for (let i = 0; i < 20; i++) { P.entree('j1', { seq: ++seq, aim: 0, roll: i % 2 === 0 }); P.step(DT); }
+  assert.equal(c.cocon.pv, g.cocon.pv, 'se débattre ne sert à rien tant qu\'un allié est libre');
+  const hp = c.hp; let tirs = 0;
+  for (let i = 1; i < 90 && c.cocon; i++) { a.res = 100; const n = P.nid; P.entree('j0', { seq: i, aim: 0, fire: true }); P.step(DT); tirs += P.nid > n ? 1 : 0; }
+  assert.equal(c.cocon, null); assert.equal(c.hp, hp);
+  assert.ok(tirs <= Math.ceil(g.cocon.pv / 12) + 1, `${tirs} flèches`);
+  emballer(P, c); a.inv = 0; P.blesserJoueur(a, 1000, 0, 0); assert.equal(a.etat, 'aterre');
+  P.entree('j1', { seq: ++seq, aim: 0 }); P.step(DT); P.entree('j1', { seq: ++seq, aim: 0, roll: true }); P.step(DT);
+  assert.equal(c.cocon.pv, g.cocon.pv - g.cocon.debat, 'allié à terre : on peut se débattre');
+});
+
+test('cocon : protège du poison, amortit les coups, cède au bout d\'un moment et sous la chute de la Matriarche', () => {
+  const { P, b, g } = avecMatriarche(1), j = P.joueurs.get('j0');
+  emballer(P, j); const hp = j.hp;
+  P.nuage(j.x, j.y, { rayon: 80, duree: 1, degatsParSeconde: 50 }, 1);
+  for (let i = 0; i < 20; i++) P.step(DT);
+  assert.equal(j.hp, hp);
+  const x = j.x; j.inv = 0; P.blesserJoueur(j, 20, j.x - 10, j.y); P.step(DT);
+  assert.equal(j.hp, hp - 20 * g.cocon.degatsRecus); assert.equal(j.x, x, 'pas de recul');
+  P.nappes = [];
+  for (let i = 0; i < 30 * g.cocon.dureeMax; i++) P.step(DT);
+  assert.equal(j.cocon, null, 'il finit par céder');
+  emballer(P, j); j.inv = 0; j.hp = 100; P.impact(j.x, j.y, g.plafond.rayon, g.plafond.degats);
+  assert.equal(j.cocon, null); assert.equal(j.hp, 100 - g.plafond.degats * g.cocon.degatsRecus);
+  emballer(P, j); P.tuerBoss(); assert.equal(j.cocon, null);
+  assert.equal(b.dead > 0, true);
+});
+
+test('araignée venimeuse : variante rare du nid, laisse un nuage à sa mort, mais pas à la victoire', () => {
+  let n = 0; const P = nid(1), P1 = partieA(1);
+  for (let i = 0; i < 4000; i++) n += P.variante('araignee') === 'venimeuse' ? 1 : 0;
+  assert.ok(Math.abs(n / 4000 - d.episodes.episodes[1].variante.chance) < 0.04);
+  assert.equal(P1.variante('squelette'), 'squelette');
+  const j = P.joueurs.get('j0'), g = d.episodes.monstres.venimeuse.nuage; j.st.armure = 0; j.st.regenPV = 0;
+  const m = P.ajouterMob('venimeuse', j.x + 30, j.y); m.hp = 0; P.step(DT);
+  assert.equal(P.nappes.length, 1);
+  const hp = j.hp; for (let i = 0; i < 30; i++) P.step(DT);
+  assert.ok(Math.abs(hp - j.hp - g.degatsParSeconde) < 1, `${hp - j.hp}`);
+  for (let i = 0; i < 30 * g.duree; i++) P.step(DT);
+  assert.equal(P.nappes.length, 0);
+  // Ces petits nuages n'empêchent pas la Matriarche de cracher les siens, et rien ne reste après sa mort
+  const M = avecMatriarche(1); M.P.ajouterMob('venimeuse', 300, 300); M.P.tuerBoss(); M.P.step(DT);
+  assert.deepEqual([M.P.mobs.length, M.P.nappes.length], [0, 0]);
 });

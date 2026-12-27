@@ -42,7 +42,7 @@ export function creerRendu(scene3d) {
   for (const q of PILIERS) secours.add(mesh(new T3.CylinderGeometry(1.0, 1.15, 5.2, 8), mat(0x332b3e), tx(q.x), 2.6, tz(q.y)));
 
   // ---------- lumières ----------
-  sc.add(new T3.AmbientLight(0x2a2238, 0.45)); sc.add(new T3.HemisphereLight(0x405070, 0x100808, 0.15));
+  const ambiante = new T3.AmbientLight(0x2a2238, 0.45); sc.add(ambiante); sc.add(new T3.HemisphereLight(0x405070, 0x100808, 0.15));
   const lune = new T3.DirectionalLight(0x8fa0d0, 0.4); lune.position.set(-14, 30, 12); lune.castShadow = true;
   Object.assign(lune.shadow.camera, { left: -28, right: 28, top: 20, bottom: -20, near: 1, far: 90 }); lune.shadow.camera.updateProjectionMatrix();
   lune.shadow.mapSize.set(2048, 2048); lune.shadow.bias = -0.0006; sc.add(lune); sc.add(lune.target);
@@ -112,7 +112,7 @@ export function creerRendu(scene3d) {
     const g = new T3.Group(); g.position.y = -50; sc.add(g);
     if (!matriarche) { matriarche = creerAraignee('matriarche', ECH_MATRIARCHE); sc.add(matriarche.gp); }
     const o = oeuf('temoin'), j = jet('temoin'), n = ['toile', 'poison'].map(k => nappe({ id: 'temoin-' + k, k, x: 0, y: 0 })), a = { gp: g, soie: null };
-    entrave(a); g.add(creerAraignee('araignee', 1).gp, o, j, ...n, ...n.map(q => q.userData.balle));
+    entrave(a); cocon(a); g.add(creerAraignee('araignee', 1).gp, o, j, ...n, ...n.map(q => q.userData.balle));
     oeufs.delete('temoin'); jets.delete('temoin'); for (const k of ['toile', 'poison']) nappes.delete('temoin-' + k);
     g.traverse(q => { q.frustumCulled = false; });      // dessinés une fois pour de vrai, même hors champ
     r.compile(sc, cam); r.render(sc, cam); g.visible = false;
@@ -145,7 +145,7 @@ export function creerRendu(scene3d) {
     const relev = new T3.Mesh(new T3.RingGeometry(0.8, 0.95, 48, 1, 0, 0.001), new T3.MeshBasicMaterial({ color: 0xffe080, transparent: true, opacity: 0.9, depthWrite: false, side: T3.DoubleSide }));
     relev.rotation.x = -Math.PI / 2; relev.position.y = 0.06; relev.visible = false; gp.add(relev);
     const corps = new T3.Group(); gp.add(corps);
-    const a = { gp, corps, anneau, relev, idx, soie: null, mixer: null, acts: {}, cur: { h: '', b: '' }, lock: { h: null, b: null }, mt: null, prim: null, etat: 'ok', roll: 0 };
+    const a = { gp, corps, anneau, relev, idx, soie: null, cocon: null, choc: 0, mixer: null, acts: {}, cur: { h: '', b: '' }, lock: { h: null, b: null }, mt: null, prim: null, etat: 'ok', roll: 0 };
     if (pret.archer) {
       const m = SkeletonUtils.clone(pret.archer.scene);
       m.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.material.flatShading = true; o.material.metalness = 0; o.material.color.setScalar(1.55); o.material.needsUpdate = true; a.mt = o.material; } });
@@ -195,6 +195,7 @@ export function creerRendu(scene3d) {
   // ---------- niveau 2 : petites araignées, Matriarche, œufs, jets, nappes ----------
   const VERT_POISON = 0x4cc814;
   const petites = new Map(), mortes = [];
+  const PETITES = { araignee: 0.3, venimeuse: 0.35 };      // type → échelle
   const ECH_MATRIARCHE = 0.92;
   let matriarche = null;
   // Fil de soie auquel elle est suspendue quand elle descend ou remonte
@@ -268,6 +269,27 @@ export function creerRendu(scene3d) {
     a.soie = new T3.Mesh(entraveG, new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, emissive: 0x606070, roughness: 0.8 }));
     a.soie.castShadow = true; a.gp.add(a.soie);
     return a.soie;
+  }
+
+  // Cocon qui emballe un joueur touché par deux salves de suite
+  let coconG = null;
+  function cocon(a) {
+    if (a.cocon) return a.cocon;
+    if (!coconG) {
+      const f = new Forme(graine(14), 0.1);
+      f.chaine([[0, 0, 0, 0.42], [0, 0.35, 0, 0.62], [0, 0.95, 0, 0.74], [0, 1.45, 0, 0.68], [0, 1.9, 0, 0.5], [0, 2.25, 0, 0.3], [0, 2.5, 0, 0.04]], [0x8a8694, 0x74707e], { cotes: 9 });
+      // Bandes de soie croisées, puis fils ancrés au sol
+      for (let k = 0; k < 6; k++) {
+        const y0 = 0.35 + k * 0.33, r = 0.79 - Math.abs(y0 - 1.0) * 0.26, p = [];
+        for (let i = 0; i <= 10; i++) { const q = i / 10 * 6.283; p.push([Math.cos(q) * r, y0 + Math.sin(q + k * 2.1) * 0.17, Math.sin(q) * r, 0.055]); }
+        f.chaine(p, 0xb8b4c0, { cotes: 4, ouvert: true });
+      }
+      for (let i = 0; i < 10; i++) { const q = i / 10 * 6.283, r = 1.25 + (i % 3) * 0.25; f.tige([Math.cos(q) * 0.6, 0.7 + (i % 2) * 0.4, Math.sin(q) * 0.6], [Math.cos(q) * r, 0.02, Math.sin(q) * r], 0.05, 0.02, 0xa8a4b0, { cotes: 3 }); }
+      coconG = f.finir();
+    }
+    a.cocon = new T3.Mesh(coconG, new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, emissive: 0x0c0c12, roughness: 0.9 }));
+    a.cocon.castShadow = a.cocon.receiveShadow = true; a.gp.add(a.cocon);
+    return a.cocon;
   }
 
   // ---------- Gardien ----------
@@ -345,8 +367,8 @@ export function creerRendu(scene3d) {
       case 'bhit': burst(areneId === 'nid' ? 'ichor' : 'red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); break;
       case 'spark': burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
       case 'mobdie': {
-        if (e.m === 'araignee') {
-          burst('ichor', e.x, e.y, 0.5, 14, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14);
+        if (PETITES[e.m]) {
+          burst(e.m === 'venimeuse' ? 'poison' : 'ichor', e.x, e.y, 0.5, 14, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14);
           const o = petites.get(e.id);
           if (o) { petites.delete(e.id); mortes.push({ o, x: o.gp.position.x, z: o.gp.position.z, f: -o.gp.rotation.y, t: 0 }); }
           break;
@@ -377,6 +399,10 @@ export function creerRendu(scene3d) {
       case 'jet': burst('soie', e.x, e.y, 1.4, 6, 1, 3, 0, 2, 0.15, 0.35, 0.5, 0.9, -5); break;
       case 'splat': burst('soie', e.x, e.y, 1, 9, 1, 3.5, 0, 3, 0.25, 0.5, 0.5, 0.9, -10); break;
       case 'englue': burst('soie', e.x, e.y, 0.6, 18, 0.5, 2.5, 0.5, 3, 0.4, 0.8, 0.6, 1.1, -8); break;
+      case 'emballe': burst('soie', e.x, e.y, 1.2, 40, 1, 4, 0.5, 4, 0.4, 0.9, 0.7, 1.3, -8); ring(e.x, e.y, 40, 0xe0dcf0); if (e.id === moi) secousse = Math.max(secousse, 9); break;
+      case 'cocon': case 'debat': burst('soie', e.x, e.y, 1.3, 7, 1, 3, 0, 3, 0.25, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
+      case 'libere': burst('soie', e.x, e.y, 1.2, 50, 2, 7, 1, 6, 0.4, 0.9, 0.7, 1.4, -12); ring(e.x, e.y, 45, 0xffe080); break;
+      case 'furie': burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
       case 'bond': burst('stone', e.x, e.y, 0.2, 30, 2, 7, 1, 6, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 60, 0xc0b8d0); secousse = Math.max(secousse, 8); break;
       case 'crache': burst(e.q === 'poison' ? 'poison' : 'soie', e.x + Math.cos(e.ang) * 40, e.y + Math.sin(e.ang) * 40, 2.2, 16, 1, 4, 1, 4, 0.3, 0.6, 0.6, 1.1, -8); break;
       case 'etale': burst(e.q === 'poison' ? 'poison' : 'soie', e.x, e.y, 0.4, 46, 3, 11, 1, 4, 0.4, 0.8, 0.7, 1.4, -8); ring(e.x, e.y, e.r * 0.62, e.q === 'poison' ? VERT_POISON : 0xb8b6cc); break;
@@ -400,7 +426,8 @@ export function creerRendu(scene3d) {
   }
 
   // ---------- image ----------
-  let cx = 0, cz = 0, premier = true, swPrev = '';
+  let cx = 0, cz = 0, premier = true, swPrev = '', furie = 0;
+  const ROUGE = new T3.Color(0xff2010);
   const rc = new T3.Raycaster(), v2 = new T3.Vector2(), plan = new T3.Plane(new T3.Vector3(0, 1, 0), -1.1), pt = new T3.Vector3(), proj = new T3.Vector3();
 
   /**
@@ -420,7 +447,12 @@ export function creerRendu(scene3d) {
     secousse = Math.max(0, secousse - dt * 40);
     const shk = RM ? 0 : secousse * 0.03;
     cam.position.set(cx + rnd(-shk, shk), 24, cz + 15 + rnd(-shk, shk)); cam.lookAt(cx, 0, cz + 1);
-    if (dansNid) { torches.forEach((q, i) => { q.L.intensity = LUEURS[i][4] * (1 + Math.sin(t * 1.3 + i * 2) * 0.16); }); nid.maj(t); if (Math.random() < dt * 5) part('soie', cx + rnd(-13, 13), rnd(1, 7), cz + rnd(-8, 8), rnd(-0.2, 0.2), -0.25, rnd(-0.2, 0.2), rnd(2, 4), 0.22, 0); }
+    // Seconde phase de la Matriarche : le nid s'assombrit et rougeoie. Les lanternes des joueurs, elles, ne faiblissent pas
+    furie += ((dansNid && E.b && E.b.fu && !(E.b.d > 0) ? 1 : 0) - furie) * Math.min(1, dt * 1.8);
+    if (furie < 0.001) furie = 0;
+    lune.intensity = 0.4 * (1 - 0.6 * furie); ambiante.intensity = 0.45 * (1 - 0.35 * furie);
+    const lueur = (L, i, v) => { L.intensity = LUEURS[i][4] * (1 + v * (0.16 + furie * 0.2)) * (1 - 0.5 * furie); L.color.setHex(LUEURS[i][3]).lerp(ROUGE, furie * 0.85); };
+    if (dansNid) { torches.forEach((q, i) => lueur(q.L, i, Math.sin(t * (1.3 + (furie > 0.5 ? 2 : 0)) + i * 2))); nid.maj(t, furie); if (Math.random() < dt * 5) part('soie', cx + rnd(-13, 13), rnd(1, 7), cz + rnd(-8, 8), rnd(-0.2, 0.2), -0.25, rnd(-0.2, 0.2), rnd(2, 4), 0.22, 0); }
     else torches.forEach(q => { q.L.intensity = 2.1 + Math.sin(t * 13 + q.i * 3) * 0.3 + Math.sin(t * 31 + q.i) * 0.15; q.f.scale.set(1, 1 + Math.sin(t * 20 + q.i) * 0.25, 1); if (Math.random() < dt * 4) part('ember', q.x + rnd(-0.1, 0.1), 3.1, q.z + rnd(-0.1, 0.1), rnd(-0.2, 0.2), rnd(0.8, 1.6), rnd(-0.2, 0.2) + 0.3, rnd(0.8, 1.6), 0.35, 0.4); });
 
     // Archers
@@ -434,12 +466,12 @@ export function creerRendu(scene3d) {
       a.gp.position.set(px, 0, pz);
       a.L.position.set(px, 3, pz); a.L.castShadow = j.id === moi; a.L.intensity = j.e === 'mort' ? 0 : j.id === moi ? 1.4 : 0.9;
       a.gp.visible = j.e !== 'mort' || false;
-      a.corps.visible = !(j.iv && j.ro <= 0 && j.e === 'ok' && ((t * 24 | 0) & 1));
+      a.corps.visible = !j.co && !(j.iv && j.ro <= 0 && j.e === 'ok' && ((t * 24 | 0) & 1));
       const ang = j.ro > 0 ? Math.atan2(j.ry, j.rx) : j.a;
       a.corps.rotation.y = -ang;
       a.anneau.material.opacity = j.e === 'ok' ? 0.75 : 0.25;
-      a.relev.visible = j.e === 'aterre';
-      if (j.e === 'aterre') { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(0.8, 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (j.rv || 0) / 2.5 * Math.PI * 2)); }
+      a.relev.visible = j.e === 'aterre' || j.co > 0; a.relev.material.color.setHex(j.co > 0 ? 0xf4f0ff : 0xffe080);
+      if (a.relev.visible) { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(j.co > 0 ? 1.05 : 0.8, j.co > 0 ? 1.22 : 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (j.co > 0 ? j.co : (j.rv || 0) / 2.5) * Math.PI * 2)); }
       if (a.mixer) {
         const base = j.mv ? 'Walk' : 'Idle', ts = j.mv ? 1.3 : 1;
         if (j.e !== 'ok') { for (const L of 'hb') if (a.cur[L] !== 'Death') arJouer(a, L, 'Death', { once: true, fade: 0.1 }); }
@@ -453,7 +485,12 @@ export function creerRendu(scene3d) {
         a.mixer.update(dt);
         if (a.mt) a.mt.emissive.setHex(j.hu ? 0x801010 : j.po ? 0x143004 : j.im ? 0x303038 : j.le ? (j.lk < 0.6 ? 0x1c1c24 : 0x103050) : 0);
       } else if (a.prim) a.prim.emissive.setHex(j.hu ? 0x801010 : 0);
-      if (j.im || a.soie) { const s = entrave(a); s.visible = !!j.im && j.e === 'ok'; if (s.visible) s.scale.setScalar(1 + Math.sin(t * 30) * 0.03); }
+      if (j.im || a.soie) { const s = entrave(a); s.visible = !!j.im && !j.co && j.e === 'ok'; if (s.visible) s.scale.setScalar(1 + Math.sin(t * 30) * 0.03); }
+      if (j.co || a.cocon) {
+        const c = cocon(a); c.visible = j.co > 0;
+        a.choc = Math.max(0, a.choc - dt * 4);
+        if (c.visible) { c.rotation.z = Math.sin(t * 42) * 0.17 * a.choc + Math.sin(t * 5) * 0.02; c.rotation.x = Math.cos(t * 37) * 0.12 * a.choc; c.scale.setScalar(0.92 + 0.08 * j.co + a.choc * 0.06); }
+      }
       if (j.po && Math.random() < dt * 14) part('poison', px + rnd(-0.4, 0.4), 1.2, pz + rnd(-0.4, 0.4), 0, rnd(0.8, 1.6), 0, 0.6, 0.6, 0.5);
     }
     for (const [id, a] of archers) if (!vus.has(id)) { sc.remove(a.gp); sc.remove(a.L); archers.delete(id); }
@@ -462,9 +499,10 @@ export function creerRendu(scene3d) {
     const vm = new Set();
     for (const m of E.m) {
       vm.add(m.id);
-      if (m.k === 'araignee') {
+      if (PETITES[m.k]) {
         let o = petites.get(m.id);
-        if (!o) { o = creerAraignee('araignee', 0.3); sc.add(o.gp); petites.set(m.id, o); }
+        if (!o) { o = creerAraignee(m.k, PETITES[m.k]); sc.add(o.gp); petites.set(m.id, o); }
+        if (m.k === 'venimeuse' && Math.random() < dt * 9) part('poison', tx(m.x) + rnd(-0.3, 0.3), 0.7, tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.5, 1.2), 0, rnd(0.4, 0.8), 0.5, 0.4);
         majPetite(o, dt, m, tx(m.x), tz(m.y)); o.peau.emissive.setHex(m.hu ? 0x808080 : m.le ? 0x204060 : 0);
         continue;
       }
@@ -601,7 +639,7 @@ export function creerRendu(scene3d) {
     }
     for (let i = rings.length - 1; i >= 0; i--) { const m = rings[i], u = m.userData; u.l -= dt; if (u.l <= 0) { sc.remove(m); m.geometry.dispose(); rings.splice(i, 1); continue; } const k2 = 1 - u.l / u.m; m.scale.setScalar(u.r * (0.5 + k2 * 1.2)); m.material.opacity = u.l / u.m; }
     let fi = 0; for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.l -= dt; if (f.l <= 0) { flashes.splice(i, 1); continue; } fi = Math.max(fi, f.l * 8); fL.position.set(tx(f.x), 2, tz(f.y)); } fL.intensity = fi;
-    if (arene && dansNid) arene.braz.forEach((L, i) => { const g = LUEURS[torches.length + i]; L.intensity = g[4] * (1 + Math.sin(t * 1.6 + i * 3) * 0.16); });
+    if (arene && dansNid) arene.braz.forEach((L, i) => lueur(L, torches.length + i, Math.sin(t * 1.6 + i * 3)));
     else if (arene) {
       for (const [i, L] of arene.braz.entries()) L.intensity = 1.3 + (RM ? 0 : Math.sin(t * 11 + i * 2) * 0.15 + Math.sin(t * 23 + i) * 0.1);
       for (const h of arene.herses) { if (!h.o) continue; h.up -= dt; const k = h.up > 1.1 ? 1 - (h.up - 1.1) / 0.5 : h.up > 0 ? 1 : Math.max(0, 1 + h.up / 0.6); h.o.position.y = h.y0 + Math.max(0, Math.min(1, k)) * 2.4; }
@@ -620,8 +658,9 @@ export function creerRendu(scene3d) {
     majMatriarche(M, dt, b, x, y, z, av, t);
     if (mort && b.d < 1.3) M.gp.position.y = -(1 - b.d / 1.3) * 4;
     M.peau.emissive.setHex(b.hu ? 0x583028 : b.le ? 0x203860 : 0);
+    if (!mort && !b.hu && furie > 0) M.peau.emissive.r += furie * (0.05 + 0.04 * Math.sin(t * 6));
     M.yeux.color.setHex(mort ? 0x301010 : 0xff3a20);
-    bL.position.set(x, 4.8 + y, z); bL.intensity = mort ? 0 : 1.1 * Math.max(0, 1 - y / 12); bL.color.setHex(b.st === 'poison' ? VERT_POISON : 0xff8a5a);
+    bL.position.set(x, 4.8 + y, z); bL.intensity = mort ? 0 : 1.1 * Math.max(0, 1 - y / 12); bL.color.setHex(b.st === 'poison' ? VERT_POISON : 0xff8a5a); if (b.st !== 'poison') { bL.color.lerp(ROUGE, furie * 0.7); bL.intensity *= 1 + furie * 0.7; }
     if (b.st === 'entree' || b.st === 'monte') { filSoie.visible = true; filSoie.position.set(x, y + 22.5, z); }
     if (mort || (b.st !== 'toile' && b.st !== 'poison')) return null;
     crachat.visible = true; crachat.material = crachatM[b.st]; crachat.position.copy(M.bouche()); crachat.scale.setScalar(0.1 + av * 0.6 + Math.sin(t * 30) * 0.04);
