@@ -219,6 +219,10 @@ export function stepJets(P, dt) {
 
 // ---------- nappes au sol : toile (ralentit) et poison (dégâts continus) ----------
 export function stepNappes(P, dt) {
+  // Toiles fixes du nid : présentes pendant tout le niveau, même réglage que la grande toile (toile.ralenti)
+  for (const z of P.arene.toiles || []) for (const j of P.joueurs.values()) {
+    if (j.etat === 'ok' && hyp(j.x - z.x, j.y - z.y) < z.r) P.ralentir(j, 0.12, conf(P).toile.ralenti);
+  }
   for (let i = P.nappes.length - 1; i >= 0; i--) {
     const z = P.nappes[i];
     if (z.vol > 0) { z.vol -= dt; if (z.vol <= 0) P.ev.push({ k: 'etale', q: z.k, x: r1(z.x), y: r1(z.y), r: z.r }); continue; }

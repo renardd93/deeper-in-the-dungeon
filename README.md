@@ -51,6 +51,8 @@ Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'u
 | Grande toile | zone au sol qui ralentit | en sortir en roulade |
 | Nuage de poison | grande zone, dégâts continus | en sortir |
 
+Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pendant tout le niveau, autant que la grande toile.
+
 ## Architecture
 
 ```

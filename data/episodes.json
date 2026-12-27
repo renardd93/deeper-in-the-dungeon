@@ -21,11 +21,11 @@
       "saut": { "degats": 55, "rayon": 95, "preparation": 0.65, "vol": 0.35, "recuperation": 0.55 },
       "tourbillon": { "degats": 42, "rayon": 115, "preparation": 0.55, "recuperation": 0.45 } },
     "matriarche": { "rayon": 38, "vitesse": 95, "degatsContact": 22, "pause": [0.8, 1.5], "entree": 1.6,
-      "oeufs": { "poids": 1, "nombre": 10, "parJoueurEnPlus": 3, "pv": 10, "rayon": 13, "eclosion": 2, "vol": 0.6, "maxAraignees": 8, "preparation": 0.7, "recuperation": 0.5 },
-      "jets": { "poids": 2, "nombre": 3, "parJoueurEnPlus": 1, "intervalle": 0.18, "vitesse": 560, "rayon": 7, "degats": 8, "immobilise": 1.5, "repit": 2, "preparation": 0.45, "recuperation": 0.4 },
+      "oeufs": { "poids": 1, "nombre": 12, "parJoueurEnPlus": 5, "pv": 10, "rayon": 13, "eclosion": 2, "vol": 0.6, "maxAraignees": 20, "preparation": 0.7, "recuperation": 0.5 },
+      "jets": { "poids": 2, "nombre": 3, "parJoueurEnPlus": 1, "intervalle": 0.18, "vitesse": 580, "rayon": 7, "degats": 8, "immobilise": 1.7, "repit": 2, "preparation": 0.45, "recuperation": 0.4 },
       "plafond": { "poids": 1, "preparation": 0.4, "montee": 0.4, "attente": [1, 2], "chute": 0.32, "degats": 50, "rayon": 46, "recuperation": 0.9 },
-      "toile": { "poids": 1, "rayon": 130, "duree": 8, "ralenti": 0.45, "vol": 0.6, "max": 2, "preparation": 0.6, "recuperation": 0.4 },
-      "poison": { "poids": 1, "rayon": 150, "duree": 6, "degatsParSeconde": 14, "vol": 0.5, "max": 2, "preparation": 0.8, "recuperation": 0.5 } }
+      "toile": { "poids": 1, "rayon": 130, "duree": 10, "ralenti": 0.5, "vol": 0.6, "max": 2, "preparation": 0.5, "recuperation": 0.4 },
+      "poison": { "poids": 1, "rayon": 160, "duree": 7, "degatsParSeconde": 15, "vol": 0.5, "max": 2, "preparation": 0.7, "recuperation": 0.5 } }
   },
   "regles": {
     "tirAmi": 0.5, "saignement": 25, "tempsRelever": 2.5, "porteeRelever": 45, "pvRelever": 0.35,

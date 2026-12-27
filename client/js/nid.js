@@ -176,6 +176,15 @@ export function creerNid() {
     else roche.boule([x, 0.03, z], al.entre(0.1, 0.28), [1.2, 0.6, 1], C.roche2, { detail: 0, ry: a });
   }
 
+  for (const q of ar.toiles) {
+    const x = tx(q.x), z = tz(q.y), r = q.r / U, n = Math.round(r * 2.6);
+    for (let i = 0; i < n; i++) {
+      const a = (i + al.entre(-0.2, 0.2)) / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = r + al.entre(0.25, 0.7);
+      soie.chaine([[x + c * r * 0.72, 0.03, z + s * r * 0.72, 0.03], [x + c * r * 0.96, 0.08, z + s * r * 0.96, 0.05], [x + c * e, 0.02, z + s * e, 0.02]], C.soie, { cotes: 3 });
+      soie.boule([x + c * r * 0.97, 0.06, z + s * r * 0.97], 0.1, [1.3, 0.7, 1.3], C.soie, { detail: 0 });
+    }
+  }
+
   // ---------- maillages ----------
   const std = (col, o = {}) => { const m = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.92, metalness: 0, side: T3.DoubleSide, ...o }); m.color.setScalar(col); return m; };
   const maille = (f, m, ombre = true) => { const o = new T3.Mesh(f.finir(), m); o.castShadow = ombre; o.receiveShadow = true; o.frustumCulled = false; gp.add(o); return o; };
@@ -185,11 +194,11 @@ export function creerNid() {
 
   // ---------- grandes toiles (texture transparente) ----------
   const mToile = o => new T3.MeshStandardMaterial({ map: textureToile(), transparent: true, depthWrite: false, side: T3.DoubleSide, roughness: 1, color: 0xd8d4e0, ...o });
-  const toileMur = mToile({ opacity: 0.55 }), toileSol = mToile({ opacity: 0.2 });
+  const toileMur = mToile({ opacity: 0.55 }), toileSol = mToile({ opacity: 0.6, color: 0xc8c4d4 });
   const plan = new T3.PlaneGeometry(1, 1);
   const toile = (m, x, y, z, l, h, rx, ry, rz) => { const o = new T3.Mesh(plan, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz, 'YXZ'); o.scale.set(l, h, 1); o.receiveShadow = true; gp.add(o); };
-  toile(toileSol, 0, 0.026, tz(280), 13.5, 13.5, -Math.PI / 2, 0, 0.3);
-  toile(toileSol, tx(190), 0.027, tz(120), 8, 8, -Math.PI / 2, 0, 1.1); toile(toileSol, tx(800), 0.027, tz(440), 9, 9, -Math.PI / 2, 0, 2.0);
+  // Toiles au sol qui ralentissent : dessinées à la taille exacte de la zone, avec des fils ancrés tout autour
+  ar.toiles.forEach((q, i) => { const d = q.r / U * 2.08; toile(toileSol, tx(q.x), 0.026 + i * 0.001, tz(q.y), d, d, -Math.PI / 2, 0, 0.3 + i * 0.8); });
   toile(toileMur, tx(300), 2.9, Z0 + 0.35, 4.6, 4.4, -0.12, 0, 0.4); toile(toileMur, tx(655), 3.0, Z0 + 0.35, 5, 4.6, -0.12, 0, 1.4);
   toile(toileMur, X0 + 1.7, 3.2, Z0 + 1.7, 6.2, 5.2, -0.25, Math.PI / 4, 0.8); toile(toileMur, X1 - 1.7, 3.2, Z0 + 1.7, 6.2, 5.2, -0.25, -Math.PI / 4, 0.2);
   toile(toileMur, X0 + 0.35, 2.2, tz(300), 4.4, 3.6, -0.1, Math.PI / 2, 0.5); toile(toileMur, X1 - 0.35, 2.2, tz(295), 4.2, 3.6, -0.1, -Math.PI / 2, 0.9);

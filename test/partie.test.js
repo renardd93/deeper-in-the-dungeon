@@ -232,10 +232,20 @@ test('saut au plafond : intouchable en haut, aucune annonce dans l\'état envoy�
 test('saut au plafond : un joueur qui court en ligne droite y échappe', () => {
   const { P, b } = avecMatriarche(1), j = P.joueurs.get('j0');
   j.st.vitesse = d.personnages.archer.stats.vitesse;
-  Object.assign(j, { x: 420, y: 280 });
+  Object.assign(j, { x: 420, y: 460 });                    // hors des toiles tendues au sol
   b.x = 800; b.y = 420; b.z = 420; attaquer(b, 'plafond');
   const hp = j.hp;
   for (let i = 1; i < 12; i++) { P.entree('j0', { seq: i, mx: 1, my: 0, aim: 0 }); P.step(DT); }
+  assert.equal(b.st, 'rec'); assert.equal(j.hp, hp);
+});
+
+test('saut au plafond : dans une toile au sol, une roulade permet encore d\'y échapper', () => {
+  const { P, b } = avecMatriarche(1), j = P.joueurs.get('j0'), z = ARENES.nid.toiles[0];
+  j.st.vitesse = d.personnages.archer.stats.vitesse;
+  Object.assign(j, { x: z.x, y: z.y });
+  b.x = 800; b.y = 420; b.z = 420; attaquer(b, 'plafond');
+  const hp = j.hp;
+  for (let i = 1; i < 12; i++) { P.entree('j0', { seq: i, mx: 1, my: 0, aim: 0, roll: b.st === 'chute' }); P.step(DT); }
   assert.equal(b.st, 'rec'); assert.equal(j.hp, hp);
 });
 
@@ -268,4 +278,28 @@ test('victoire sur la Matriarche : œufs, toiles, poison et araignées disparais
   assert.equal(P.phase, 'victoire');
   assert.deepEqual([P.mobs.length, P.oeufs.length, P.jets.length, P.nappes.length], [0, 0, 0, 0]);
   assert.equal(P.joueurs.get('j0').profil.episode, 3);
+});
+
+test('nid : les trois toiles au sol ralentissent les joueurs, pas les araignées, dès la vague', () => {
+  const vitesse = (episode, x, y, roll) => {
+    const P = partieA(1, { episode }), j = P.joueurs.get('j0');
+    P.aSpawner = 99; P.spawnT = 1e9; j.st.vitesse = 175;
+    Object.assign(j, { x, y }); P.step(DT);
+    const x0 = j.x;
+    for (let i = 1; i <= 6; i++) { P.entree('j0', { seq: i, mx: 1, my: 0, aim: 0, roll }); P.step(DT); }
+    return Math.round((j.x - x0) / 0.2);
+  };
+  const lent = Math.round(175 * d.episodes.monstres.matriarche.toile.ralenti);
+  assert.equal(ARENES.nid.toiles.length, 3);
+  for (const z of ARENES.nid.toiles) {
+    assert.ok(Math.abs(vitesse(2, z.x, z.y) - lent) <= 1, `ralenti en ${z.x},${z.y}`);
+    assert.ok(vitesse(2, z.x, z.y, true) > 300, 'la roulade en sort à pleine vitesse');
+    for (const p of ARENES.nid.departs) assert.ok(Math.hypot(p.x - z.x, p.y - z.y) > z.r, 'personne ne démarre dans une toile');
+  }
+  assert.equal(vitesse(2, 480, 450), 175, 'sol nu');
+  assert.equal(vitesse(1, 480, 280), 175, 'niveau 1 inchangé');
+  const P = nid(1), z = ARENES.nid.toiles[0], m = P.ajouterMob('araignee', z.x, z.y);
+  Object.assign(P.joueurs.get('j0'), { x: 200, y: 280, inv: 1e9 });
+  P.step(DT);
+  assert.ok(Math.hypot(m.x - z.x, m.y - z.y) * 30 > 0.95 * d.episodes.monstres.araignee.vitesse);
 });

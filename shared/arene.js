@@ -21,6 +21,8 @@ export const ARENES = {
     // Colonnes de roche prises dans la toile, puis les amas de soie qui arrondissent les coins
     colonnes: [[300, 170, 26], [655, 160, 22], [735, 335, 28], [350, 415, 24], [590, 440, 20]].map(rond),
     amas: [[48, 64, 70], [912, 64, 70], [48, 492, 60], [912, 492, 60]].map(rond),
+    // Toiles tendues au sol (le milieu et deux coins) : elles ralentissent comme la grande toile de la Matriarche
+    toiles: [[480, 280, 130], [190, 120, 78], [800, 440, 88]].map(rond),
     portes: [{ x: 400, y: A.y0 + 14 }, { x: 545, y: A.y0 + 14 }, { x: 790, y: A.y0 + 14 }, { x: A.x1 - 14, y: 200 }, { x: A.x1 - 14, y: 390 }],
   },
 };
