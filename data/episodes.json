@@ -9,7 +9,9 @@
   "difficulteApresDernier": 1.3,
   "monstres": {
     "squelette": { "pv": 30, "vitesse": 70, "degats": 9, "rayon": 11, "cadence": 1.1, "portee": 10 },
-    "gardien": { "rayon": 34, "vitesse": 55, "degatsContact": 18, "saut": { "degats": 38, "rayon": 95 }, "tourbillon": { "degats": 30, "rayon": 115 } }
+    "gardien": { "rayon": 34, "vitesse": 85, "degatsContact": 25, "pause": [0.7, 1.5],
+      "saut": { "degats": 55, "rayon": 95, "preparation": 0.65, "vol": 0.35, "recuperation": 0.55 },
+      "tourbillon": { "degats": 42, "rayon": 115, "preparation": 0.55, "recuperation": 0.45 } }
   },
   "regles": {
     "tirAmi": 0.5, "saignement": 25, "tempsRelever": 2.5, "porteeRelever": 45, "pvRelever": 0.35,

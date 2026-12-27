@@ -436,7 +436,7 @@ export class Partie {
   creerBoss(c, n) {
     const g = this.d.episodes.monstres.gardien;
     const pv = Math.round(c.boss.pv * (1 + c.boss.pvParJoueurEnPlus * (n - 1)) * c.mult);
-    this.boss = { x: 720, y: 280, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
+    this.boss = { x: 720, y: 280, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
       hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult };
     this.phase = 'boss'; this.phaseT = 0; this.spawnT = c.boss.squelettesPendant.intervalle;
     this.ev.push({ k: 'spawn', x: 720, y: 280, big: 1 }, { k: 'phase', phase: 'boss' });
@@ -499,30 +499,30 @@ export class Partie {
         b.tm -= dt * lent;
         if (b.tm <= 0) {
           const proche = this.plusProche(b.x, b.y), dp = proche ? hyp(proche.x - b.x, proche.y - b.y) : 1e9;
-          if (dp < 150) { b.st = 'swind'; b.tm = 0.75; b.ar = g.tourbillon.rayon; }
-          else { b.st = 'wind'; b.tm = 0.9; b.tx = cl(p.x, A.x0 + 40, A.x1 - 40); b.ty = cl(p.y, A.y0 + 40, A.y1 - 40); b.ar = g.saut.rayon; }
+          if (dp < 150) { b.st = 'swind'; b.tm = b.td = g.tourbillon.preparation; b.ar = g.tourbillon.rayon; }
+          else { b.st = 'wind'; b.tm = b.td = g.saut.preparation; b.tx = cl(p.x, A.x0 + 40, A.x1 - 40); b.ty = cl(p.y, A.y0 + 40, A.y1 - 40); b.ar = g.saut.rayon; }
         }
         break;
       case 'wind':
         b.face = tourner(b.face, Math.atan2(b.ty - b.y, b.tx - b.x), dt * 6);
         b.tm -= dt;
-        if (b.tm <= 0) { b.st = 'leap'; b.tm = 0.45; b.sx = b.x; b.sy = b.y; }
+        if (b.tm <= 0) { b.st = 'leap'; b.tm = b.td = g.saut.vol; b.sx = b.x; b.sy = b.y; }
         break;
       case 'leap': {
         b.tm -= dt;
-        const k = cl(1 - b.tm / 0.45, 0, 1);
+        const k = cl(1 - b.tm / g.saut.vol, 0, 1);
         b.x = b.sx + (b.tx - b.sx) * k; b.y = b.sy + (b.ty - b.sy) * k; b.z = Math.sin(k * Math.PI) * 90;
-        if (b.tm <= 0) { b.z = 0; this.impact(b.tx, b.ty, b.ar, g.saut.degats * b.mult); b.st = 'rec'; b.tm = 0.9; }
+        if (b.tm <= 0) { b.z = 0; this.impact(b.tx, b.ty, b.ar, g.saut.degats * b.mult); b.st = 'rec'; b.tm = b.td = g.saut.recuperation; }
         break;
       }
       case 'swind':
         b.tm -= dt;
-        if (b.tm <= 0) { this.impact(b.x, b.y, b.ar, g.tourbillon.degats * b.mult); b.st = 'rec'; b.tm = 0.7; }
+        if (b.tm <= 0) { this.impact(b.x, b.y, b.ar, g.tourbillon.degats * b.mult); b.st = 'rec'; b.tm = b.td = g.tourbillon.recuperation; }
         break;
       case 'rec':
         b.tm -= dt;
         if (b.tm <= 0) {
-          b.st = 'walk'; b.tm = this.rnd(1.3, 2.6);
+          b.st = 'walk'; b.tm = this.rnd(...g.pause);
           // Change de cible de temps en temps pour répartir la pression en coop
           const actifs = this.joueursActifs();
           if (actifs.length > 1 && this.alea() < 0.4) b.cible = actifs[Math.floor(this.alea() * actifs.length)].id;
@@ -544,7 +544,7 @@ export class Partie {
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? 1 : 0,
       })),
       m: this.mobs.map(m => ({ id: m.id, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0 })),
-      b: b && { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
+      b: b && { x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0 },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: this.zones.map(z => ({ id: z.id, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0 })),

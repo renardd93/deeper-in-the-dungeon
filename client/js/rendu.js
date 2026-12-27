@@ -340,22 +340,24 @@ export function creerRendu(scene3d) {
       if (!GD) gardienSecours();
       Bg.position.set(tx(b.x), b.z / U, tz(b.y)); Bg.rotation.y = -b.f;
       if (b.d <= 0) {
-        if (b.st === 'wind') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 - b.tm / 0.9 };
+        if (b.st === 'wind') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 - b.tm / b.td };
         else if (b.st === 'leap') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 };
-        else if (b.st === 'swind') tele = { x: b.x, y: b.y, r: b.ar, k: 1 - b.tm / 0.75 };
+        else if (b.st === 'swind') tele = { x: b.x, y: b.y, r: b.ar, k: 1 - b.tm / b.td };
       }
       if (GD) {
         const G = GD, st = b.d > 0 ? 'dead' : b.st, ch = st !== G.prev;
         if (ch) {
+          // Chaque animation d'attaque est calée sur la durée réelle de l'état
+          const cale = n => (G.acts[n] ? G.acts[n].getClip().duration / b.td : 1);
           if (st === 'dead') mixJouer(G, 'Death', { once: true, fade: 0.1 });
-          else if (st === 'wind') { G.atk = 'leap'; mixJouer(G, 'LeapWind', { once: true, fade: 0.12 }); }
-          else if (st === 'leap') mixJouer(G, 'Leap', { once: true, fade: 0.05 });
-          else if (st === 'swind') { G.atk = 'spin'; mixJouer(G, 'SpinWind', { once: true, fade: 0.12 }); }
-          else if (st === 'rec') mixJouer(G, G.atk === 'leap' ? 'Slam' : 'Spin', { once: true, fade: 0.04 });
+          else if (st === 'wind') { G.atk = 'leap'; mixJouer(G, 'LeapWind', { once: true, ts: cale('LeapWind'), fade: 0.12 }); }
+          else if (st === 'leap') mixJouer(G, 'Leap', { once: true, ts: cale('Leap'), fade: 0.05 });
+          else if (st === 'swind') { G.atk = 'spin'; mixJouer(G, 'SpinWind', { once: true, ts: cale('SpinWind'), fade: 0.12 }); }
+          else if (st === 'rec') { const n = G.atk === 'leap' ? 'Slam' : 'Spin'; mixJouer(G, n, { once: true, ts: cale(n), fade: 0.04 }); }
           else if (st === 'walk' && (G.prev === '' || G.prev === 'dead')) mixJouer(G, 'Roar', { once: true, fade: 0 });
         }
         G.prev = st;
-        if (st === 'walk' && !(G.lock && G.lock.isRunning() && G.cur === 'Roar')) { const mv = Math.hypot(b.x - G.px, b.y - G.py) > dt * 15; mixJouer(G, mv ? 'Walk' : 'Idle', { fade: 0.25, ts: 1.1 }); }
+        if (st === 'walk' && !(G.lock && G.lock.isRunning() && G.cur === 'Roar')) { const mv = Math.hypot(b.x - G.px, b.y - G.py) > dt * 15; mixJouer(G, mv ? 'Walk' : 'Idle', { fade: 0.25, ts: mv ? 1.7 : 1.1 }); }
         G.px = b.x; G.py = b.y;
         if (b.d > 0) Bg.position.y = b.d > 1.3 ? 0 : -(1 - b.d / 1.3) * 5;
         if (G.mats.Armure) G.mats.Armure.emissive.setHex(b.hu ? 0x603030 : b.le ? 0x203860 : 0);
