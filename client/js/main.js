@@ -240,7 +240,7 @@ function instantane(s) {
   for (const e of s.ev) { e.ts = s.h; etat.evs.push(e); }
   if (s.moi?.st) {
     const q = s.moi.st;
-    etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr };
+    etat.stats = { vitesse: q.v, rouladeDuree: q.rd, rouladeVitesse: q.rv, rouladeCout: q.rc, ressourceMax: q.rm, regenRessource: q.rr, regenImmobile: q.ri };
   }
   majNiveau(s.moi?.lv, s.ph);
   // Réconciliation : on repart de l'état serveur et on rejoue les entrées pas encore traitées

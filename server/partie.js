@@ -559,7 +559,7 @@ export class Partie {
     return {
       ack: j.ack, cd: j.cds.map(r2), pv: j.pv.map(p => p.id), pvc: j.pv.map(p => r1(p.cooldown * j.st.cooldown)),
       inv: inv.map((o, i) => [o, j.conso.has(i) ? 1 : 0]), lv: j.lv && !j.lv.fait ? { c: j.lv.choix, r: j.lv.relances } : null,
-      st: { v: j.st.vitesse, rd: j.st.rouladeDuree, rv: j.st.rouladeVitesse, rc: j.st.rouladeCout, rm: j.st.ressourceMax, rr: j.st.regenRessource },
+      st: { v: j.st.vitesse, rd: j.st.rouladeDuree, rv: j.st.rouladeVitesse, rc: j.st.rouladeCout, rm: j.st.ressourceMax, rr: j.st.regenRessource, ri: j.st.regenImmobile },
       niv: j.profil.niveau || 1,
     };
   }

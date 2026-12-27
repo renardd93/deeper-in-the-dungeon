@@ -306,7 +306,7 @@ export function creerRendu(scene3d) {
         }
         a.roll = j.ro;
         a.mixer.update(dt);
-        if (a.mt) a.mt.emissive.setHex(j.hu ? 0x801010 : j.le ? 0x103050 : 0x1c1812);
+        if (a.mt) a.mt.emissive.setHex(j.hu ? 0x801010 : j.le ? 0x103050 : 0);
       } else if (a.prim) a.prim.emissive.setHex(j.hu ? 0x801010 : 0);
     }
     for (const [id, a] of archers) if (!vus.has(id)) { sc.remove(a.gp); sc.remove(a.L); archers.delete(id); }

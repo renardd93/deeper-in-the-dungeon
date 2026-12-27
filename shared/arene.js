@@ -57,5 +57,7 @@ export function bougerJoueur(p, e, dt, s) {
   if (Math.abs(p.ky) < 1) p.ky = 0;
   collision(p);
   p.resD -= dt;
-  if (p.resD <= 0) p.res = Math.min(s.ressourceMax, p.res + s.regenRessource * dt);
+  // À l'arrêt (aucune touche de déplacement, pas de roulade), la ressource remonte plus vite
+  const regen = s.regenRessource * (l === 0 && p.roll <= 0 ? s.regenImmobile || 1 : 1);
+  if (p.resD <= 0) p.res = Math.min(s.ressourceMax, p.res + regen * dt);
 }

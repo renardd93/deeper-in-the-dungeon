@@ -45,6 +45,18 @@ test('les entrées déplacent le joueur, la roulade coûte de l\'endurance', () 
   assert.ok(j.roll > 0 && j.res < res);
 });
 
+test('l\'endurance remonte plus vite à l\'arrêt qu\'en marchant', () => {
+  const gain = mx => {
+    const P = partieA(1), j = P.joueurs.get('j0');
+    P.aSpawner = 99; P.spawnT = 99;
+    j.res = 0; j.resD = 0;
+    for (let i = 1; i <= 30; i++) { P.entree('j0', { seq: i, mx, my: 0, aim: 0 }); P.step(DT); }
+    return j.res / j.st.regenRessource;
+  };
+  assert.ok(Math.abs(gain(1) - 1) < 0.01, 'récupération normale en marchant');
+  assert.ok(Math.abs(gain(0) - d.personnages.archer.stats.regenImmobile) < 0.01, 'récupération accélérée à l\'arrêt');
+});
+
 test('tir ami : une flèche blesse un allié (dégâts réduits)', () => {
   const P = partieA(2);
   const a = P.joueurs.get('j0'), b = P.joueurs.get('j1');
