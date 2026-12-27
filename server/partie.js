@@ -1,7 +1,7 @@
 // Simulation autoritaire d'une partie (un salon en jeu). Tourne à tick fixe sur le serveur.
 // Reprend la logique de combat de la maquette (squelettes, Gardien, flèches) en multijoueur.
 
-import { A, PILIERS, PORTES, DEPARTS, cl, hyp, collision, dansPilier, bougerJoueur } from '../shared/arene.js';
+import { A, PILIERS, PORTES, CENTRE, DEPARTS, cl, hyp, collision, dansPilier, bougerJoueur } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -436,10 +436,12 @@ export class Partie {
   creerBoss(c, n) {
     const g = this.d.episodes.monstres.gardien;
     const pv = Math.round(c.boss.pv * (1 + c.boss.pvParJoueurEnPlus * (n - 1)) * c.mult);
-    this.boss = { x: 720, y: 280, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
+    this.boss = { x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
       hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult };
     this.phase = 'boss'; this.phaseT = 0; this.spawnT = c.boss.squelettesPendant.intervalle;
-    this.ev.push({ k: 'spawn', x: 720, y: 280, big: 1 }, { k: 'phase', phase: 'boss' });
+    this.ev.push({ k: 'spawn', x: CENTRE.x, y: CENTRE.y, big: 1 }, { k: 'phase', phase: 'boss' });
+    // Un joueur qui se trouve au centre à ce moment-là a le temps de s'écarter
+    for (const j of this.joueurs.values()) if (hyp(j.x - CENTRE.x, j.y - CENTRE.y) < g.rayon + j.r + 40) j.inv = Math.max(j.inv, 1.5);
   }
 
   tuerBoss() {

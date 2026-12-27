@@ -8,6 +8,7 @@ export const PILIERS = [[250, 180], [710, 180], [250, 380], [710, 380]].map(([x,
 export const PORTES = [{ x: 480, y: A.y0 + 14 }, { x: A.x0 + 14, y: 420 }, { x: A.x1 - 14, y: 140 }];
 export const TORCHES = [[170, A.y0 - 14, 0, 1], [350, A.y0 - 14, 0, 1], [610, A.y0 - 14, 0, 1], [790, A.y0 - 14, 0, 1], [A.x0 - 8, 280, 1, 0], [A.x1 + 8, 280, -1, 0]]
   .map(([x, y, nx, ny]) => ({ x, y, nx, ny }));
+export const CENTRE = { x: 480, y: 280 };   // milieu du pentagramme au sol (nœud « Cercle » de arene_ep1.glb)
 export const DEPARTS = [{ x: 200, y: 250 }, { x: 200, y: 310 }, { x: 150, y: 220 }, { x: 150, y: 340 }];
 
 export const TICK = 30;          // ticks serveur par seconde
