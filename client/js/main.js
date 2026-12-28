@@ -361,7 +361,7 @@ function instantane(s) {
   const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
-  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
   if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
@@ -394,7 +394,12 @@ function etatAffiche(rt) {
   let b = s1.b;
   // En quittant le plafond, la Matriarche change de place d'un coup : on n'interpole pas ce passage
   if (b && s0.b && s0.b.st !== 'plafond') b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
-  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb };
+  // Niveau 3 : niveau de l'eau, tentacules et boules d'encre
+  const te0 = parId(s0.te || []), en0 = parId(s0.en || []);
+  const te = (s1.te || []).map(b => { const a = te0.get(b.id); return a && a.st === b.st ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), t: lerp(a.t, b.t, k) } : b; });
+  const en = (s1.en || []).map(b => { const a = en0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
+  const ea = s1.ea && s0.ea ? { ...s1.ea, n: lerp(s0.ea.n, s1.ea.n, k) } : s1.ea;
+  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en };
 }
 
 // ---------- HUD ----------
@@ -462,7 +467,7 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.pr ? ' · agrippé' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
@@ -482,12 +487,19 @@ function majHud(E, s) {
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
-    const emballe = autres.find(j => j.e === 'ok' && j.co);
+    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = autres.find(j => j.e === 'ok' && j.pr);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
+    else if (me.pr) aide = 'Agrippé ! Frappe ce qui te tient, ou martèle Espace pour te dégager.';
     else if (me.im) aide = 'Englué ! Tu peux encore viser et attaquer. Esquive la prochaine salve, sinon c\'est le cocon.';
     else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
+    else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;
+    else if (s.ea?.st === 'monte') aide = 'L\'eau monte ! Rejoins un îlot éclairé.';
   }
+  // Encre de l'Engloutisseuse : l'écran se couvre, sauf un petit cercle autour de soi, puis s'éclaircit
+  const encre = me && me.e === 'ok' ? Math.min(1, (me.en || 0) / 1.2) : 0;
+  $('encre').style.opacity = encre;
+  if (encre > 0) { const q = etat.pred || me, p = rendu.versEcran(q.x, q.y, 1.1); $('encre').style.setProperty('--x', p.x + 'px'); $('encre').style.setProperty('--y', p.y + 'px'); }
   $('aide-jeu').textContent = aide;
   // Noms au-dessus des têtes
   const vus = new Set();

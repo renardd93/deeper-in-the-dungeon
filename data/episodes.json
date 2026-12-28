@@ -13,6 +13,13 @@
       "boss": { "id": "matriarche", "nom": "La Matriarche", "annonce": "Quelque chose descend du plafond…", "victoire": "Matriarche vaincue !",
         "pv": 1200, "pvParJoueurEnPlus": 0.7, "furie": "La Matriarche est furieuse !" },
       "variante": { "monstre": "venimeuse", "chance": 0.15 }
+    },
+    {
+      "numero": 3, "nom": "La crypte inondée", "arene": "crypte",
+      "vague": { "monstre": "noye", "nombre": 12, "parJoueurEnPlus": 5, "maxEnVie": 4, "intervalle": 1.4, "libelle": "Noyés restants" },
+      "boss": { "id": "pieuvre", "nom": "L'Engloutisseuse", "annonce": "L'eau se met à bouillonner…", "victoire": "Engloutisseuse vaincue !",
+        "pv": 1400, "pvParJoueurEnPlus": 0.7, "furie": "L'Engloutisseuse noie la crypte !", "renforts": { "monstre": "noye", "intervalle": 7, "maxEnVie": 2 } },
+      "maree": { "bas": 11, "montee": 3, "haut": 9, "descente": 2.5, "ralenti": 0.6, "furie": { "bas": 6, "haut": 12, "niveau": 1.15 } }
     }
   ],
   "difficulteApresDernier": 1.3,
@@ -34,7 +41,17 @@
       "jets": { "poids": 2, "nombre": 3, "parJoueurEnPlus": 1, "intervalle": 0.18, "vitesse": 580, "rayon": 7, "degats": 8, "immobilise": 1.7, "repit": 2, "preparation": 0.45, "recuperation": 0.4 },
       "plafond": { "poids": 1, "preparation": 0.4, "montee": 0.4, "attente": [1, 2], "chute": 0.32, "degats": 50, "rayon": 46, "recuperation": 0.9 },
       "toile": { "poids": 1, "rayon": 130, "duree": 10, "ralenti": 0.5, "vol": 0.6, "max": 2, "preparation": 0.5, "recuperation": 0.4 },
-      "poison": { "poids": 1, "rayon": 160, "duree": 7, "degatsParSeconde": 15, "vol": 0.5, "max": 2, "preparation": 0.7, "recuperation": 0.5 } }
+      "poison": { "poids": 1, "rayon": 160, "duree": 7, "degatsParSeconde": 15, "vol": 0.5, "max": 2, "preparation": 0.7, "recuperation": 0.5 } },
+    "noye": { "pv": 36, "vitesse": 50, "nage": 88, "degats": 10, "rayon": 12, "cadence": 1.4, "portee": 15, "preparation": 0.5,
+      "prise": { "degatsParSeconde": 8, "duree": 3.5, "debat": 6, "repit": 2.5 } },
+    "pieuvre": { "rayon": 50, "pause": [0.8, 1.5], "entree": 1.6, "bassin": 210,
+      "tentacule": { "pv": 50, "pvParJoueurEnPlus": 0.4, "partage": 0.5, "tranchee": 0.04 },
+      "furie": { "seuil": 0.5, "cri": 1.5, "pause": [0.35, 0.7], "attaques": 2, "entre": 0.3 },
+      "frappe": { "poids": 3, "nombre": 1, "parJoueurEnPlus": 1, "furie": 1, "intervalle": 0.35, "preparation": 0.9, "verrou": 0.35, "suivi": 4, "chute": 0.12, "longueur": 250, "largeur": 46, "ecart": [110, 170], "degats": 44, "pose": 1.6, "recuperation": 0.4 },
+      "balaye": { "poids": 2, "preparation": 0.75, "duree": 1.3, "portee": 200, "largeur": 34, "degats": 38, "recuperation": 0.6 },
+      "etreinte": { "poids": 2, "preparation": 1, "verrou": 0.35, "rayon": 36, "degats": 14, "degatsParSeconde": 10, "duree": 5, "debat": 10, "repit": 2.5, "rate": 1.2, "recuperation": 0.4 },
+      "encre": { "poids": 1, "nombre": 5, "parJoueurEnPlus": 1, "salves": 1, "salvesFurie": 2, "intervalle": 0.4, "eventail": 1.1, "vitesse": 300, "duree": 2.6, "rayon": 10, "degats": 10, "aveugle": 4, "preparation": 0.5, "recuperation": 0.4 },
+      "plonge": { "poids": 1, "preparation": 0.5, "attente": 1.3, "rayon": 150, "degats": 36, "recuperation": 1.1 } }
   },
   "regles": {
     "tirAmi": 0.5, "saignement": 25, "tempsRelever": 2.5, "porteeRelever": 45, "pvRelever": 0.35,

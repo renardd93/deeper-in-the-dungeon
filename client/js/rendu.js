@@ -1,6 +1,7 @@
 // Rendu Three.js (r128) de l'arène, adapté de la maquette 3D low-poly : caméra inclinée qui suit le joueur,
 // lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène). Le barbare, le mage et le paladin sont construits en code (barbare.js, mage.js, paladin.js).
-// Le niveau 2 (nid, Matriarche, petites araignées) est construit en code : nid.js et araignee.js.
+// Les niveaux 2 (nid, Matriarche, petites araignées : nid.js et araignee.js) et 3 (crypte inondée, Engloutisseuse, noyés :
+// crypte.js, pieuvre.js et noye.js) sont construits en code.
 
 import * as T3 from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
@@ -9,6 +10,9 @@ import { W, H, A, PILIERS, PORTES, TORCHES } from '/shared/arene.js';
 import { Forme, graine, couleur } from './formes.js';
 import { creerNid, textureToile, LUEURS } from './nid.js';
 import { creerAraignee, majMatriarche, majPetite, majMorte } from './araignee.js';
+import { creerCrypte, LUEURS_CRYPTE, solY, eauY } from './crypte.js';
+import { creerPieuvre, creerTentacule } from './pieuvre.js';
+import { creerNoye, majNoye, majNoyeMort } from './noye.js';
 import { creerBarbare } from './barbare.js';
 import { creerMage } from './mage.js';
 import { creerPaladin } from './paladin.js';
@@ -98,35 +102,48 @@ export function creerRendu(scene3d) {
   ]).then(res => { res.forEach(x => x.status === 'rejected' && console.warn('modèle', x.reason)); });
 
   // ---------- choix de l'arène (envoyée par le serveur) ----------
-  let areneId = 'arene_ep1', nid = null;
+  // Décors construits en code, chacun à la première visite ; sans entrée ici, c'est la salle du Gardien (fichier .glb)
+  const DECORS = { nid: { creer: creerNid, lueurs: LUEURS, fond: 0x06080b, prechauffer: chaufferNid }, crypte: { creer: creerCrypte, lueurs: LUEURS_CRYPTE, fond: 0x03080b, prechauffer: chaufferCrypte } };
+  let areneId = 'arene_ep1';
+  const decors = {};
   function choisirArene(id) {
     if (id === areneId) return;
     areneId = id;
-    const dansNid = id === 'nid';
-    const neuf = dansNid && !nid;
-    if (neuf) { nid = creerNid(); sc.add(nid.gp); }
-    salle.visible = !dansNid; if (nid) nid.gp.visible = dansNid;
-    sc.background.setHex(dansNid ? 0x06080b : 0x07060b); sc.fog.color.copy(sc.background);
+    const D = DECORS[id], neuf = D && !decors[id];
+    if (neuf) { decors[id] = D.creer(); sc.add(decors[id].gp); }
+    salle.visible = !D; for (const k in decors) decors[k].gp.visible = k === id;
+    sc.background.setHex(D ? D.fond : 0x07060b); sc.fog.color.copy(sc.background);
     eclairer();
-    if (neuf) prechauffer();
+    if (neuf) prechauffer(D.prechauffer);
   }
-  // Compile dès l'entrée dans le nid les matériaux des attaques à venir : sans cela, l'image se fige un instant
+  // Hauteur du sol sous un point du jeu : la crypte a des îlots, les autres arènes sont plates
+  const hautSol = (x, y) => (areneId === 'crypte' ? solY(x, y) : 0);
+  // Compile dès l'entrée dans une arène les matériaux des attaques à venir : sans cela, l'image se fige un instant
   // la première fois qu'un œuf, un jet ou un nuage apparaît. Les modèles témoins restent cachés sous le sol.
-  function prechauffer() {
+  function prechauffer(remplir) {
     const g = new T3.Group(); g.position.y = -50; sc.add(g);
+    remplir(g);
+    g.traverse(q => { q.frustumCulled = false; });      // dessinés une fois pour de vrai, même hors champ
+    r.compile(sc, cam); r.render(sc, cam); g.visible = false;
+  }
+  function chaufferNid(g) {
     if (!matriarche) { matriarche = creerAraignee('matriarche', ECH_MATRIARCHE); sc.add(matriarche.gp); }
     const o = oeuf('temoin'), j = jet('temoin'), n = ['toile', 'poison'].map(k => nappe({ id: 'temoin-' + k, k, x: 0, y: 0 })), a = { gp: g, soie: null };
     entrave(a); cocon(a); g.add(creerAraignee('araignee', 1).gp, o, j, ...n, ...n.map(q => q.userData.balle));
     oeufs.delete('temoin'); jets.delete('temoin'); for (const k of ['toile', 'poison']) nappes.delete('temoin-' + k);
-    g.traverse(q => { q.frustumCulled = false; });      // dessinés une fois pour de vrai, même hors champ
-    r.compile(sc, cam); r.render(sc, cam); g.visible = false;
   }
-  // Les mêmes lumières servent aux deux arènes : torches et braseros ici, lueurs du nid là
+  function chaufferCrypte(g) {
+    if (!pieuvre) { pieuvre = creerPieuvre(); sc.add(pieuvre.gp); }
+    const T = creerTentacule(), a = annonce();
+    T.maj(1, 0, { k: 'frappe', st: 'pose', a: 0, l: 200, la: 20, t: 1, td: 1, hp: 1, s: 1 }, 0, 0, 0, null);
+    g.add(T.m, a, creerNoye().gp, new T3.Mesh(boulG, encreM), new T3.Mesh(boulG, flaqueM));
+  }
+  // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
   function eclairer() {
-    const dansNid = areneId === 'nid', L = [...torches.map(q => q.L), ...(arene ? arene.braz : [])];
+    const D = DECORS[areneId], L = [...torches.map(q => q.L), ...(arene ? arene.braz : [])];
     L.forEach((l, i) => {
-      const g = LUEURS[i], torche = i < torches.length;
-      if (dansNid) { l.position.set(g[0], g[2], g[1]); l.color.setHex(g[3]); l.distance = 15; }
+      const g = D && D.lueurs[i], torche = i < torches.length;
+      if (D) { l.position.set(g[0], g[2], g[1]); l.color.setHex(g[3]); l.distance = 15; }
       else { l.position.copy(torche ? torches[i].base : l.userData.base); l.color.setHex(torche ? 0xff7a2a : 0xff6a20); l.distance = torche ? 14 : 9; }
     });
   }
@@ -391,6 +408,7 @@ export function creerRendu(scene3d) {
   }
   // Fait tomber un monstre. Appelé par l'événement de mort ou dès qu'il manque dans l'état reçu, au premier des deux :
   // attendre l'événement seul laissait le temps d'effacer le corps avant son animation.
+  function creerPetite(k) { const o = k === 'noye' ? creerNoye() : creerAraignee(k, PETITES[k]); o.k = k; return o; }
   function faireTomber(id) {
     tombes.add(id);
     const p = petites.get(id), o = squelettes.get(id);
@@ -422,7 +440,8 @@ export function creerRendu(scene3d) {
   // ---------- niveau 2 : petites araignées, Matriarche, œufs, jets, nappes ----------
   const VERT_POISON = 0x4cc814;
   const petites = new Map(), mortes = [];
-  const PETITES = { araignee: 0.3, venimeuse: 0.35 };      // type → échelle
+  const PETITES = { araignee: 0.3, venimeuse: 0.35, noye: 1 };      // monstres construits en code : type → échelle
+  const petit = k => k === 'araignee' || k === 'venimeuse';      // au ras du sol
   const ECH_MATRIARCHE = 0.92;
   let matriarche = null;
   // Fil de soie auquel elle est suspendue quand elle descend ou remonte
@@ -519,6 +538,36 @@ export function creerRendu(scene3d) {
     return a.cocon;
   }
 
+  // ---------- niveau 3 : Engloutisseuse, tentacules, encre ----------
+  let pieuvre = null;
+  const tentacules = new Map(), encres = new Map();
+  const encreM = new T3.MeshStandardMaterial({ color: 0x120a1e, emissive: 0x140826, roughness: 0.15, flatShading: true });
+  const flaqueM = new T3.MeshBasicMaterial({ color: 0x07040d, transparent: true, opacity: 0.8, depthWrite: false }), flaqueG = new T3.CircleGeometry(1, 14); flaqueG.rotateX(-Math.PI / 2);
+  // Annonce au sol d'une tentacule : couloir (elle va s'abattre), cercle (elle va jaillir ou balayer)
+  const aAnneauG = new T3.RingGeometry(0.972, 1, 72), aDisqueG = new T3.CircleGeometry(1, 56), aPlan = new T3.PlaneGeometry(1, 1); for (const g of [aAnneauG, aDisqueG, aPlan]) g.rotateX(-Math.PI / 2); aPlan.translate(0.5, 0, 0);
+  function annonce() {
+    const o = new T3.Group(), M = op => new T3.MeshBasicMaterial({ transparent: true, opacity: op, depthWrite: false }), bord = M(0.9), plein = M(0.28);
+    const [fond, g, d, bout, anneau, disque] = [[aPlan, plein], [aPlan, bord], [aPlan, bord], [aPlan, bord], [aAnneauG, bord], [aDisqueG, plein]].map(([q, m], i) => { const p = new T3.Mesh(q, m); p.position.y = m === bord ? 0.055 : 0.045; o.add(p); return p; });
+    o.userData = { bord, plein, fond, g, d, bout, anneau, disque }; return o;
+  }
+  const CORAIL = 0xff3a2a, VIF = 0xff8a10;
+  function tracerAnnonce(o, T, av) {
+    const u = o.userData, frappe = T.k === 'frappe' && (T.st === 'leve' || T.st === 'abat'), balaye = T.k === 'balaye' && T.st !== 'rentre', remous = T.k === 'etreinte' && T.st === 'remous';
+    o.visible = frappe || balaye || remous; if (!o.visible) return;
+    o.position.set(tx(T.x), 0, tz(T.y)); o.rotation.y = -T.a;
+    const l = T.l / U, r = T.la / U, e = 0.1, couloir = frappe || balaye && T.st === 'leve', vif = T.v || T.st === 'abat' || T.st === 'tourne';
+    for (const q of [u.fond, u.g, u.d, u.bout]) q.visible = couloir;
+    u.anneau.visible = u.disque.visible = !frappe;
+    if (couloir) { u.fond.scale.set(Math.max(0.01, l * (frappe ? av : 1)), 1, r * 2); u.g.scale.set(l, 1, e); u.d.scale.set(l, 1, e); u.g.position.z = -r; u.d.position.z = r; u.bout.scale.set(e, 1, r * 2 + e); u.bout.position.x = l - e / 2; }
+    else if (balaye) u.fond.visible = false;
+    if (!frappe) { const R = balaye ? l : r; u.anneau.scale.setScalar(R); u.disque.scale.setScalar(Math.max(0.01, R * (T.st === 'tourne' ? 1 : av))); }
+    u.bord.color.setHex(vif ? VIF : CORAIL); u.plein.color.setHex(vif ? 0xff3000 : 0xff1a08);      // plus opaque que chez les autres boss : l'eau bleue mange le rouge
+    u.plein.opacity = balaye ? (T.st === 'tourne' ? 0.12 : 0.3) : vif ? 0.55 : 0.42;
+  }
+  // Écume autour de sa base, là où elle perce la surface
+  const remousG = new T3.RingGeometry(0.62, 1, 20), remousM = new T3.MeshBasicMaterial({ color: 0xbfeee6, transparent: true, opacity: 0.26, depthWrite: false }); remousG.rotateX(-Math.PI / 2);
+  function oterTentacule(id, o) { sc.remove(o.T.m, o.an, o.ec); o.T.liberer(); o.an.userData.bord.dispose(); o.an.userData.plein.dispose(); tentacules.delete(id); }
+
   // ---------- Gardien ----------
   const Bg = new T3.Group(); sc.add(Bg); Bg.scale.setScalar(1.15); Bg.visible = false;
   let GD = null;
@@ -592,13 +641,14 @@ export function creerRendu(scene3d) {
   const PG = new T3.TetrahedronGeometry(0.12);
   const PM = { spark: new T3.MeshBasicMaterial({ color: 0xffb050 }), ember: new T3.MeshBasicMaterial({ color: 0xff6a20 }), bone: mat(0xd8cfb4), stone: mat(0x4a4058), blood: mat(0x6a0a14),
     magic: new T3.MeshBasicMaterial({ color: 0xa070ff }), red: new T3.MeshBasicMaterial({ color: 0xff4020 }), ice: new T3.MeshBasicMaterial({ color: 0x9be8ff }), gold: new T3.MeshBasicMaterial({ color: 0xffe080 }),
-    heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), lumiere: new T3.MeshBasicMaterial({ color: couleur(0xffd870) }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }), mana: new T3.MeshBasicMaterial({ color: couleur(0x5a9cff) }), feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
+    heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), lumiere: new T3.MeshBasicMaterial({ color: couleur(0xffd870) }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }), mana: new T3.MeshBasicMaterial({ color: couleur(0x5a9cff) }), eau: new T3.MeshBasicMaterial({ color: couleur(0xa8e8e4) }), encre: new T3.MeshBasicMaterial({ color: 0x0c0616 }), sang: new T3.MeshBasicMaterial({ color: couleur(0x4a78e8) }),      // la pieuvre saigne bleu
+    feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
   const pool = [], live = [];
   // Un éclat de chaque matière, caché sous le sol et dessiné quelques images à l'arrivée d'un joueur : sa lanterne
   // oblige la carte graphique à recompiler les matières, ce qui figeait l'image au premier coup porté
   const temoins = new T3.Group(); temoins.position.y = -50; sc.add(temoins);
   for (const k in PM) { const m = new T3.Mesh(PG, PM[k]); m.castShadow = true; m.frustumCulled = false; temoins.add(m); }
-  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
+  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM, encreM, flaqueM]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
   let chauffe = 3;
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
     if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
@@ -631,11 +681,12 @@ export function creerRendu(scene3d) {
       case 'fracas': burst('stone', e.x, e.y, 0.3, 34, 2, 8, 3, 8, 0.6, 1.2, 1, 2.2, -18); burst('spark', e.x, e.y, 0.4, 16, 3, 8, 1, 4, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, e.r, 0xffc070); flashes.push({ x: e.x, y: e.y, l: 0.18 }); secousse = Math.max(secousse, 10); break;
       case 'hit': { const o = squelettes.get(e.id); if (o) { o.userData.ang = e.ang; o.userData.eclat = 0.12; } }
         burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); if (e.fe) burst('feu', e.x, e.y, 1.1, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.6, 1.1, -4); break;
-      case 'bhit': burst(areneId === 'nid' ? 'ichor' : 'red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); break;
+      case 'bhit': burst(areneId === 'nid' ? 'ichor' : areneId === 'crypte' ? 'sang' : 'red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); break;
       case 'spark': if (e.fe) burst('feu', e.x, e.y, 1.1, 9, 1, 3.5, 0.5, 3, 0.3, 0.6, 0.5, 1, -5); burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
       case 'mobdie': {
         if (PETITES[e.m]) {
-          burst(e.m === 'venimeuse' ? 'poison' : 'ichor', e.x, e.y, 0.5, 14, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14);
+          if (e.m === 'noye') { burst('eau', e.x, e.y, 0.9, 22, 1, 4, 1, 5, 0.4, 0.8, 0.5, 1.1, -14); burst('poison', e.x, e.y, 1, 8, 0.5, 2.5, 1, 4, 0.4, 0.8, 0.5, 0.9, -12); }
+          else burst(e.m === 'venimeuse' ? 'poison' : 'ichor', e.x, e.y, 0.5, 14, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14);
           faireTomber(e.id);
           break;
         }
@@ -647,6 +698,7 @@ export function creerRendu(scene3d) {
       case 'choc': burst('stone', e.x, e.y, 1.6, 46, 2, 9, 1, 9, 0.7, 1.4, 1.1, 2.6, -18); burst('spark', e.x, e.y, 1.8, 20, 2, 8, 0, 5, 0.2, 0.5, 0.4, 0.8, -9); ring(e.x, e.y, 60); flashes.push({ x: e.x, y: e.y, l: 0.25 }); secousse = Math.max(secousse, 18); break;
       case 'spawn':
         if (areneId === 'nid') { burst(e.big ? 'stone' : 'soie', e.x, e.y, 0.4, e.big ? 40 : 10, 1, e.big ? 7 : 3, 1, 4, 0.4, 0.9, 0.6, 1.3, -10); if (e.big) { ring(e.x, e.y, 80, 0xd0c8e0); secousse = Math.max(secousse, 12); } break; }
+        if (areneId === 'crypte') { burst('eau', e.x, e.y, 0, 20, 0.5, 2.5, 2, 6, 0.4, 0.9, 0.5, 1.1, -14); ring(e.x, e.y, 30, 0x9fe0da); break; }
         burst('magic', e.x, e.y, 0.2, e.big ? 60 : 24, 0.2, 1.6, 1, 4, 0.6, 1.2, 0.6, 1.1, 1.5);
         if (arene && !e.big) { let best = null, bd = 1e9; for (const h of arene.herses) { const d = Math.hypot(h.g.x - e.x, h.g.y - e.y); if (d < bd) { bd = d; best = h; } } if (best) best.up = 1.6; }
         break;
@@ -683,11 +735,32 @@ export function creerRendu(scene3d) {
       case 'emballe': burst('soie', e.x, e.y, 1.2, 40, 1, 4, 0.5, 4, 0.4, 0.9, 0.7, 1.3, -8); ring(e.x, e.y, 40, 0xe0dcf0); if (e.id === moi) secousse = Math.max(secousse, 9); break;
       case 'cocon': case 'debat': burst('soie', e.x, e.y, 1.3, 7, 1, 3, 0, 3, 0.25, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
       case 'libere': burst('soie', e.x, e.y, 1.2, 50, 2, 7, 1, 6, 0.4, 0.9, 0.7, 1.4, -12); ring(e.x, e.y, 45, 0xffe080); break;
-      case 'furie': burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
+      // Niveau 3
+      case 'maree': if (e.st === 'monte') secousse = Math.max(secousse, 6); break;
+      case 'agrippe': burst('eau', e.x, e.y, 0.8, 22, 1, 4, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 34, 0xff7a50); if (e.id === moi) secousse = Math.max(secousse, 8); break;
+      case 'degage': burst('eau', e.x, e.y, 0.9, 7, 1, 3, 0.5, 3, 0.2, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
+      case 'lache': burst('eau', e.x, e.y, 0.9, 26, 2, 6, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 36, 0xffe080); break;
+      case 'gerbe': for (let i = 0; i < 40; i++) { const a = rnd(0, 6.283), d = rnd(2.4, e.r / U); part('eau', tx(e.x) + Math.cos(a) * d, 0.1, tz(e.y) + Math.sin(a) * d, Math.cos(a) * 2, rnd(4, 9), Math.sin(a) * 2, rnd(0.6, 1.1), rnd(0.8, 1.8), -15); }
+        burst('eau', e.x, e.y, 0.4, 90, 2, 9, 4, 13, 0.7, 1.4, 0.8, 2, -16); burst('stone', e.x, e.y, 0.3, 14, 2, 8, 3, 8, 0.6, 1.1, 0.8, 1.8, -18); ring(e.x, e.y, e.r, 0xbfeee6); ring(e.x, e.y, e.r * 0.6, 0xbfeee6); secousse = Math.max(secousse, 15); break;
+      case 'sort': burst('eau', e.x, e.y, 0, 18, 0.5, 2.5, 2, 7, 0.4, 0.9, 0.6, 1.3, -14); ring(e.x, e.y, 34, 0x9fe0da); break;
+      case 'jaillit': burst('eau', e.x, e.y, 0.1, 44, 0.8, 4, 4, 11, 0.5, 1.1, 0.7, 1.5, -15); ring(e.x, e.y, 46, 0xbfeee6); secousse = Math.max(secousse, 6); break;
+      case 'claque': {
+        const dx = e.x2 - e.x, dy = e.y2 - e.y, n = Math.max(3, Math.hypot(dx, dy) / 22 | 0), l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+        for (let i = 1; i <= n; i++) for (const s of [-1, 1]) { const x = tx(e.x + dx * i / n), z = tz(e.y + dy * i / n); for (let k = 0; k < 3; k++) part(k ? 'eau' : 'stone', x + nx * s * 0.6, 0.15, z + ny * s * 0.6, nx * s * rnd(2, 6), rnd(1, 5), ny * s * rnd(2, 6), rnd(0.3, 0.8), rnd(0.7, 1.5), -15); }
+        flashes.push({ x: e.x + dx * 0.6, y: e.y + dy * 0.6, l: 0.12 }); secousse = Math.max(secousse, 12); break;
+      }
+      case 'tranche': burst('sang', e.x, e.y, 0.8, 60, 1, 7, 2, 8, 0.5, 1.2, 0.8, 1.7, -15); burst('eau', e.x, e.y, 0.3, 20, 1, 5, 1, 5, 0.4, 0.8, 0.6, 1.2, -14); ring(e.x, e.y, 60, 0x6a90ff); secousse = Math.max(secousse, 9); break;
+      case 'entaille': burst('sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
+      case 'encre': burst('encre', e.x, e.y, 1.1, 30, 1, 6, 0, 4, 0.3, 0.7, 0.8, 1.7, -9); break;
+      case 'tache': burst('encre', e.x, e.y, 0.8, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.7, 1.4, -12);
+        lueur3d(flaqueG, flaqueM, tx(e.x), 0.03, tz(e.y), 2.4, (m, k) => { const q = 0.9 * (1 - Math.pow(k, 8) * 0.7); m.scale.set(q, 1, q * 0.8); }); break;
+      case 'furie': if (areneId === 'crypte') burst('eau', e.x, e.y, 0.4, 70, 2, 9, 3, 11, 0.6, 1.3, 0.8, 1.8, -15);
+        burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
       case 'bond': burst('stone', e.x, e.y, 0.2, 30, 2, 7, 1, 6, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 60, 0xc0b8d0); secousse = Math.max(secousse, 8); break;
       case 'crache': burst(e.q === 'poison' ? 'poison' : 'soie', e.x + Math.cos(e.ang) * 40, e.y + Math.sin(e.ang) * 40, 2.2, 16, 1, 4, 1, 4, 0.3, 0.6, 0.6, 1.1, -8); break;
       case 'etale': burst(e.q === 'poison' ? 'poison' : 'soie', e.x, e.y, 0.4, 46, 3, 11, 1, 4, 0.4, 0.8, 0.7, 1.4, -8); ring(e.x, e.y, e.r * 0.62, e.q === 'poison' ? VERT_POISON : 0xb8b6cc); break;
-      case 'bossdie': if (areneId === 'nid') burst('ichor', e.x, e.y, 1.8, 120, 1, 9, 1, 9, 0.8, 1.8, 0.7, 1.5, -10);   // puis comme les autres morts
+      case 'bossdie': if (areneId === 'crypte') { burst('sang', e.x, e.y, 1.8, 90, 1, 9, 1, 9, 0.8, 1.8, 0.8, 1.7, -10); burst('encre', e.x, e.y, 1.2, 60, 1, 8, 1, 6, 0.8, 1.6, 0.8, 1.8, -8); }
+        if (areneId === 'nid') burst('ichor', e.x, e.y, 1.8, 120, 1, 9, 1, 9, 0.8, 1.8, 0.7, 1.5, -10);   // puis comme les autres morts
 
       case 'pdie': burst('ember', e.x, e.y, 1.5, 140, 1, 8, 1, 8, 0.8, 1.8, 0.5, 1.1, -3); flashes.push({ x: e.x, y: e.y, l: 0.6 }); break;
     }
@@ -708,38 +781,46 @@ export function creerRendu(scene3d) {
     for (const [id, o] of oeufs) oterOeuf(id, o);
     for (const o of jets.values()) sc.remove(o); jets.clear();
     for (const [id, o] of nappes) oterNappe(id, o);
+    for (const [id, o] of tentacules) oterTentacule(id, o);
+    for (const o of encres.values()) sc.remove(o); encres.clear();
   }
 
   // ---------- image ----------
-  let cx = 0, cz = 0, premier = true, swPrev = '', furie = 0, penche = 0;
+  let cx = 0, cz = 0, premier = true, swPrev = '', furie = 0, penche = 0, recul = 0;
   const ROUGE = new T3.Color(0xff2010);
   const rc = new T3.Raycaster(), v2 = new T3.Vector2(), plan = new T3.Plane(new T3.Vector3(0, 1, 0), -1.1), pt = new T3.Vector3(), proj = new T3.Vector3();
 
   /**
-   * @param E  état interpolé {ar, j:[], m:[], b, f:[], z:[], o:[], p:[], n:[]} (le joueur local a déjà sa position prédite)
+   * @param E  état interpolé {ar, j:[], m:[], b, f:[], z:[], o:[], p:[], n:[], ea, te:[], en:[]} (le joueur local a déjà sa position prédite)
    * @param moi id du joueur local
    */
   function image(t, dt, E, moi, ordre) {
     if (GD === null && pret.gardien) preparerGardien();
     choisirArene(E.ar || 'arene_ep1');
-    const dansNid = areneId === 'nid';
+    const D = DECORS[areneId], eau = E.ea ? E.ea.n : 0, surface = eauY(eau);      // surface de l'eau (niveau 3)
     const me = E.j.find(j => j.id === moi) || E.j[0];
     if (me) {
       const px = tx(me.x), pz = tz(me.y);
-      const suivi = dansNid ? 0.8 : 0.5;      // le nid est plus haut que l'écran : la caméra y suit davantage le joueur
-      const visee = Math.min(pz * suivi, 10);      // sans trop montrer le vide derrière le mur du bas
+      const suivi = D ? 0.8 : 0.5;      // le nid et la crypte sont plus hauts que l'écran : la caméra y suit davantage le joueur
+      let visee = Math.min(pz * suivi, 10), large = 0;      // sans trop montrer le vide derrière le mur du bas
+      // L'Engloutisseuse ne quitte pas ses fosses : la caméra recule un peu et se décale pour la garder à l'écran
+      if (E.b && E.b.k === 'pieuvre' && !(E.b.d > 0)) { const zb = tz(E.b.y); visee = Math.max(pz - 4.5, Math.min(pz + 4, visee + (zb - 1 - visee) * 0.42)); large = 1; }
+      recul += (large - recul) * Math.min(1, dt * 1.5);
       if (premier) { cx = px * 0.55; cz = visee; premier = false; }
       cx += (px * 0.55 - cx) * Math.min(1, dt * 4); cz += (visee - cz) * Math.min(1, dt * 4);
     }
     secousse = Math.max(0, secousse - dt * 40);
     const shk = RM ? 0 : secousse * 0.03;
-    cam.position.set(cx + rnd(-shk, shk), 24, cz + 15 + rnd(-shk, shk)); cam.lookAt(cx, 0, cz + 1);
-    // Seconde phase de la Matriarche : le nid s'assombrit et rougeoie. Les lanternes des joueurs, elles, ne faiblissent pas
-    furie += ((dansNid && E.b && E.b.fu && !(E.b.d > 0) ? 1 : 0) - furie) * Math.min(1, dt * 1.8);
+    cam.position.set(cx + rnd(-shk, shk), 24 + recul * 2.6, cz + 15 + recul * 1.6 + rnd(-shk, shk)); cam.lookAt(cx, 0, cz + 1);
+    // Seconde phase du boss : le nid ou la crypte s'assombrit et rougeoie. Les lanternes des joueurs, elles, ne faiblissent pas
+    furie += ((D && E.b && E.b.fu && !(E.b.d > 0) ? 1 : 0) - furie) * Math.min(1, dt * 1.8);
     if (furie < 0.001) furie = 0;
     lune.intensity = 0.4 * (1 - 0.6 * furie); ambiante.intensity = 0.45 * (1 - 0.35 * furie);
-    const lueur = (L, i, v) => { L.intensity = LUEURS[i][4] * (1 + v * (0.16 + furie * 0.2)) * (1 - 0.5 * furie); L.color.setHex(LUEURS[i][3]).lerp(ROUGE, furie * 0.85); };
-    if (dansNid) { torches.forEach((q, i) => lueur(q.L, i, Math.sin(t * (1.3 + (furie > 0.5 ? 2 : 0)) + i * 2))); nid.maj(t, furie); if (Math.random() < dt * 5) part('soie', cx + rnd(-13, 13), rnd(1, 7), cz + rnd(-8, 8), rnd(-0.2, 0.2), -0.25, rnd(-0.2, 0.2), rnd(2, 4), 0.22, 0); }
+    // Dans la crypte, les bougies des îlots restent dorées : elles montrent où se mettre à l'abri de l'eau
+    const lueur = (L, i, v) => { const g = D.lueurs[i], f = areneId === 'crypte' && i < 3 ? furie * 0.25 : furie; L.intensity = g[4] * (1 + v * (0.16 + furie * 0.2)) * (1 - 0.5 * f); L.color.setHex(g[3]).lerp(ROUGE, f * 0.85); };
+    if (D) { torches.forEach((q, i) => lueur(q.L, i, Math.sin(t * (1.3 + (furie > 0.5 ? 2 : 0)) + i * 2))); decors[areneId].maj(t, furie, eau); }
+    if (areneId === 'crypte') { if (Math.random() < dt * 7) part('eau', cx + rnd(-13, 13), 8, cz + rnd(-8, 8), 0, -4, 0, 1.2, 0.35, -9); }
+    else if (D) { if (Math.random() < dt * 5) part('soie', cx + rnd(-13, 13), rnd(1, 7), cz + rnd(-8, 8), rnd(-0.2, 0.2), -0.25, rnd(-0.2, 0.2), rnd(2, 4), 0.22, 0); }
     else torches.forEach(q => { q.L.intensity = 2.1 + Math.sin(t * 13 + q.i * 3) * 0.3 + Math.sin(t * 31 + q.i) * 0.15; q.f.scale.set(1, 1 + Math.sin(t * 20 + q.i) * 0.25, 1); if (Math.random() < dt * 4) part('ember', q.x + rnd(-0.1, 0.1), 3.1, q.z + rnd(-0.1, 0.1), rnd(-0.2, 0.2), rnd(0.8, 1.6), rnd(-0.2, 0.2) + 0.3, rnd(0.8, 1.6), 0.35, 0.4); });
 
     // Personnages des joueurs
@@ -750,8 +831,8 @@ export function creerRendu(scene3d) {
       const perso = j.p || 'archer';
       if (a && (a.perso !== perso || !a.mixer && pret.archer)) { sc.remove(a.gp); sc.remove(a.L); archers.delete(j.id); a = null; }
       if (!a) a = creerArcher(j.id, ordre.indexOf(j.id), perso);
-      const px = tx(j.x), pz = tz(j.y);
-      a.gp.position.set(px, 0, pz);
+      const px = tx(j.x), pz = tz(j.y), ys = hautSol(j.x, j.y);
+      a.gp.position.set(px, ys, pz);
       a.L.position.set(px, a.braise ? 4.2 : 3, pz);      // plus haut pour le mage : son chapeau ferait de l'ombre tout autour de lui
       a.L.castShadow = j.id === moi; a.L.intensity = j.e === 'mort' ? 0 : j.id === moi ? 1.4 : 0.9;
       a.gp.visible = j.e !== 'mort' || false;
@@ -766,8 +847,13 @@ export function creerRendu(scene3d) {
       if (j.cg && Math.random() < dt * 12) part('gold', px + rnd(-0.5, 0.5), 0.3, pz + rnd(-0.5, 0.5), 0, rnd(1.2, 2.2), 0, 0.7, 0.45, 0);
       if (j.au && !j.ra && j.e === 'ok' && Math.random() < dt * 5) part('lumiere', px + rnd(-0.5, 0.5), 0.2, pz + rnd(-0.5, 0.5), 0, rnd(0.8, 1.4), 0, 0.7, 0.35, 0);      // protégé par l'aura d'un paladin
       a.anneau.material.opacity = j.e === 'ok' ? 0.75 : 0.25;
-      a.relev.visible = j.e === 'aterre' || j.co > 0; a.relev.material.color.setHex(j.co > 0 ? 0xf4f0ff : 0xffe080);
-      if (a.relev.visible) { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(j.co > 0 ? 1.05 : 0.8, j.co > 0 ? 1.22 : 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (j.co > 0 ? j.co : (j.rv || 0) / 2.5) * Math.PI * 2)); }
+      // Anneau autour de lui : relèvement en cours, ou solidité restante du cocon ou de la prise qui le tient
+      const tenu = j.e === 'ok' ? j.co || j.pr || 0 : 0;
+      a.relev.visible = j.e === 'aterre' || tenu > 0; a.relev.material.color.setHex(j.co > 0 ? 0xf4f0ff : tenu ? 0xff7a50 : 0xffe080);
+      if (a.relev.visible) { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(tenu ? 1.05 : 0.8, tenu ? 1.22 : 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (tenu || (j.rv || 0) / 2.5) * Math.PI * 2)); }
+      if (j.pr) { a.choc = Math.max(0, a.choc - dt * 4); a.corps.rotation.z = Math.sin(t * 38) * (0.05 + 0.12 * a.choc); a.relev.position.y = 0.06 - ys; } else if (a.corps.rotation.z) { a.corps.rotation.z = 0; a.relev.position.y = 0.06; }
+      if (j.en > 0 && j.e === 'ok' && Math.random() < dt * 16) part('encre', px + rnd(-0.35, 0.35), rnd(1.4, 2), pz + rnd(-0.35, 0.35), 0, -0.5, 0, 0.5, rnd(0.5, 0.9), -6);      // aveuglé par l'encre
+      if (areneId === 'crypte' && j.mv && surface - ys > 0.08 && Math.random() < dt * 14) part('eau', px + rnd(-0.4, 0.4), surface + 0.05, pz + rnd(-0.4, 0.4), rnd(-0.8, 0.8), rnd(0.8, 2.2), rnd(-0.8, 0.8), 0.35, rnd(0.4, 0.7), -9);
       if (a.mixer) {
         const base = j.mv ? 'Walk' : 'Idle', ts = j.mv ? 1.3 : 1;
         if (j.e !== 'ok') { for (const L of 'hb') if (a.cur[L] !== 'Death') arJouer(a, L, 'Death', { once: true, fade: 0.1 }); }
@@ -782,9 +868,9 @@ export function creerRendu(scene3d) {
         }
         a.roll = j.ro;
         a.mixer.update(dt);
-        if (a.mt) a.mt.emissive.setHex(j.hu ? 0x801010 : j.po ? 0x143004 : j.im ? 0x303038 : j.le ? (j.lk < 0.6 ? 0x1c1c24 : 0x103050) : 0);
+        if (a.mt) a.mt.emissive.setHex(j.hu ? 0x801010 : j.po ? 0x143004 : j.im && !j.pr ? 0x303038 : j.le ? (j.lk < 0.6 ? 0x1c1c24 : 0x103050) : 0);
       } else if (a.prim) a.prim.emissive.setHex(j.hu ? 0x801010 : 0);
-      if (j.im || a.soie) { const s = entrave(a); s.visible = !!j.im && !j.co && j.e === 'ok'; if (s.visible) s.scale.setScalar(1 + Math.sin(t * 30) * 0.03); }
+      if (j.im && !j.pr || a.soie) { const s = entrave(a); s.visible = !!j.im && !j.pr && !j.co && j.e === 'ok'; if (s.visible) s.scale.setScalar(1 + Math.sin(t * 30) * 0.03); }
       if (j.co || a.cocon) {
         const c = cocon(a); c.visible = j.co > 0;
         a.choc = Math.max(0, a.choc - dt * 4);
@@ -799,15 +885,17 @@ export function creerRendu(scene3d) {
     for (const m of E.m) {
       if (tombes.has(m.id)) continue;
       vm.add(m.id);
-      if (m.fe && Math.random() < dt * 16) part(Math.random() < 0.7 ? 'feu' : 'spark', tx(m.x) + rnd(-0.35, 0.35), rnd(0.3, PETITES[m.k] ? 0.7 : 1.7), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
-      if (m.sa && Math.random() < dt * 14) part('lumiere', tx(m.x) + rnd(-0.35, 0.35), rnd(0.2, PETITES[m.k] ? 0.6 : 1.5), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
-      if (m.df && Math.random() < dt * 7) part('red', tx(m.x) + rnd(-0.15, 0.15), PETITES[m.k] ? 1.1 : 2.3, tz(m.y), 0, 0.6, 0, 0.35, 0.6, 0);      // défié par un paladin
-      fige(m, dt, 16, 0.5, PETITES[m.k] ? 0.9 : 1.9);
+      if (m.fe && Math.random() < dt * 16) part(Math.random() < 0.7 ? 'feu' : 'spark', tx(m.x) + rnd(-0.35, 0.35), rnd(0.3, petit(m.k) ? 0.7 : 1.7), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
+      if (m.sa && Math.random() < dt * 14) part('lumiere', tx(m.x) + rnd(-0.35, 0.35), rnd(0.2, petit(m.k) ? 0.6 : 1.5), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
+      if (m.df && Math.random() < dt * 7) part('red', tx(m.x) + rnd(-0.15, 0.15), petit(m.k) ? 1.1 : 2.3, tz(m.y), 0, 0.6, 0, 0.35, 0.6, 0);      // défié par un paladin
+      fige(m, dt, 16, 0.5, petit(m.k) ? 0.9 : 1.9);
       if (PETITES[m.k]) {
         let o = petites.get(m.id);
-        if (!o) { o = creerAraignee(m.k, PETITES[m.k]); sc.add(o.gp); petites.set(m.id, o); }
+        if (!o) { o = creerPetite(m.k); sc.add(o.gp); petites.set(m.id, o); }
         if (m.k === 'venimeuse' && Math.random() < dt * 9) part('poison', tx(m.x) + rnd(-0.3, 0.3), 0.7, tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.5, 1.2), 0, rnd(0.4, 0.8), 0.5, 0.4);
-        majPetite(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); o.peau.emissive.setHex(m.hu ? 0x808080 : m.ra ? 0x4a2a80 : m.le ? 0x204060 : 0);
+        if (m.k === 'noye') { const ys = hautSol(m.x, m.y); majNoye(o, dt * (m.ra || 1), m, tx(m.x), ys, tz(m.y), surface - ys); if (surface - ys > 0.08 && Math.random() < dt * 5) part('eau', tx(m.x) + rnd(-0.4, 0.4), surface + 0.05, tz(m.y) + rnd(-0.4, 0.4), 0, rnd(0.6, 1.6), 0, 0.35, rnd(0.4, 0.7), -8); }
+        else majPetite(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
+        o.peau.emissive.setHex(m.hu ? 0x808080 : m.ra ? 0x4a2a80 : m.le ? 0x204060 : 0);
         continue;
       }
       let o = squelettes.get(m.id);
@@ -837,7 +925,8 @@ export function creerRendu(scene3d) {
 
     for (const id of [...petites.keys()]) if (!vm.has(id)) faireTomber(id);
     for (let i = mortes.length - 1; i >= 0; i--) {
-      const c = mortes[i]; c.t += dt; majMorte(c.o, dt, c.x, c.z, c.f, c.t);
+      const c = mortes[i]; c.t += dt;
+      if (c.o.k === 'noye') majNoyeMort(c.o, dt, c.x, hautSol(c.x * U + W / 2, c.z * U + H / 2), c.z, c.f, c.t); else majMorte(c.o, dt, c.x, c.z, c.f, c.t);
       if (c.t > 1.6) c.o.gp.position.y -= (c.t - 1.6) * 0.9;
       if (c.t > 2.2) { sc.remove(c.o.gp); c.o.liberer(); mortes.splice(i, 1); }
     }
@@ -846,8 +935,8 @@ export function creerRendu(scene3d) {
     if (E.b && E.b.fe && !(E.b.d > 0) && E.b.z < 30 && Math.random() < dt * 30) part('feu', tx(E.b.x) + rnd(-1.4, 1.4), rnd(0.8, 3.4), tz(E.b.y) + rnd(-1.4, 1.4), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     if (E.b && E.b.sa && !(E.b.d > 0) && Math.random() < dt * 26) part('lumiere', tx(E.b.x) + rnd(-1.5, 1.5), rnd(0.3, 2.6), tz(E.b.y) + rnd(-1.5, 1.5), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     if (E.b && !(E.b.d > 0) && E.b.z < 30) fige(E.b, dt, 40, 1.8, 3.4);
-    const estM = !!E.b && E.b.k === 'matriarche';
-    const b = estM ? null : E.b;
+    const estM = !!E.b && E.b.k === 'matriarche', estP = !!E.b && E.b.k === 'pieuvre';
+    const b = estM || estP ? null : E.b;
     Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
     let tele = null, piste = false;
     if (b) {
@@ -896,6 +985,9 @@ export function creerRendu(scene3d) {
     if (matriarche) matriarche.gp.visible = false;
     filSoie.visible = crachat.visible = false;
     if (estM) tele = imageMatriarche(t, dt, E.b);
+    if (pieuvre) pieuvre.gp.visible = false;
+    if (estP) tele = imagePieuvre(t, dt, E.b, surface);
+    imageTentacules(t, dt, E, surface);
     if (tele) { const s = tele.r / U, col = tele.col || 0xff2a1a; tRing.material.color.setHex(tele.col || 0xff3a2a); tFill.material.color.setHex(col); tL.color.setHex(col); tRing.visible = tFill.visible = true; tRing.position.set(tx(tele.x), 0.05, tz(tele.y)); tRing.scale.setScalar(s); tFill.position.set(tx(tele.x), 0.04, tz(tele.y)); tFill.scale.setScalar(Math.max(0.01, s * tele.k)); tL.position.set(tx(tele.x), 1.5, tz(tele.y)); tL.intensity = 1 + tele.k * 2; }
     else { tRing.visible = tFill.visible = false; tL.intensity = 0; }
     couloir.visible = false;
@@ -993,7 +1085,7 @@ export function creerRendu(scene3d) {
     }
     for (let i = rings.length - 1; i >= 0; i--) { const m = rings[i], u = m.userData; u.l -= dt; if (u.l <= 0) { sc.remove(m); m.geometry.dispose(); rings.splice(i, 1); continue; } const k2 = 1 - u.l / u.m; m.scale.setScalar(u.r * (0.5 + k2 * 1.2)); m.material.opacity = u.l / u.m; }
     let fi = 0; for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.l -= dt; if (f.l <= 0) { flashes.splice(i, 1); continue; } fi = Math.max(fi, f.l * 8); fL.position.set(tx(f.x), 2, tz(f.y)); } fL.intensity = fi;
-    if (arene && dansNid) arene.braz.forEach((L, i) => lueur(L, torches.length + i, Math.sin(t * 1.6 + i * 3)));
+    if (arene && D) arene.braz.forEach((L, i) => lueur(L, torches.length + i, Math.sin(t * 1.6 + i * 3)));
     else if (arene) {
       for (const [i, L] of arene.braz.entries()) L.intensity = 1.3 + (RM ? 0 : Math.sin(t * 11 + i * 2) * 0.15 + Math.sin(t * 23 + i) * 0.1);
       for (const h of arene.herses) { if (!h.o) continue; h.up -= dt; const k = h.up > 1.1 ? 1 - (h.up - 1.1) / 0.5 : h.up > 0 ? 1 : Math.max(0, 1 + h.up / 0.6); h.o.position.y = h.y0 + Math.max(0, Math.min(1, k)) * 2.4; }
@@ -1020,6 +1112,43 @@ export function creerRendu(scene3d) {
     if (mort || (b.st !== 'toile' && b.st !== 'poison')) return null;
     crachat.visible = true; crachat.material = crachatM[b.st]; crachat.position.copy(M.bouche()); crachat.scale.setScalar(0.1 + av * 0.6 + Math.sin(t * 30) * 0.04);
     return { x: b.tx, y: b.ty, r: b.ar, k: av, col: b.st === 'poison' ? VERT_POISON : 0xa8a6c4 };
+  }
+
+  // Engloutisseuse : renvoie la zone à annoncer au sol, là où elle va surgir
+  function imagePieuvre(t, dt, b, surface) {
+    if (!pieuvre) { pieuvre = creerPieuvre(); sc.add(pieuvre.gp); }
+    const mort = b.d > 0, x = tx(b.x), z = tz(b.y), av = Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))), vue = Math.max(0, 1 - b.z / 60);
+    pieuvre.maj(dt * (mort ? 1 : b.ra || 1), t, b, x, z, surface, av, mort ? 0 : furie);
+    bL.position.set(x + 1.5, 6.2, z + 2.5); bL.intensity = mort ? 0 : (1.25 + furie * 0.6) * vue; bL.color.setHex(0xffb48a).lerp(ROUGE, furie * 0.7);
+    // Bouillonnement au-dessus d'elle quand elle est sous l'eau
+    if (!mort && b.z > 20) for (let i = Math.random() < dt * 60 ? 2 : 0; i > 0; i--) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * 3.2; part('eau', x + Math.cos(a) * d, surface, z + Math.sin(a) * d, 0, rnd(1, 3.5), 0, rnd(0.3, 0.7), rnd(0.5, 1.2), -7); }
+    if (!mort && b.st === 'encre') { if (Math.random() < dt * 40) part('encre', x + Math.cos(b.f) * 2.6 + rnd(-0.4, 0.4), 1.1, z + Math.sin(b.f) * 2.6 + rnd(-0.4, 0.4), 0, rnd(-1, 1), 0, 0.4, rnd(0.8, 1.5), -5); }
+    if (!mort && b.st === 'sous') { secousse = Math.max(secousse, 2 + av * 3); return { x: b.x, y: b.y, r: b.ar, k: av }; }
+    return null;
+  }
+  // Tentacules d'attaque, avec leur annonce au sol, et boules d'encre en vol
+  function imageTentacules(t, dt, E, surface) {
+    const vt = new Set(), ralenti = E.b && E.b.ra || 1;
+    for (const T of E.te || []) {
+      vt.add(T.id); let o = tentacules.get(T.id);
+      if (!o) { o = { T: creerTentacule(), an: annonce(), ec: new T3.Mesh(remousG, remousM) }; sc.add(o.T.m, o.an, o.ec); tentacules.set(T.id, o); }
+      const x = tx(T.x), z = tz(T.y), av = Math.min(1, Math.max(0, 1 - T.t / (T.td || 1))), p = T.j && E.j.find(j => j.id === T.j);
+      o.T.maj(dt * ralenti, t, T, x, z, surface, p ? { x: tx(p.x), y: hautSol(p.x, p.y), z: tz(p.y) } : null, furie);
+      tracerAnnonce(o.an, T, av);
+      o.ec.visible = T.k !== 'balaye'; o.ec.position.set(x, surface + 0.04, z); o.ec.rotation.y = t * 2; o.ec.scale.setScalar((T.k === 'frappe' ? 1.75 : 1) * (1 + 0.1 * Math.sin(t * 8 + T.id)));
+      if (T.k === 'etreinte' && T.st === 'remous') for (let i = Math.random() < dt * 45 ? 2 : 0; i > 0; i--) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * T.la / U; part('eau', x + Math.cos(a) * d, 0, z + Math.sin(a) * d, 0, rnd(1, 3), 0, rnd(0.3, 0.6), rnd(0.5, 1), -7); }
+      if (T.k === 'balaye' && T.st === 'tourne' && Math.random() < dt * 90) { const d = rnd(0.35, 1) * T.l / U; part('eau', x + Math.cos(T.a) * d, 0.2, z + Math.sin(T.a) * d, -Math.sin(T.a) * T.s * rnd(2, 6), rnd(1, 4), Math.cos(T.a) * T.s * rnd(2, 6), rnd(0.3, 0.7), rnd(0.7, 1.4), -13); }
+      if (T.st === 'leve' && Math.random() < dt * 14) part('eau', x + rnd(-0.6, 0.6), rnd(0.5, 4), z + rnd(-0.6, 0.6), 0, -1, 0, 0.6, rnd(0.4, 0.8), -9);
+    }
+    for (const [id, o] of tentacules) if (!vt.has(id)) oterTentacule(id, o);
+    const ve = new Set();
+    for (const e of E.en || []) {
+      ve.add(e.id); let o = encres.get(e.id);
+      if (!o) { o = mesh(boulG, encreM); o.scale.set(0.6, 0.46, 0.46); sc.add(o); encres.set(e.id, o); }
+      o.position.set(tx(e.x), 1.1, tz(e.y)); o.rotation.y = -e.a; o.rotation.x = t * 5;
+      if (Math.random() < dt * 60) part('encre', o.position.x + rnd(-0.2, 0.2), 1.1 + rnd(-0.2, 0.2), o.position.z + rnd(-0.2, 0.2), rnd(-0.4, 0.4), rnd(-0.6, 0.4), rnd(-0.4, 0.4), rnd(0.25, 0.5), rnd(0.8, 1.5), -4);
+    }
+    for (const [id, o] of encres) if (!ve.has(id)) { sc.remove(o); encres.delete(id); }
   }
 
   // Coût de la dernière image : appels de dessin, triangles, géométries/textures en mémoire GPU

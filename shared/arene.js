@@ -12,10 +12,12 @@ export const CENTRE = { x: 480, y: 280 };   // milieu du pentagramme au sol (nœ
 export const DEPARTS = [{ x: 200, y: 250 }, { x: 200, y: 310 }, { x: 150, y: 220 }, { x: 150, y: 340 }];
 
 // Une arène = obstacles ronds (piliers), entrées des monstres (portes), centre, départs et murs.
-// La salle du Gardien garde les murs A ; le nid est plus haut (mêmes côtés, même centre).
+// La salle du Gardien garde les murs A ; le nid et la crypte sont plus hauts (mêmes côtés).
+// La crypte a aussi des fosses (eau profonde : on tire par-dessus, on n'y marche pas) et des îlots, seuls au sec à marée haute.
 // Le serveur envoie l'identifiant de l'arène en cours à chaque état ; un identifiant absent = salle du Gardien.
 const rond = ([x, y, r]) => ({ x, y, r });
 const N = { x0: A.x0, y0: -44, x1: A.x1, y1: 600 };
+const C = { x0: A.x0, y0: 0, x1: A.x1, y1: 560 };
 export const ARENES = {
   arene_ep1: { id: 'arene_ep1', murs: A, piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
   nid: {
@@ -27,6 +29,15 @@ export const ARENES = {
     toiles: [[480, 280, 130], [190, 12, 78], [800, 548, 88]].map(rond),
     portes: [{ x: 400, y: N.y0 + 14 }, { x: 545, y: N.y0 + 14 }, { x: 790, y: N.y0 + 14 }, { x: N.x1 - 14, y: 120 }, { x: N.x1 - 14, y: 280 }, { x: N.x1 - 14, y: 420 }],
   },
+  crypte: {
+    id: 'crypte', murs: C, centre: { x: 480, y: 118 },      // la pieuvre surgit d'abord de la fosse du haut
+    departs: [{ x: 455, y: 325 }, { x: 505, y: 325 }, { x: 455, y: 365 }, { x: 505, y: 365 }],
+    piliers: [[330, 232, 22], [630, 232, 22], [365, 482, 20], [595, 482, 20]].map(rond),
+    fosses: [[480, 118, 70], [225, 398, 70], [735, 398, 70]].map(rond),
+    ilots: [[480, 340, 92], [158, 138, 84], [802, 138, 84]].map(rond),
+    // Les noyés sortent des fosses et de deux grilles d'égout
+    portes: [{ x: 480, y: 205 }, { x: 225, y: 312 }, { x: 310, y: 398 }, { x: 735, y: 312 }, { x: 650, y: 398 }, { x: C.x0 + 14, y: 300 }, { x: C.x1 - 14, y: 300 }],
+  },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
 export const areneDe = id => ARENES[id] || ARENES.arene_ep1;
@@ -37,11 +48,33 @@ export const DT = 1 / TICK;
 export const cl = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const hyp = Math.hypot;
 
-export function collision(e, ar = ARENES.arene_ep1) {
-  for (const q of ar.piliers) {
+// ---------- eau de la crypte ----------
+// Hauteurs et niveau de l'eau dans la même unité : 0 = sol de la crypte, 1 = marée haute.
+export const SOMMET = 1.3;         // hauteur d'un îlot en son milieu
+const PLATEAU = 0.45;              // part du rayon d'un îlot qui est plate ; le reste descend en pente douce
+export const GUE = 0.25;           // moins d'eau que cela ne gêne pas la marche
+
+export function hauteurSol(x, y, ar) {
+  let h = 0;
+  for (const q of ar.ilots || []) h = Math.max(h, SOMMET * cl((q.r - hyp(x - q.x, y - q.y)) / (q.r * (1 - PLATEAU)), 0, 1));
+  return h;
+}
+
+/** Vrai si l'eau, à ce niveau, est assez profonde en ce point pour ralentir (et pour cacher une tentacule). */
+export const dansEau = (x, y, niveau, ar) => !!ar.ilots && niveau - hauteurSol(x, y, ar) > GUE;
+
+/** Rayon encore au sec (ou presque) sur l'îlot q */
+export const rayonSec = (q, niveau) => q.r * (1 - cl((niveau - GUE) / SOMMET, 0, 1) * (1 - PLATEAU));
+
+function repousser(e, ronds) {
+  for (const q of ronds) {
     const dx = e.x - q.x, dy = e.y - q.y, d = hyp(dx, dy), m = q.r + e.r;
     if (d < m && d > 0) { e.x = q.x + dx / d * m; e.y = q.y + dy / d * m; }
   }
+}
+
+export function collision(e, ar = ARENES.arene_ep1) {
+  repousser(e, ar.piliers);
   const M = ar.murs;
   e.x = cl(e.x, M.x0 + e.r, M.x1 - e.r);
   e.y = cl(e.y, M.y0 + e.r, M.y1 - e.r);
@@ -73,14 +106,14 @@ export function distanceLibre(x, y, ang, r, ar = ARENES.arene_ep1) {
 }
 
 /**
- * Téléportation du mage dans la direction (dx, dy), de longueur 1 : elle franchit piliers et monstres, mais arrive
+ * Téléportation du mage dans la direction (dx, dy), de longueur 1 : elle franchit piliers, fosses et monstres, mais arrive
  * toujours sur un sol libre. On part du point le plus loin (ramené contre les murs) et on se rapproche s'il est pris.
  */
 export function teleporter(p, dx, dy, distance, ar = ARENES.arene_ep1) {
   const M = ar.murs;
   for (let d = distance; d > 0; d -= 5) {
     const x = cl(p.x + dx * d, M.x0 + p.r, M.x1 - p.r), y = cl(p.y + dy * d, M.y0 + p.r, M.y1 - p.r);
-    if (ar.piliers.some(q => hyp(x - q.x, y - q.y) < q.r + p.r)) continue;
+    if ([...ar.piliers, ...(ar.fosses || [])].some(q => hyp(x - q.x, y - q.y) < q.r + p.r)) continue;
     p.x = x; p.y = y;
     return;
   }
@@ -96,19 +129,21 @@ export function demarrerCharge(p, aim, duree, vitesse) {
 /**
  * Applique une entrée (une période de 1/30 s) au joueur : roulade ou téléportation, marche, recul, collisions,
  * récupération de la ressource. Même code sur le serveur (autorité) et le client (prédiction).
- * p : {x,y,r,roll,rollCd,charge,chargeV,rx,ry,kx,ky,res,resD,lent,lentK,imm}  e : {mx,my,aim,roll}  s : stats calculées du joueur
+ * p : {x,y,r,roll,rollCd,charge,chargeV,rx,ry,kx,ky,res,resD,lent,lentK,imm,eau,eauK}  e : {mx,my,aim,roll}  s : stats calculées du joueur
  * lent : temps de ralentissement restant (lentK : facteur de vitesse) ; imm : temps d'immobilisation restant
- * (englué dans une toile : ni marche ni roulade, mais on peut encore viser et tirer).
+ * (englué dans une toile ou agrippé : ni marche ni roulade, mais on peut encore viser et tirer).
+ * eau : niveau de l'eau dans la crypte (eauK : facteur de vitesse dedans) ; elle ralentit la marche, pas l'esquive ni la charge.
  * s.teleport > 0 (mage) : la roulade est un saut instantané de cette distance ; p.roll compte alors le court instant
  * d'invincibilité à l'arrivée, pendant lequel il peut marcher.
  * La charge au bouclier du paladin est une roulade comme une autre ici : seul le serveur décide de ce qu'elle pare.
  */
-export function bougerJoueur(p, e, dt, s, ar) {
+export function bougerJoueur(p, e, dt, s, ar = ARENES.arene_ep1) {
   const englue = p.imm > 0;
   let mx = englue ? 0 : e.mx || 0, my = englue ? 0 : e.my || 0;
   const l = hyp(mx, my);
   if (l > 0) { mx /= l; my /= l; }
-  const lent = p.lent > 0 ? p.lentK || 0.6 : 1;
+  // Toile et eau en même temps : seul le ralentissement le plus fort compte
+  const lent = Math.min(p.lent > 0 ? p.lentK || 0.6 : 1, p.eau > 0 && dansEau(p.x, p.y, p.eau, ar) ? p.eauK : 1);
   if (p.rollCd > 0) p.rollCd -= dt;
   if (p.charge > 0) {          // charge du barbare : ligne droite, ni marche ni roulade
     p.charge -= dt;
@@ -132,6 +167,7 @@ export function bougerJoueur(p, e, dt, s, ar) {
   if (Math.abs(p.kx) < 1) p.kx = 0;
   if (Math.abs(p.ky) < 1) p.ky = 0;
   collision(p, ar);
+  if (ar.fosses) repousser(p, ar.fosses);
   p.resD -= dt;
   // À l'arrêt (aucune touche de déplacement, pas de roulade), la ressource remonte plus vite
   const regen = s.regenRessource * (l === 0 && p.roll <= 0 ? s.regenImmobile || 1 : 1);

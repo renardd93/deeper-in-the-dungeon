@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), deux épisodes : la salle du Gardien, puis le nid de la Matriarche.
+Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), trois épisodes : la salle du Gardien, le nid de la Matriarche, puis la crypte inondée de l'Engloutisseuse.
 
 ## Lancer en local
 
@@ -11,7 +11,7 @@ npm start            # http://localhost:3000
 ```
 
 Ouvre la page, choisis un nom et un personnage (modifiable dans le salon), **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
-En local, `http://localhost:3000/?episode=2` démarre directement à l'épisode 2 (la partie n'est alors pas enregistrée).
+En local, `http://localhost:3000/?episode=3` démarre directement à l'épisode 3 (ou 2 ; la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
 ## Commandes
@@ -63,13 +63,13 @@ Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; 
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
-2. **Vague** : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2).
-3. **Boss** : le Gardien avec des squelettes en renfort, ou la Matriarche (PV adaptés au nombre de joueurs).
+2. **Vague** : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3).
+3. **Boss** : le Gardien avec des squelettes en renfort, la Matriarche, ou l'Engloutisseuse avec des noyés en renfort (PV adaptés au nombre de joueurs).
 4. **Victoire** → épisode suivant (nouveau level up). **Tout le groupe à terre** → on recommence l'épisode.
 
 Un joueur à terre saigne 25 s : un allié peut le relever en restant à côté avec F.
 
-Après le dernier épisode, le nid recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
+Après le dernier épisode, la crypte recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
 
 ### Épisode 1 : le Gardien
 
@@ -106,6 +106,29 @@ Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pe
 - **Cocon** : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent en tirant ou en frappant dessus (sans le blesser). En solo, ou s'il ne reste aucun allié valide, il se débat en martelant la roulade. Le cocon arrête le poison et les jets et réduit les coups de moitié.
 - **Araignée venimeuse** (verte) : variante rare des petites araignées, laisse un nuage de poison en mourant. À tuer de loin.
 
+### Épisode 3 : la crypte inondée
+
+**Marée** : l'eau reste basse 11 s, monte en 3 s, reste haute 9 s, puis se retire. Elle ralentit la marche (à 60 % de la vitesse), pas l'esquive ni les charges. À marée haute, seul le haut des trois îlots éclairés aux bougies est au sec : un trait d'écume marque la limite.
+Les fosses sont trop profondes pour y marcher ; on tire et on frappe par-dessus.
+
+**Noyés** : lents à pied, plus rapides dans l'eau. Ils lèvent les bras une demi-seconde, puis agrippent. Un joueur agrippé perd des PV et ne peut ni marcher ni esquiver, mais il peut encore viser et attaquer. Il se libère en tuant ce qui le tient (ses alliés aussi) ou en martelant Espace.
+
+**L'Engloutisseuse** : pieuvre géante qui vit dans les trois fosses. Ses attaques passent toutes avant qu'une revienne.
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Coup de tentacule | une tentacule par joueur se dresse, vise, puis s'abat en ligne droite | sortir du couloir quand il devient orange : la direction est alors verrouillée |
+| Balayage | une tentacule fait un tour complet autour de la fosse | sortir du cercle, ou esquiver au passage |
+| Étreinte | un remous suit un joueur, une tentacule en jaillit, le serre et le blesse | faire un pas de côté quand le cercle devient orange ; sinon frapper la tentacule ou marteler Espace |
+| Jet d'encre | éventail de boules ; touché, on ne voit plus que tout près de soi pendant 4 s | esquiver, ou se cacher derrière une colonne |
+| Plongée | elle disparaît, l'eau bouillonne dans une autre fosse, puis elle surgit et frappe tout autour | s'éloigner de la fosse annoncée |
+
+- **Tentacules** : à marée basse, elles ne sortent que de sa fosse ; à marée haute, partout où il y a assez d'eau. Une tentacule au sol se frappe : la moitié des dégâts passe au boss, et la trancher lui coûte 4 % de sa vie en plus.
+- **Furie** : à 50 % de vie, elle fait remonter l'eau aussitôt, plus haut et plus longtemps. Ses attaques s'enchaînent deux par deux, avec une tentacule de plus.
+- **Parade parfaite** : elle marche contre les bras des noyés et contre toutes les attaques de l'Engloutisseuse.
+
+Réglages dans `data/episodes.json` : `maree` de l'épisode, `noye` et `pieuvre` dans `monstres`. Murs, fosses, îlots et colonnes : `ARENES.crypte` dans `shared/arene.js`.
+
 ## Architecture
 
 ```
@@ -113,6 +136,8 @@ server/index.js     HTTP (fichiers statiques, /sante) + WebSocket /ws
 server/salons.js    salons, codes d'invitation, reconnexion, boucle à 30 ticks/s, diffusion de l'état
 server/partie.js    simulation autoritaire : joueurs, projectiles, coups de hache, pouvoirs, monstres, Gardien, phases
 server/matriarche.js  boss de l'épisode 2 : attaques, furie, œufs, jets de toile, cocon, nappes de toile et de poison
+server/crypte.js    épisode 3 : marée, noyés, joueurs agrippés
+server/pieuvre.js   boss de l'épisode 3 : attaques, tentacules, encre, furie
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up
@@ -120,6 +145,7 @@ client/             page, rendu Three.js (r128), prédiction + interpolation, HU
 client/modeles/     modèles GLB (archer, squelette, gardien, arène 1) générés avec Blender
 client/js/barbare.js, mage.js, paladin.js, ossature.js  modèles et animations du barbare, du mage et du paladin, construits en code (ossature.js : outils communs)
 client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
+client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'épisode 3, construits et animés en code
 ```
 
 - **Réseau** : le client envoie ses entrées 30 fois par seconde ; le serveur les applique et renvoie l'état à chaque tick.
@@ -133,6 +159,7 @@ client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, 
 npm test                              # simulation + partie réseau à 2 joueurs
 node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), captures dans /tmp/shots
 node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par attaque de la Matriarche
+node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés, une capture par attaque de l'Engloutisseuse
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2
