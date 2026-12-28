@@ -21,7 +21,7 @@ await p.type('#nom', 'Essai'); await p.click('#creer'); await p.waitForFunction(
 await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible: true });
 await p.click('#n-choix button'); await p.waitForFunction(() => document.getElementById('niveau').hidden);
 const P = [...srv.salons.salons.values()][0].partie, j = [...P.joueurs.values()][0], g = P.d.episodes.monstres.gardien.charge;
-P.aSpawner = 99; P.spawnT = 1e9; P.mobs = []; await new Promise(r => setTimeout(r, 3500));
+P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9; P.mobs = []; await new Promise(r => setTimeout(r, 3500));
 
 // On arrête le temps de la partie à chaque étape voulue, le temps de prendre la photo
 const step = P.step.bind(P); let stop = null;

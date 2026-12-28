@@ -53,7 +53,7 @@ await pause(500); await photo('03_niveau');
 P.choisir(j.id, j.lv.choix[0]); P.choisir(a.id, a.lv.choix[0]);
 await p.waitForFunction(() => document.getElementById('niveau').hidden);
 j.profil.choix = ['p_fracas', 'p_cri']; j.profil.pouvoirs = ['tourbillon', 'charge', 'fracas', 'cri_de_guerre']; P.recalculer(j);
-P.aSpawner = 99; P.spawnT = 1e9;
+P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
 const soigner = setInterval(() => { for (const o of [j, a]) { o.hp = o.st.pvMax; o.res = 100; } }, 20);
 const placer = () => { Object.assign(j, { x: 470, y: 300, roll: 0, charge: 0, kx: 0, ky: 0, rollCd: 0 }); Object.assign(a, { x: 400, y: 350 }); j.cds.fill(0); P.mobs = []; };
 const pres = { x: 420, y: 170, width: 460, height: 340 };

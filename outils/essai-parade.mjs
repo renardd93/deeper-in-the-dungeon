@@ -27,7 +27,7 @@ for (const perso of PERSOS) {
   await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible: true });
   const P = [...srv.salons.salons.values()].map(s => s.partie).find(P => P?.joueurs.has('e_' + perso)), j = P.joueurs.get('e_' + perso);
   P.choisir(j.id, j.lv.choix[0]); await p.waitForFunction(() => document.getElementById('niveau').hidden);
-  P.aSpawner = 99; P.spawnT = 1e9; P.tuerBoss = () => {};
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9; P.tuerBoss = () => {};
   await p.evaluate(() => { const t = window.__textes = []; new MutationObserver(() => t.push(document.getElementById('parfait').textContent)).observe(document.getElementById('parfait'), { childList: true }); });
   await p.mouse.move(850, 390); await pause(3500);
   const placer = () => { P.mobs = []; Object.assign(j, { x: 480, y: 300, roll: 0, rollCd: 0, kx: 0, ky: 0, inv: 0, hp: j.st.pvMax, res: 60, imm: 0, parade: null }); };

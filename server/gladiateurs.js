@@ -218,8 +218,10 @@ export function gestesVus(P, m) {
 export function traitsVus(P, annonces) {
   for (const m of P.mobs) {
     if (!(m.geste > 0) || !m.g) continue;
-    const c = P.d.episodes.monstres[m.k].gestes[m.g.nom], o = { id: 'm' + m.id, x: r1(m.x), y: r1(m.y), a: r2(m.face), k: r2(1 - m.geste / m.g.duree), v: m.geste <= c.verrou ? 1 : 0 };
-    annonces.push(c.trait ? { ...o, f: 'l', l: c.trait.portee, w: c.trait.rayon * 2, c: 1 } : c.rayon ? { ...o, f: 's', l: c.rayon, o: c.angle } : { ...o, f: 'l', l: c.longueur, w: c.largeur });
+    const c = P.d.episodes.monstres[m.k].gestes[m.g.nom];
+    if (c.trait) continue;      // le filet n'est pas annoncé au sol : seul le geste du rétiaire prévient
+    const o = { id: 'm' + m.id, x: r1(m.x), y: r1(m.y), a: r2(m.face), k: r2(1 - m.geste / m.g.duree), v: m.geste <= c.verrou ? 1 : 0 };
+    annonces.push(c.rayon ? { ...o, f: 's', l: c.rayon, o: c.angle } : { ...o, f: 'l', l: c.longueur, w: c.largeur });
   }
   return {
     tr: P.traits.length ? P.traits.map(a => ({ id: a.id, k: a.k, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })) : undefined,

@@ -75,8 +75,8 @@ Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; 
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
-2. **Vague** : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3), des gladiateurs entrent par les grilles de l'arène (épisode 4).
-3. **Boss** : le Gardien avec des squelettes en renfort, la Matriarche, l'Engloutisseuse avec des noyés en renfort, ou le centaure avec des gladiateurs en renfort (PV adaptés au nombre de joueurs).
+2. **Combat** : le boss entre dès le début, deux secondes après le titre (`delaiBoss`). Pendant qu'on le combat, sa vague arrive peu à peu (`vague` : `nombre`, `intervalle`, `maxEnVie`) : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3), des gladiateurs entrent par les grilles de l'arène (épisode 4).
+3. **Renforts** : une fois la vague épuisée, les renforts du boss prennent le relais (`renforts` ; la Matriarche n'a que ses œufs). Il suffit de vaincre le boss pour gagner. Ses PV s'adaptent au nombre de joueurs.
 4. **Victoire** → épisode suivant (nouveau level up). **Tout le groupe à terre** → on recommence l'épisode.
 
 Un joueur à terre saigne 25 s : un allié peut le relever en restant à côté avec F.
@@ -94,7 +94,7 @@ Après le dernier épisode, l'arène du centaure recommence en plus dur (PV et d
 S'il heurte un mur ou un pilier en chargeant, il reste étourdi un instant : c'est le moment de frapper.
 Réglages : `gardien.charge` dans `data/episodes.json` (`chance` d'être choisie, `degats`, `vitesse`, `preparation` dont `verrou` direction bloquée, `elan` distance au-delà de la cible, `recuperation`, `etourdi`).
 
-**Squelette explosif** (os noircis, braise dans la poitrine) : un squelette sur dix, pendant la vague comme pendant le Gardien. Il court vers un joueur, s'arrête près de lui et saute 0,7 s plus tard. Tué avant, il explose quand même au bout de 0,65 s.
+**Squelette explosif** (os noircis, braise dans la poitrine) : un squelette sur dix, vague et renforts compris. Il court vers un joueur, s'arrête près de lui et saute 0,7 s plus tard. Tué avant, il explose quand même au bout de 0,65 s.
 Le cercle orange au sol montre la zone. L'explosion blesse les joueurs, mais aussi les autres squelettes et le Gardien : à faire sauter au bon endroit.
 Réglages dans `data/episodes.json` : `variante.chance` de l'épisode, et `explosif` dans `monstres` (`explosion` : `rayon`, `degats` aux joueurs, `degatsMonstres`, `meche`, `delaiMort`).
 
@@ -149,7 +149,7 @@ Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui a
 
 | Gladiateur | Arme | Comment le battre |
 | --- | --- | --- |
-| Rétiaire | filet lancé de loin, qui immobilise 1,4 s (on peut encore viser et attaquer), puis trident | sortir de la ligne de visée, ou se cacher derrière une colonne |
+| Rétiaire | filet lancé de loin, qui immobilise 1,4 s (on peut encore viser et attaquer), puis trident | rien ne l'annonce au sol : guetter son geste, faire un écart, ou se cacher derrière une colonne |
 | Hoplomaque | longue lance, frappe tout droit | faire un pas de côté |
 | Mirmillon | épée et grand bouclier : de face, un cinquième des dégâts seulement | l'attaquer de dos, ou de face pendant qu'il frappe. Les tirs perçants et la foudre traversent son bouclier |
 

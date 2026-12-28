@@ -152,7 +152,7 @@ export function creerRendu(scene3d) {
     for (const k of GLADIATEURS) g.add(creerGladiateur(k).gp);
     const c = creerCentaure(); c.maj(0.01, { st: 'tournoie', f: 0, ha: 0, v: 100 }, 0, 0, 1, 5);
     c.maj(0.01, { st: 'moulinet', f: 0, vi: 0, v: 100 }, 0, 0, 1, 5);
-    g.add(c.gp, annonce(), new T3.Mesh(filetGeo(), filetM), sillage(105), creerHache(), new T3.Mesh(eclatG, eclatM), new T3.Mesh(arcG, arcM)); resille({ gp: g, filet: null }); nuage([{ id: 1, x: 0, y: 0, r: 60, t: 1, tt: 2 }], 0, null);
+    g.add(c.gp, annonce(), new T3.Mesh(filetGeo(), filetM), sillage(105), creerHache(), new T3.Mesh(eclatG, eclatM), new T3.Mesh(arcG, arcM)); resille({ gp: g, filet: null }); nuage([{ id: 1, x: 0, y: 0, r: 60, t: 1, tt: 2 }], 0);
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
   function eclairer() {
@@ -632,15 +632,15 @@ export function creerRendu(scene3d) {
   { const v = []; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); v.push(c, 0, s, -s * 0.09, 0, c * 0.09, s * 0.09, 0, -c * 0.09); } eclatG.setAttribute('position', new T3.Float32BufferAttribute(v, 3)); }
   const voluteG = new T3.IcosahedronGeometry(1, 1); voluteG.computeVertexNormals();      // à facettes, comme le reste
   let volutes = null, eclat = null;
-  function nuage(l, t, me) {
+  function nuage(l, t) {
     if (!volutes) { if (!l.length) return; volutes = new T3.InstancedMesh(voluteG, voluteM, VOLUTES * NUAGES); volutes.frustumCulled = false; volutes.renderOrder = 3; sc.add(volutes); }
     let n = 0; const M = new T3.Matrix4(), Q = new T3.Quaternion(), E3 = new T3.Euler(), V = new T3.Vector3(), S = new T3.Vector3();
     for (const z of l.slice(-NUAGES)) {
       const g = graine(z.id * 7 + 3), age = z.tt - z.t, vie = Math.min(1, age / 0.35) * Math.min(1, z.t / 1.4), R = z.r / U;
       for (let i = 0; i < VOLUTES; i++) {
         const a = g() * 6.283, d = Math.sqrt(g()) * R * 0.85, r = g.entre(0.75, 1.35), x = tx(z.x) + Math.cos(a) * d * (1 + age * 0.03), za = tz(z.y) + Math.sin(a) * d * (1 + age * 0.03), y = g.entre(0.35, 1.5) + Math.sin(t * 0.9 + i) * 0.12 + age * 0.06;
-        const loin = me ? Math.min(1, Math.max(0.12, (Math.hypot(x - tx(me.x), za - tz(me.y)) - 2) / 2.5)) : 1, k = r * vie * loin;
-        volutes.setMatrixAt(n++, M.compose(V.set(x, y * (0.4 + 0.6 * loin), za), Q.setFromEuler(E3.set(a + t * 0.25, a * 2 + t * 0.2, i)), S.set(k, k * 0.85, k)));
+        const k = r * vie;      // il reste aussi épais autour des joueurs : on ne s'y voit plus
+        volutes.setMatrixAt(n++, M.compose(V.set(x, y, za), Q.setFromEuler(E3.set(a + t * 0.25, a * 2 + t * 0.2, i)), S.set(k, k * 0.85, k)));
       }
     }
     volutes.count = n; volutes.visible = n > 0; volutes.instanceMatrix.needsUpdate = true;
@@ -1128,7 +1128,7 @@ export function creerRendu(scene3d) {
     if (trace) trace.visible = false;
     if (eclat) eclat.visible = false;
     if (estC) imageCentaure(t, dt, E.b, E, moi);
-    nuage(E.nu || [], t, me);
+    nuage(E.nu || [], t);
     imageTentacules(t, dt, E, surface);
     imageTraits(t, dt, E);
     if (tele) { const s = tele.r / U, col = tele.col || 0xff2a1a; tRing.material.color.setHex(tele.col || 0xff3a2a); tFill.material.color.setHex(col); tL.color.setHex(col); tRing.visible = tFill.visible = true; tRing.position.set(tx(tele.x), 0.05, tz(tele.y)); tRing.scale.setScalar(s); tFill.position.set(tx(tele.x), 0.04, tz(tele.y)); tFill.scale.setScalar(Math.max(0.01, s * tele.k)); tL.position.set(tx(tele.x), 1.5, tz(tele.y)); tL.intensity = 1 + tele.k * 2; }

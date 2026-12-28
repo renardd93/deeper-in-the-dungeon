@@ -57,7 +57,7 @@ await photo('07_relevee');
 for (const { numero, nom } of P.d.episodes.episodes) {
   P.episode = numero; P.mobs = []; P.zones = []; P.boss = null; P.phase = 'niveau';
   for (const o of P.joueurs.values()) { P.genererNiveau(o); P.choisir(o.id, o.lv.choix[0]); }
-  while (P.phase !== 'vague') await pause(50);
+  while (P.phase !== 'entree') await pause(50);
   j.inv = 1e9; P.aSpawner = 0; P.mobs = [];
   for (let i = 0; i < 40 && !(P.boss?.hp < P.boss?.max); i++) await pause(500);
   await pause(1500); await photo(`08_niveau_${numero}`);

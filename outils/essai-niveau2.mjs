@@ -27,7 +27,7 @@ await p.waitForFunction(() => document.getElementById('niveau').hidden);
 const P = [...srv.salons.salons.values()][0].partie, j = [...P.joueurs.values()][0];
 const soigner = setInterval(() => { j.hp = j.st.pvMax; }, 20);      // le joueur ne meurt pas pendant la visite
 await pause(1500); await photo('01_nid');
-await pause(3500); await photo('02_vague');
+await pause(3500); await photo('02_debut'); P.boss = null; P.phase = 'entree'; P.attenteBoss = 0.5;      // l'entrée du boss, de nouveau
 
 P.aSpawner = 0; P.mobs = []; P.fleches = [];
 while (!P.boss) await pause(30);

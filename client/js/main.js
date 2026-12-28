@@ -334,7 +334,7 @@ function echantillonner() {
   };
   fronts.fire = fronts.roll = false; fronts.pw.fill(false); fronts.use = -1;
   envoyer(e);      // avant d'y noter la charge prédite, qui ne concerne que ce navigateur
-  if (p && p.e === 'ok' && srv && ['vague', 'boss', 'victoire'].includes(srv.ph) && etat.stats) {
+  if (p && p.e === 'ok' && srv && ['entree', 'boss', 'victoire'].includes(srv.ph) && etat.stats) {
     p.aim = e.aim;
     // Charge du barbare : prédite comme la roulade, sinon elle partirait avec un temps de retard
     etat.cdCharge -= DT;
@@ -500,8 +500,7 @@ function majHud(E, s) {
   // Bandeau de phase
   const b = $('bandeau');
   let txt = '', cls = '';
-  if (s.ph === 'vague') txt = s.pt < 3 ? `Épisode ${s.ep}\n${ep.nom}` : `${ep.vague.libelle} : ${s.rest}`;
-  if (s.ph === 'vague' && s.pt < 3) cls = 'grand';
+  if (s.ph === 'entree' || s.ph === 'boss' && s.pt < 1) { txt = `Épisode ${s.ep}\n${ep.nom}`; cls = 'grand'; }
   if (s.ph === 'boss' && s.b?.st === 'cri') { txt = ep.boss.furie || ''; cls = 'grand rouge'; }
   if (s.ph === 'victoire') { txt = ep.boss.victoire; cls = 'grand'; }
   if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }

@@ -18,7 +18,7 @@ function crypte({ perso = 'archer', n = 1, eau = 0, x = 480, y = 260, boss = fal
   const P = new Partie(d, { episode: EP.numero, alea: () => 0.5 });
   for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : perso, niveau: 1, choix: [] });
   for (const j of P.joueurs.values()) j.lv.fait = true;
-  P.step(DT); P.aSpawner = 99; P.spawnT = 1e9;
+  P.step(DT); P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   P.eau.n = eau; P.eau.st = eau ? 'haut' : 'bas'; P.eau.t = 1e9;
   for (const j of P.joueurs.values()) { j.inv = 0; j.hp = j.st.pvMax; }
   const j = P.joueurs.get('j0'); Object.assign(j, { x, y, res: j.st.ressourceMax });
@@ -122,7 +122,7 @@ test('noyé : plus rapide dans l\'eau qu\'à pied', () => {
 
 // ---------- Engloutisseuse ----------
 test('Engloutisseuse : elle surgit de la fosse du haut, et chaque personnage peut l\'atteindre depuis le bord de chaque fosse', () => {
-  const { P } = crypte(); P.aSpawner = 0; P.mobs = []; jusqua(P, () => P.boss); assert.equal(P.boss.k, 'pieuvre'); assert.equal(P.boss.max, EP.boss.pv);
+  const { P } = crypte(); P.attenteBoss = 0; jusqua(P, () => P.boss); assert.equal(P.boss.k, 'pieuvre'); assert.equal(P.boss.max, EP.boss.pv);
   jusqua(P, () => P.boss.st === 'guette'); assert.equal(P.boss.z, 0); assert.equal(evs(P, 'gerbe').length, 1);
   for (const perso of PERSOS) for (const [i, f] of AR.fosses.entries()) for (const an of [0, 2, 4]) {
     const { P, j, b } = crypte({ perso, boss: true }); Object.assign(b, { x: f.x, y: f.y, fosse: i });
@@ -225,14 +225,14 @@ test('victoire et reprise : prises, tentacules et encre disparaissent, l\'eau se
   const { P, j, b } = crypte({ boss: true, eau: 1, x: 330, y: 330 }); attaque(P, 'etreinte'); jusqua(P, () => j.prise); j.encre = 3; P.encres.push({ id: 5, x: 400, y: 300, vx: 1, vy: 0, ang: 0, t: 2, mult: 1 });
   P.tuerBoss(); agir(P, 2); assert.equal(j.prise, null); assert.equal(P.tentacules.length + P.encres.length, 0); assert.ok(!(j.encre > 0)); jusqua(P, () => P.phase === 'victoire' && P.eau.n === 0); assert.ok(b.dead > 0 || !P.boss);
   const o = crypte({ boss: true, eau: 1, x: 330, y: 330 }); saisir(o.P, o.j, 'tentacule', { hp: 1 }, G.etreinte, 1); o.j.prise = null; attaque(o.P, 'frappe'); o.j.hp = 1; o.j.inv = 0; o.P.blesserJoueur(o.j, 999, 0, 0);
-  jusqua(o.P, () => o.P.phase === 'vague' && o.P.temps > 1 && !o.P.boss, {}, 900); assert.equal(o.P.tentacules.length, 0); assert.ok(o.P.eau.n < 0.1); assert.equal(o.j.prise, null);
+  jusqua(o.P, () => o.P.phase === 'entree' && o.P.temps > 1 && !o.P.boss, {}, 900); assert.equal(o.P.tentacules.length, 0); assert.ok(o.P.eau.n < 0.1); assert.equal(o.j.prise, null);
 });
 
 test('après la victoire, on passe à l\'épisode suivant sans erreur, et sans eau', () => {
   const { P, j } = crypte({ boss: true, eau: 1 }); P.tuerBoss();
   jusqua(P, () => { P.instantane(); return P.phase === 'niveau'; }, {}, 400);
   assert.equal(P.episode, EP.numero + 1); assert.equal(P.instantane().ea, undefined);
-  P.choisir('j0', j.lv.choix[0]); agir(P, 5); assert.equal(P.phase, 'vague'); assert.equal(P.eau, null);
+  P.choisir('j0', j.lv.choix[0]); agir(P, 5); assert.equal(P.phase, 'entree'); assert.equal(P.eau, null);
 });
 
 test('l\'état envoyé aux joueurs reste léger, et rien du niveau 3 n\'est envoyé dans les autres', () => {

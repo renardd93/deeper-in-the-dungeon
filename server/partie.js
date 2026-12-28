@@ -77,7 +77,7 @@ export class Partie {
 
   // ---------- joueurs ----------
   ajouterJoueur(id, nom, profil, bot = false) {
-    const enCombat = this.phase === 'vague' || this.phase === 'boss';
+    const enCombat = this.phase === 'entree' || this.phase === 'boss';
     const j = {
       id, nom, profil, bot, r: 12, x: 0, y: 0, aim: 0, hp: 1, res: 0, resD: 0, roll: 0, rx: 1, ry: 0, kx: 0, ky: 0,
       inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0, lentK: 0.6, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0,
@@ -202,11 +202,11 @@ export class Partie {
     for (const j of this.joueurs.values()) this.placer(j, i++);
     this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sacs = {}; this.boss = null; this.brisees = 0;
     debutMaree(this);
-    this.attenteBoss = 0;
-    this.phase = 'vague';
+    this.attenteBoss = this.regles.delaiBoss;
+    this.phase = 'entree';
     this.phaseT = 0;
     this.aSpawner = c.vague.nombre + c.vague.parJoueurEnPlus * (n - 1);
-    this.spawnT = 1.5;
+    this.spawnT = 0;
     this.ev.push({ k: 'episode', n: this.episode });
   }
 
@@ -730,13 +730,13 @@ export class Partie {
     stepEncres(this, dt);
     stepTraits(this, dt);
     stepNuages(this, dt);
-    if (this.phase === 'vague' || this.phase === 'boss') this.stepApparitions(dt);
+    if (this.phase === 'entree' || this.phase === 'boss') this.stepApparitions(dt);
     this.stepMobs(dt);
     this.stepBombes(dt);
     this.stepBoss(dt);
     stepPrises(this, dt);
 
-    if ((this.phase === 'vague' || this.phase === 'boss') && this.perdu()) {
+    if ((this.phase === 'entree' || this.phase === 'boss') && this.perdu()) {
       this.phase = 'echec'; this.phaseT = 0;
       this.ev.push({ k: 'phase', phase: 'echec' });
     }
@@ -950,18 +950,18 @@ export class Partie {
   stepApparitions(dt) {
     const c = this.confEpisode(), n = Math.max(1, this.joueurs.size);
     this.spawnT -= dt;
-    if (this.phase === 'vague') {
-      const max = c.vague.maxEnVie + (n - 1);
-      if (this.spawnT <= 0 && this.aSpawner > 0 && this.mobs.length < max) {
-        this.spawnT = c.vague.intervalle; this.aSpawner--; this.apparaitre(c.vague.monstre, c.mult);
+    if (this.phase === 'entree') {      // le temps de lire le titre de l'épisode, puis le boss et les premiers monstres entrent ensemble
+      this.attenteBoss -= dt;
+      if (this.attenteBoss <= 0) { this.attenteBoss = 0; this.creerBoss(c, n); this.spawnT = c.vague.intervalle; }
+    } else if (this.boss && this.boss.dead <= 0) {
+      const r = c.boss.renforts, p = r && this.boss.furie ? { ...r, ...r.furie } : r;
+      if (this.aSpawner > 0) {      // la vague arrive peu à peu pendant le combat ; les renforts prennent le relais une fois qu'elle est épuisée
+        const max = Math.max(c.vague.maxEnVie, p ? p.maxEnVie : 0) + (n - 1);
+        if (this.spawnT <= 0 && this.mobs.length < max) { this.spawnT = c.vague.intervalle; this.aSpawner--; this.apparaitre(c.vague.monstre, c.mult); }
+        return;
       }
-      if (this.aSpawner <= 0 && this.mobs.length === 0) {
-        if (!this.attenteBoss) { this.attenteBoss = 2.5; this.ev.push({ k: 'annonce', t: c.boss.annonce }); }
-        this.attenteBoss -= dt;
-        if (this.attenteBoss <= 0) { this.attenteBoss = 0; this.creerBoss(c, n); }
-      }
-    } else if (this.boss && this.boss.dead <= 0 && c.boss.renforts) {
-      const p = this.boss.furie ? { ...c.boss.renforts, ...c.boss.renforts.furie } : c.boss.renforts, max = p.maxEnVie + (n - 1);
+      if (!p) return;
+      const max = p.maxEnVie + (n - 1);
       if (this.spawnT <= 0 && this.mobs.length < max) { this.spawnT = p.intervalle / (1 + (p.hateParJoueurEnPlus || 0) * (n - 1)); this.apparaitre(p.monstre, c.mult); }
     }
   }
@@ -1222,7 +1222,6 @@ export class Partie {
     const b = this.boss;
     return {
       tick: this.tick, h: r2(this.temps), ph: this.phase, pt: r1(this.phaseT), ep: this.episode, ar: this.arene.id, ca: this.brisees || undefined,
-      rest: this.phase === 'vague' ? this.aSpawner + this.mobs.length : 0,
       j: [...this.joueurs.values()].map(j => ({
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res * 10) / 10, rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),

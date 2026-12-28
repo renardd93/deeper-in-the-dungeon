@@ -21,7 +21,7 @@ await p.goto(`http://localhost:${srv.port}/`);
 await p.click('#creer'); await p.waitForFunction(() => !document.getElementById('salon').hidden);
 await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible: true });
 const P = [...srv.salons.salons.values()][0].partie, j = P.joueurs.get('essai');
-j.lv.fait = true; await pause(600); P.aSpawner = 99; P.spawnT = 1e9; P.mobs = [];
+j.lv.fait = true; await pause(600); P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9; P.mobs = [];
 await p.mouse.move(900, 360); await pause(3000);
 // Relève à chaque image : squelettes debout, corps en train de tomber
 await p.evaluate(() => {

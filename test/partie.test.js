@@ -31,7 +31,7 @@ test('level up : 4 choix, une relance, puis début de l\'épisode quand tout le 
   assert.equal(P.phase, 'niveau', 'on attend le 2e joueur');
   P.choisir('b', P.joueurs.get('b').lv.choix[0]);
   P.step(DT);
-  assert.equal(P.phase, 'vague');
+  assert.equal(P.phase, 'entree');
   assert.equal(a.profil.niveau, 2);
 });
 
@@ -49,7 +49,7 @@ test('les entrées déplacent le joueur, la roulade coûte de l\'endurance', () 
 test('l\'endurance remonte plus vite à l\'arrêt qu\'en marchant', () => {
   const gain = mx => {
     const P = partieA(1), j = P.joueurs.get('j0');
-    P.aSpawner = 99; P.spawnT = 99;
+    P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 99;
     j.res = 0; j.resD = 0;
     for (let i = 1; i <= 30; i++) { P.entree('j0', { seq: i, mx, my: 0, aim: 0 }); P.step(DT); }
     return j.res / j.st.regenRessource;
@@ -63,7 +63,7 @@ test('tir ami : une flèche blesse un allié (dégâts réduits)', () => {
   const a = P.joueurs.get('j0'), b = P.joueurs.get('j1');
   a.x = 300; a.y = 300; b.x = 400; b.y = 300; b.inv = 0; a.inv = 0;
   b.st.regenPV = 0;   // l'anneau de sang, tiré au hasard au level up, fausserait le compte
-  P.mobs = []; P.aSpawner = 99; P.spawnT = 99;
+  P.mobs = []; P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 99;
   P.entree('j0', { seq: 1, aim: 0, fire: true });
   for (let i = 0; i < 15; i++) P.step(DT);
   assert.ok(b.hp < b.st.pvMax, 'l\'allié a perdu des PV');
@@ -73,7 +73,7 @@ test('tir ami : une flèche blesse un allié (dégâts réduits)', () => {
 test('joueur à terre relevé par un allié qui maintient la touche', () => {
   const P = partieA(2);
   const a = P.joueurs.get('j0'), b = P.joueurs.get('j1');
-  P.aSpawner = 99; P.spawnT = 99;
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 99;
   b.inv = 0; P.blesserJoueur(b, 1000, 0, 0);
   assert.equal(b.etat, 'aterre');
   a.x = b.x + 20; a.y = b.y;
@@ -88,7 +88,7 @@ test('mort du groupe : échec puis l\'épisode recommence au même niveau', () =
   P.step(DT);
   assert.equal(P.phase, 'echec');
   for (let i = 0; i < 30 * (d.episodes.regles.delaiEchec + 0.5); i++) P.step(DT);
-  assert.equal(P.phase, 'vague');
+  assert.equal(P.phase, 'entree');
   assert.equal(P.episode, 1);
   assert.ok([...P.joueurs.values()].every(j => j.etat === 'ok' && j.hp === j.st.pvMax));
 });
@@ -122,7 +122,7 @@ test('le Gardien apparaît au centre du pentagramme sans blesser aussitôt un jo
 
 test('pouvoirs : la volée tire plusieurs flèches et part en recharge', () => {
   const P = partieA(1);
-  P.aSpawner = 99; P.spawnT = 99;
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 99;
   const j = P.joueurs.get('j0');
   P.entree('j0', { seq: 1, aim: 0, pw: [true] }); P.step(DT);
   assert.equal(P.fleches.length, j.pv[0].fleches);
@@ -132,7 +132,7 @@ test('pouvoirs : la volée tire plusieurs flèches et part en recharge', () => {
 // ---------- niveau 2 : le nid de la Matriarche ----------
 function nid(n = 1) {
   const P = partieA(n, { episode: 2 });
-  P.aSpawner = 99; P.spawnT = 1e9;
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   return P;
 }
 function avecMatriarche(n = 1) {
@@ -145,10 +145,24 @@ function avecMatriarche(n = 1) {
 }
 const attaquer = (b, st) => { b.st = st; b.tm = b.td = 0.01; };
 
+test('à chaque niveau, le boss entre dès le début ; la vague arrive peu à peu pendant le combat, puis les renforts prennent le relais', () => {
+  for (const c of d.episodes.episodes) for (const n of [1, 3]) {
+    const P = partieA(n, { episode: c.numero }), total = c.vague.nombre + c.vague.parJoueurEnPlus * (n - 1), max = Math.max(c.vague.maxEnVie, c.boss.renforts?.maxEnVie || 0) + n - 1;
+    assert.equal(P.phase, 'entree'); assert.equal(P.boss, null); assert.equal(P.aSpawner, total);
+    const pas = () => { for (const j of P.joueurs.values()) { j.hp = j.st.pvMax; j.inv = 9; } P.boss && (P.boss.hp = P.boss.max); P.step(DT); };
+    for (let i = 0; i < d.episodes.regles.delaiBoss / DT + 2; i++) pas();
+    assert.equal(P.phase, 'boss'); assert.equal(P.boss.k, c.boss.id); assert.equal(P.mobs.length, 0);
+    for (let i = 0; i < (c.vague.intervalle + 0.1) / DT; i++) pas(); assert.equal(total - P.aSpawner, 1, `niveau ${c.numero} : un seul à la fois`);
+    // Monstres tués à mesure : la vague s'épuise, sans dépasser son maximum
+    let i = 0; while (P.aSpawner > 0 && i++ < 9000) { P.oeufs = []; pas(); assert.ok(P.mobs.length <= max); if (i % 45 === 0) P.mobs = []; } assert.equal(P.aSpawner, 0);
+    P.mobs = []; for (i = 0; i < 300; i++) { P.oeufs = []; if (P.boss.k === 'matriarche') P.boss.sac = ['jets', 'plafond']; pas(); } assert.equal(P.mobs.length > 0, !!c.boss.renforts, `renforts, niveau ${c.numero}`);
+  }
+});
+
 test('niveau 2 : l\'arène du nid et ses petites araignées rapides', () => {
   const P = partieA(1, { episode: 2 });
   assert.equal(P.instantane().ar, 'nid');
-  for (let i = 0; i < 60; i++) P.step(DT);
+  for (let i = 0; i < 150; i++) P.step(DT);
   assert.ok(P.mobs.length > 0 && P.mobs.every(m => ['araignee', 'venimeuse'].includes(m.k)));
   const s = d.episodes.monstres;
   assert.ok(s.araignee.vitesse > 2 * s.squelette.vitesse && s.araignee.pv < s.squelette.pv);
@@ -284,7 +298,7 @@ test('victoire sur la Matriarche : œufs, toiles, poison et araignées disparais
 test('nid : les trois toiles au sol ralentissent les joueurs, pas les araignées, dès la vague', () => {
   const vitesse = (episode, x, y, roll) => {
     const P = partieA(1, { episode }), j = P.joueurs.get('j0');
-    P.aSpawner = 99; P.spawnT = 1e9; j.st.vitesse = 175;
+    P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9; j.st.vitesse = 175;
     Object.assign(j, { x, y }); P.step(DT);
     const x0 = j.x;
     for (let i = 1; i <= 6; i++) { P.entree('j0', { seq: i, mx: 1, my: 0, aim: 0, roll }); P.step(DT); }
@@ -423,7 +437,7 @@ function barbares(n = 1, choix = [], opts = {}) {
   for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : 'barbare', niveau: 1, choix: i ? [] : [...choix] });
   for (const j of P.joueurs.values()) j.lv.fait = true;
   P.step(DT);
-  P.aSpawner = 99; P.spawnT = 1e9;
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   for (const j of P.joueurs.values()) j.inv = 0;
   return { P, j: P.joueurs.get('j0') };
 }
@@ -502,7 +516,7 @@ function mages(n = 1, opts = {}, pouvoirs = []) {
   for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : 'mage', niveau: 1, choix: [], pouvoirs: i ? [] : pouvoirs });
   for (const j of P.joueurs.values()) j.lv.fait = true;
   P.step(DT);
-  P.aSpawner = 99; P.spawnT = 1e9;
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   for (const j of P.joueurs.values()) j.inv = 0;
   return { P, j: P.joueurs.get('j0'), cible: (x, y, k = 'squelette') => { const m = P.ajouterMob(k, x, y); m.hp = m.max = 1e5; m.cd = 1e9; return m; } };
 }
@@ -626,7 +640,7 @@ function paladins(n = 1, opts = {}, choix = [], autre = 'archer') {
   for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? autre : 'paladin', niveau: 1, choix: i ? [] : [...choix], pouvoirs: i ? [] : [...PALADIN] });
   for (const j of P.joueurs.values()) j.lv.fait = true;
   P.step(DT);
-  P.aSpawner = 99; P.spawnT = 1e9;
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   for (const j of P.joueurs.values()) j.inv = 0;
   return { P, j: P.joueurs.get('j0'), a: P.joueurs.get('j1'), b: P.joueurs.get('j2'), cible: (x, y, k = 'squelette') => { const m = P.ajouterMob(k, x, y); m.hp = m.max = 1e5; m.cd = 1e9; return m; } };
 }
@@ -651,7 +665,7 @@ test('paladin : le marteau qui touche soigne l\'allié blessé le plus proche, o
 test('attaque de base : chaque coup affiché par le navigateur compte, même si le serveur a du retard ou que les entrées arrivent groupées', () => {
   for (const perso of Object.keys(d.personnages)) for (const parTick of [1, 26 / 30, 1.2]) {
     const P = new Partie(d); P.ajouterJoueur('j0', 'J', { perso, niveau: 1, choix: [] }).lv.fait = true; P.step(DT);
-    P.aSpawner = 99; P.spawnT = 1e9; const j = P.joueurs.get('j0');
+    P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9; const j = P.joueurs.get('j0');
     // Le navigateur : une entrée par période, un clic d'une seule période dès que sa propre recharge est finie
     let cd = 0, gestes = 0, coups = 0, seq = 0, du = 0;
     while (gestes < 12) {
@@ -678,7 +692,7 @@ test('paladin : la charge arrête de face jets, flèches et boules de feu ; aill
   for (const quoi of ['jet', 'fleche']) { const r = essai(Math.PI / 2, quoi); assert.ok(!r.pare && r.perte > 0, quoi + ' de côté'); }
   // Pas invincible au contact, mais les coups sont réduits de moitié (et de l'armure de son aura)
   const { P, j } = paladins(); Object.assign(j, { x: 480, y: 280 }); agir(P, 1, { roll: true, mx: 1 }); const hp = j.hp;
-  P.blesserJoueur(j, 40, 0, 0); presque(hp - j.hp, 40 * c.degatsRecus / 1.2);
+  P.blesserJoueur(j, 40, 0, 0); presque(hp - j.hp, 40 * c.degatsRecus / (1 + d.pouvoirs.passifs.aura_sacree.armure / 100));
   // Même distance pour le serveur et la prédiction du navigateur, piliers compris ; englué, il ne charge pas
   const q = { x: 200, y: 185, r: 12, roll: 0, rollCd: 0, charge: 0, kx: 0, ky: 0, res: 100, resD: 0, lent: 0, imm: 0 }, S = paladins(); Object.assign(S.j, { x: 200, y: 185 });
   for (let i = 0; i < 15; i++) { bougerJoueur(q, { mx: 1, my: 0, aim: 0, roll: !i }, DT, S.j.st, ARENES.arene_ep1); agir(S.P, 1, { mx: 1, roll: !i }); }
@@ -795,7 +809,7 @@ function duel(perso, opts = {}, n = 1) {
   const P = new Partie(d, { alea: () => 0.5, ...opts });
   for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : perso, niveau: 1, choix: [] });
   for (const j of P.joueurs.values()) j.lv.fait = true;
-  P.step(DT); P.aSpawner = 99; P.spawnT = 1e9;
+  P.step(DT); P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   for (const j of P.joueurs.values()) j.inv = 0;
   const j = P.joueurs.get('j0'); Object.assign(j, { x: 400, y: 300, res: 50 });
   return { P, j, a: P.joueurs.get('j1') };

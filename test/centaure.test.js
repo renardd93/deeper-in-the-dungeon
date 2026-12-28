@@ -18,7 +18,7 @@ function arene({ perso = 'archer', n = 1, x = 480, y = 280, boss = false, alea =
   const P = new Partie(d, { episode: EP.numero, alea });
   for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : perso, niveau: 1, choix: [] });
   for (const j of P.joueurs.values()) j.lv.fait = true;
-  P.step(DT); P.aSpawner = 99; P.spawnT = 1e9;
+  P.step(DT); P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   for (const j of P.joueurs.values()) { j.inv = 0; j.hp = j.st.pvMax; }
   const j = P.joueurs.get('j0'); Object.assign(j, { x, y, res: j.st.ressourceMax });
   if (n > 1) Object.assign(P.joueurs.get('j1'), { x: 480, y: 590 });
@@ -60,7 +60,7 @@ test('vague : les trois gladiateurs sont tirés au sac, aucun type n\'est oubli�
 test('rétiaire : son filet immobilise, on peut toujours attaquer, puis un répit évite d\'être repris', () => {
   const { P, j } = arene({ x: 300, y: 280 }), m = gladiateur(P, 'retiaire', 470, 280), f = M.retiaire.gestes.filet;
   m.g = { nom: '', duree: 1, repos: 0, filet: 0, sens: 1 };
-  jusqua(P, () => m.geste > 0); assert.equal(m.g.nom, 'filet'); assert.ok(P.instantane().an.some(z => z.f === 'l' && z.c));
+  jusqua(P, () => m.geste > 0); assert.equal(m.g.nom, 'filet'); assert.equal(P.instantane().an, undefined, 'aucune visée au sol : seul son geste prévient'); assert.equal(P.instantane().m[0].gk, 'filet');
   jusqua(P, () => P.traits.length); assert.equal(P.instantane().tr[0].k, 'filet');
   jusqua(P, () => j.imm > 0); assert.equal(evs(P, 'filet')[0].id, 'j0'); assert.ok(j.hp < j.st.pvMax && j.hp >= j.st.pvMax - f.trait.degats);
   P.mobs = []; const x = j.x; agir(P, 20, { mx: 1, fire: true }); assert.ok(Math.abs(j.x - x) < 0.01, 'il ne bouge pas'); assert.ok(P.fleches.length, 'il tire encore');
@@ -146,7 +146,7 @@ test('arc : quatre flèches seul, deux de plus par allié, arrêtées par les co
     const { P, j, b } = arene({ n, boss: true, x: 480, y: 420 }); attaque(P, 'arc');
     for (let i = 0; i < 400 && b.st !== 'trot'; i++) { for (const q of P.joueurs.values()) q.hp = q.st.pvMax; P.step(DT); }
     assert.equal(evs(P, 'lance').length, G.arc.nombre + G.arc.parJoueurEnPlus * (n - 1)); if (n === 1) assert.ok(evs(P, 'phit').length, 'immobile, on est touché');
-    const p = AR.piliers[2]; P.traits = []; P.boss = null; P.phase = 'vague'; j.hp = j.st.pvMax; Object.assign(j, { x: p.x, y: p.y + 60, inv: 0 });
+    const p = AR.piliers[2]; P.traits = []; P.boss = null; P.phase = 'entree'; j.hp = j.st.pvMax; Object.assign(j, { x: p.x, y: p.y + 60, inv: 0 });
     lancerTrait(P, 'fleche', { x: p.x, y: p.y - 80 }, Math.PI / 2, 0, G.arc.trait, 1); agir(P, 30); assert.equal(j.hp, j.st.pvMax); assert.equal(P.traits.length, 0);
   }
 });
@@ -310,7 +310,7 @@ test('à plusieurs : une attaque de plus avant de souffler à partir de trois jo
   const R = EP.boss.renforts;
   for (const [n, plus] of [[1, 0], [2, 0], [3, 1], [4, 1]]) {
     const { P, b } = arene({ n, boss: true }); Object.assign(b, { st: 'tournoie', tm: 0.001, td: 1, suite: 1 }); P.step(DT); assert.equal(b.st, 'trot'); assert.equal(b.suite, G.attaques + plus);
-    P.spawnT = 0; P.step(DT); assert.equal(P.mobs.length, 1); assert.ok(Math.abs(P.spawnT - R.intervalle / (1 + R.hateParJoueurEnPlus * (n - 1))) < 0.01);
+    P.aSpawner = 0; P.spawnT = 0; P.step(DT); assert.equal(P.mobs.length, 1); assert.ok(Math.abs(P.spawnT - R.intervalle / (1 + R.hateParJoueurEnPlus * (n - 1))) < 0.01);
   }
 });
 

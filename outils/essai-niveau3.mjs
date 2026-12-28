@@ -27,7 +27,7 @@ await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible
 await p.waitForFunction(() => document.getElementById('niveau').hidden);
 const P = [...srv.salons.salons.values()][0].partie, j = [...P.joueurs.values()][0];
 const soigner = setInterval(() => { j.hp = j.st.pvMax; }, 20);      // le joueur ne meurt pas pendant la visite
-if (partie('a')) { await pause(1500); await photo('01_crypte'); await pause(3500); await photo('02_vague'); }
+if (partie('a')) { await pause(1500); await photo('01_crypte'); await pause(3500); await photo('02_debut'); P.boss = null; P.phase = 'entree'; P.attenteBoss = 1e9; }      // les noyés seuls d'abord
 
 // Marée haute, puis un noyé qui agrippe
 const maree = (n, st = n > 0.5 ? 'haut' : 'bas') => { P.eau.n = n; P.eau.st = st; P.eau.t = 99; };
@@ -39,7 +39,7 @@ while (!n.geste) await pause(5); await pause(250); await photo('05_noye_bras');
 await pause(700); await photo('06_agrippe'); n.hp = 0; await pause(350); await photo('07_noye_mort');
 }
 
-place(480, 330); maree(0); P.aSpawner = 0;
+place(480, 330); maree(0); P.aSpawner = 0; P.attenteBoss = 0;
 while (!P.boss) await pause(30);
 await pause(1000); await photo('08_surgit'); await pause(900); await photo('09_guette');
 const b = P.boss;

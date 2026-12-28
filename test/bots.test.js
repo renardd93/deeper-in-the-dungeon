@@ -21,8 +21,8 @@ function groupe(bots, { episode = 1, alea = hasard(5), boss = false } = {}) {
   const j = P.ajouterJoueur('j', 'Alice', profil('archer'));
   const b = bots.map((perso, i) => P.ajouterJoueur('b' + i, 'Bot ' + i, profil(perso), true));
   P.choisir('j', j.lv.choix[0]); P.step(DT);
-  assert.equal(P.phase, 'vague');
-  P.aSpawner = 99; P.spawnT = 1e9;
+  assert.equal(P.phase, 'entree');
+  P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   if (P.eau) P.eau.t = 1e9;
   if (boss) { P.creerBoss(P.confEpisode(), 1); P.spawnT = 1e9; }
   for (const o of P.joueurs.values()) { o.inv = 0; o.hp = o.st.pvMax; }
@@ -38,7 +38,7 @@ test('un bot choisit seul ses récompenses, le groupe n\'attend que les joueurs'
   assert.equal(P.phase, 'niveau', 'la joueuse n\'a pas encore choisi');
   for (const b of P.joueurs.values()) if (b.bot) { assert.equal(b.profil.niveau, 2); assert.equal(b.profil.choix.length, 1); }
   P.choisir('j', j.lv.choix[0]); P.step(DT);
-  assert.equal(P.phase, 'vague');
+  assert.equal(P.phase, 'entree');
 });
 
 test('un bot rattrape le nombre de récompenses de l\'hôte, avec des pouvoirs de son personnage', () => {
@@ -136,13 +136,13 @@ test('un bot libère une alliée : cocon, noyé qui l\'agrippe, corde du centaur
 test('la partie est perdue quand il ne reste que des bots, pas tant qu\'ils peuvent relever la joueuse', () => {
   const { P, j, b: [b] } = groupe(['archer']);
   Object.assign(j, { x: 480, y: 470 }); Object.assign(b, { x: 200, y: 200 });
-  P.blesserJoueur(j, 1e4, j.x, j.y); P.step(DT); assert.equal(P.phase, 'vague');
+  P.blesserJoueur(j, 1e4, j.x, j.y); P.step(DT); assert.equal(P.phase, 'entree');
   j.etat = 'mort'; P.step(DT); assert.equal(P.phase, 'echec');
   // L'épisode recommence avec tout le monde
-  assert.ok(jusqua(P, () => P.phase === 'vague', R.delaiEchec + 1)); assert.ok([...P.joueurs.values()].every(o => o.etat === 'ok'));
+  assert.ok(jusqua(P, () => P.phase === 'entree', R.delaiEchec + 1)); assert.ok([...P.joueurs.values()].every(o => o.etat === 'ok'));
   // Deux joueuses : l'une est morte, l'autre joue encore
   const q = groupe(['archer']); q.P.ajouterJoueur('k', 'Bob', profil('mage')).etat = 'mort';
-  q.P.step(DT); assert.equal(q.P.phase, 'vague');
+  q.P.step(DT); assert.equal(q.P.phase, 'entree');
   q.P.retirerJoueur('j'); q.P.step(DT); assert.equal(q.P.phase, 'echec');
 });
 
@@ -209,7 +209,7 @@ test('salon : l\'hôte ajoute, change et retire des bots, un ami prend leur plac
     const P = srv.salons.salons.get(code).partie, bots = [...P.joueurs.values()].filter(j => j.bot);
     assert.equal(bots.length, 2); assert.ok(bots.every(j => j.profil.choix.length >= 2));
     a.envoyer({ t: 'choix', id: ea.moi.lv.c[0] }); b.envoyer({ t: 'choix', id: eb.moi.lv.c[0] });
-    await a.attendre(m => m.t === 's' && m.ph === 'vague');
+    await a.attendre(m => m.t === 's' && m.ph === 'entree');
     a.envoyer({ t: 'ajouterBot' }); a.envoyer({ t: 'retirerBot', id: bots[0].id });      // sans effet pendant la partie
 
     // Carole arrive en plein combat : elle remplace un bot, debout

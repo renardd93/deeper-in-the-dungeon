@@ -28,7 +28,8 @@ await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible
 await p.waitForFunction(() => document.getElementById('niveau').hidden);
 const P = [...srv.salons.salons.values()][0].partie, j = [...P.joueurs.values()][0];
 const soigner = setInterval(() => { j.hp = j.st.pvMax; }, 20);      // le joueur ne meurt pas pendant la visite
-if (partie('a')) { await pause(1500); await photo('01_arene'); await pause(3500); await photo('02_vague'); }
+if (partie('a')) { await pause(1500); await photo('01_arene'); await pause(3500); await photo('02_debut'); }
+if (partie('a')) { P.boss = null; P.phase = 'entree'; P.attenteBoss = 1e9; }      // gladiateurs seuls d'abord
 
 const place = (x, y) => { Object.assign(j, { x, y, kx: 0, ky: 0, imm: 0, repit: 0, inv: 0 }); P.mobs = []; P.traits = []; P.aSpawner = 0; };
 const viser = async (x, y) => { const q = await p.evaluate((x, y) => window.__jeu.rendu.versEcran(x, y, 1.1), x, y); await p.mouse.move(q.x, q.y); };
@@ -43,6 +44,7 @@ r.hp = 0; await pause(420); await photo('12_retiaire_mort');
 }
 
 place(480, 420);
+P.attenteBoss = 0;
 while (!P.boss) await pause(30);
 await pause(500); await photo('13_entree'); await pause(500); await photo('14_entree');
 const b = P.boss;

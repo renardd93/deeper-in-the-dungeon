@@ -47,7 +47,7 @@ verifier(await p.$eval('#n-choix', e => /mana/i.test(e.textContent) && !/enduran
 P.choisir(j.id, 'fiole_endurance'); P.choisir(a.id, a.lv.choix[0]);
 await p.waitForFunction(() => document.getElementById('niveau').hidden);
 j.profil.pouvoirs = ['boule_de_feu', 'nova_de_givre', 'chaine_eclairs', 'meteore']; P.recalculer(j);
-P.aSpawner = 99; P.spawnT = 1e9;
+P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
 
 // ---------- gestes et pouvoirs ----------
 let soin = true;

@@ -45,7 +45,7 @@ verifier(await p.$eval('#n-choix', e => /mana/i.test(e.textContent) && !/enduran
 P.choisir(j.id, 'fiole_endurance'); P.choisir(a.id, a.lv.choix[0]);
 await p.waitForFunction(() => document.getElementById('niveau').hidden);
 j.profil.pouvoirs = ['sol_consacre', 'bouclier_sacre', 'marteau_de_lumiere', 'defi']; P.recalculer(j);
-P.aSpawner = 99; P.spawnT = 1e9;
+P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
 
 // ---------- gestes et pouvoirs ----------
 const pres = { x: 420, y: 170, width: 460, height: 340 };

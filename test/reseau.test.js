@@ -67,7 +67,7 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     b.envoyer({ t: 'choix', id: sb.moi.lv.c[1] });
     const prof = await a.attendre(m => m.t === 'profil');
     assert.equal(prof.profil.niveau, 3); assert.equal(prof.profil.perso, 'barbare');
-    await a.attendre(m => m.t === 's' && m.ph === 'vague');
+    await a.attendre(m => m.t === 's' && m.ph === 'entree');
 
     // Alice marche vers l'est pendant ~1 s : le serveur accuse réception et la position change
     const x0 = a.recus.filter(m => m.t === 's').at(-1).j.find(j => j.id === 'pa').x;
@@ -78,7 +78,8 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     // Bob voit Alice au même endroit
     const vuParB = await b.attendre(m => m.t === 's' && m.tick >= s.tick);
     assert.ok(Math.abs(vuParB.j.find(j => j.id === 'pa').x - x1) < 1);
-    // Les squelettes apparaissent
+    // Le Gardien et les squelettes apparaissent
+    await a.attendre(m => m.t === 's' && m.b, 4000);
     await a.attendre(m => m.t === 's' && m.m.length > 0, 4000);
 
     // Reconnexion : Bob se déconnecte puis revient avec le même profil et garde sa place
@@ -87,7 +88,7 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     const b2 = client(srv.port); await b2.ouvert;
     b2.envoyer({ t: 'rejoindre', code, profil: { id: 'pb', nom: 'Bob' } });
     await b2.attendre(m => m.t === 'debut');
-    await b2.attendre(m => m.t === 's' && m.ph === 'vague');
+    await b2.attendre(m => m.t === 's' && m.ph === 'boss');
 
     // Départ volontaire : la place de Bob est libérée tout de suite, Alice continue, puis Bob ouvre un autre salon
     b2.envoyer({ t: 'quitter' });

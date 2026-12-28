@@ -410,7 +410,7 @@ function jouer(P, j, l, dt) {
   const ia = j.ia, corps = auCorps(P, j), s = j.st, at = attaqueDe(P, j), e = { seq: ++ia.seq, mx: 0, my: 0, aim: j.aim, fire: false, roll: false, pw: [], use: -1, rel: true, ax: 0, ay: 0 };
   // Emballé ou agrippé : il martèle l'esquive, environ six fois par seconde (sans effet si seul un allié peut le libérer)
   if (j.cocon) { e.roll = P.tick % 5 === 0; return e; }
-  const vus = percus(P, j, ia, l), combat = P.phase === 'vague' || P.phase === 'boss';
+  const vus = percus(P, j, ia, l), combat = P.phase === 'entree' || P.phase === 'boss';
   const c = combat ? choisirCible(P, j, ia) : null;
   ia.cible = c && c.cle;
   if ((ia.erreurT -= dt) <= 0) { ia.erreurT = P.rnd(0.2, 0.5); ia.erreur = (P.alea() * 2 - 1) * P.d.bots.visee; }
