@@ -1,6 +1,6 @@
 // Arène du niveau 4 : un amphithéâtre gallo-romain en fin d'après-midi. Construite en code (même ovale, mêmes colonnes et mêmes
 // portes que shared/arene.js) : piste de sable, podium en petit appareil à bandes de brique, grilles qui se lèvent quand un
-// gladiateur entre, gradins et public.
+// gladiateur entre, gradins et public. Les colonnes basculent et se brisent quand le centaure les heurte.
 //
 // Le podium et les gradins sont bas du côté de la caméra (au sud) et montent vers le nord : ils ne cachent jamais la piste.
 
@@ -135,9 +135,11 @@ export function creerAmphi() {
   }
 
   // ---------- colonnes ----------
-  // Celles du nord sont entières ; celles du sud, plus proches de la caméra, sont brisées pour ne cacher personne
-  AR.piliers.forEach((q, i) => {
-    const x = tx(q.x), z = tz(q.y), r = q.r / U, nord = q.y < O.y, h = nord ? 4.6 : [0, 0, 1.7, 2.1][i], n = 20, l = [];
+  // Celles du nord sont entières ; celles du sud, plus proches de la caméra, sont brisées pour ne cacher personne.
+  // Chacune a ses propres maillages, construits autour de son pied : le centaure peut les renverser
+  const colonnes = AR.piliers.map((q, i) => {
+    const pierre = new Forme(graine(70 + i), 0.1), divers = new Forme(graine(80 + i), 0.1), gravats = new Forme(graine(90 + i), 0.12);
+    const x = 0, z = 0, r = q.r / U, nord = q.y < O.y, h = nord ? 4.6 : [0, 0, 1.7, 2.1][i], n = 20, l = [];
     pave(pierre, x - r, -0.05, z - r, x + r, 0.22, z + r, C.pierre2); pierre.tige([x, 0.2, z], [x, 0.42, z], r * 0.98, r * 0.86, C.pierre3, { cotes: 14 });
     for (let k = 0; k <= 5; k++) l.push(Array.from({ length: n + 1 }, (_, a) => { const b = a % n, t = -b / n * TOUR, rr = r * (0.8 - k * 0.018) * (b % 2 ? 0.9 : 1); return [x + Math.cos(t) * rr, 0.4 + k / 5 * h + (k === 5 && !nord ? 0.35 * Math.sin(b * 0.9 + i) : 0), z + Math.sin(t) * rr]; }));
     pierre.nappe(l, () => (al() < 0.3 ? C.pierre : C.pierre3));
@@ -149,12 +151,24 @@ export function creerAmphi() {
     } else { pierre.boule([x, 0.3 + h, z], r * 0.7, [1, 0.35, 1], C.pierre2, { bosse: 0.3 }); for (let k = 0; k < 4; k++) { const a = al() * TOUR; pierre.boule([x + Math.cos(a) * r * 1.15, 0.05, z + Math.sin(a) * r * 1.15], al.entre(0.14, 0.26), [1.2, 0.8, 1], C.pierre, { detail: 0, ry: a }); } }
     // Guirlande de bronze et marque de coups
     for (let k = 0; k < 12; k++) { const t = k / 12 * TOUR; divers.boule([x + Math.cos(t) * r * 0.82, 1.1 + 0.08 * Math.sin(k * 2.6), z + Math.sin(t) * r * 0.82], 0.09, [1, 1.1, 1], C.bronze, { detail: 0 }); }
+    // Ce qu'il en reste : des morceaux à demi enfouis, assez plats pour qu'on voie bien qu'on peut marcher dessus. Elle tombe vers les x positifs
+    const long = nord ? h + 1.4 : h + 0.4;
+    for (let k = 0; k < (nord ? 34 : 20); k++) { const d = al() * long, l = r * (1.15 - 0.5 * d / long), g = al.entre(0.12, 0.34); gravats.boule([d - r * 0.4, -0.02, al.entre(-l, l)], g, [1.25, al.entre(0.18, 0.32), 1], [C.pierre, C.pierre2, C.pierre3][k % 3], { detail: 0, ry: al() * TOUR }); }
+    for (let k = 0; k < 9; k++) { const a = k / 9 * TOUR + al.entre(-0.2, 0.2); gravats.boule([Math.cos(a) * r * 0.85, -0.02, Math.sin(a) * r * 0.85], al.entre(0.2, 0.32), [1.2, 0.22, 1], C.pierre2, { detail: 0, ry: a }); }
+    return { q, r, long, formes: [pierre, divers, gravats], etat: 0, t: 0, ang: 0, impact: null };
   });
 
   // ---------- maillages ----------
   const std = (col, o = {}) => { const m = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95, metalness: 0, side: T3.DoubleSide, ...o }); m.color.setScalar(col); return m; };
   const maille = (f, m, ombre = true) => { const o = new T3.Mesh(f.finir(), m); o.castShadow = ombre; o.receiveShadow = true; o.frustumCulled = false; gp.add(o); return o; };
   maille(sol, std(1), false); maille(pierre, std(1)); maille(divers, std(1.15, { roughness: 0.75 }));
+  const colPierre = std(1), colDivers = std(1.15, { roughness: 0.75 });
+  for (const c of colonnes) {
+    c.pied = new T3.Group(); c.pied.position.set(tx(c.q.x), 0, tz(c.q.y)); gp.add(c.pied);
+    c.fut = new T3.Group(); c.pied.add(c.fut);
+    const [a, b, g] = c.formes.map((f, i) => { const o = new T3.Mesh(f.finir(), i === 1 ? colDivers : colPierre); o.castShadow = i < 2; o.receiveShadow = true; o.frustumCulled = false; return o; });
+    c.fut.add(a, b); c.gravats = g; g.visible = false; c.pied.add(g); c.formes = null;
+  }
   const flammes = maille(feu, new T3.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), false); flammes.receiveShadow = false;
 
   // ---------- public ----------
@@ -186,12 +200,34 @@ export function creerAmphi() {
   function ouvrir(x, y) { let b = null, bd = 1e9; for (const g of grilles) { const d = Math.hypot(g.x - x, g.y - y); if (d < bd) { bd = d; b = g; } } if (b) b.up = b === grilles[0] ? 2.6 : 1.6; }
   /** La foule s'enflamme, puis se calme */
   function acclamer(k) { ferveur.value = Math.max(ferveur.value, k); }
+  const AXE = new T3.Vector3();
+  /** La colonne i tombe dans la direction ang ; impact(x, z, longueur, ang) est appelé quand elle touche le sol */
+  function briser(i, ang, impact) {
+    const c = colonnes[i];
+    if (!c || c.etat === 2 || c.etat === 1 && c.impact) return;
+    Object.assign(c, { ang, impact }); if (!c.etat) { c.etat = 1; c.t = 0; }
+  }
+  /** Colonnes renversées d'après le serveur (un bit chacune) : elles se relèvent toutes au début d'un épisode */
+  function colonnesBrisees(bits, tout) {
+    colonnes.forEach((c, i) => {
+      if (!(bits >> i & 1)) { if (c.etat) { c.etat = 0; c.impact = null; c.fut.visible = true; c.fut.rotation.set(0, 0, 0); c.fut.position.set(0, 0, 0); c.gravats.visible = false; } }
+      else if (!c.etat) { briser(i, 0, null); if (tout) c.t = 1; }
+    });
+  }
+  function tomber(c, dt) {
+    c.t += dt; const k = Math.min(1, c.t / (c.long > 4 ? 0.6 : 0.38));      // une colonne entière met plus longtemps à tomber
+    AXE.set(Math.sin(c.ang), 0, -Math.cos(c.ang)); c.fut.quaternion.setFromAxisAngle(AXE, k * k * 1.5); c.fut.position.set(Math.cos(c.ang) * k * c.r * 0.5, -0.5 * k * k, Math.sin(c.ang) * k * c.r * 0.5);
+    if (k < 1) return;
+    c.etat = 2; c.fut.visible = false; c.gravats.visible = true; c.gravats.rotation.y = -c.ang;
+    if (c.impact) c.impact(c.pied.position.x, c.pied.position.z, c.long, c.ang);
+  }
   let avant = null;
   function maj(t) {
     const dt = avant === null ? 0 : Math.min(0.1, Math.max(0, t - avant)); avant = t;
     temps.value = t % 1000; ferveur.value = Math.max(0.12, ferveur.value - dt * 0.45);
+    for (const c of colonnes) if (c.etat === 1) tomber(c, dt);
     for (const g of grilles) { g.up -= dt; g.k += ((g.up > 0 ? 1 : 0) - g.k) * Math.min(1, dt * (g.up > 0 ? 9 : 5)); g.o.position.y = 0.1 + g.k * g.haut; g.o.scale.y = 1 - g.k * 0.75; }
     flammes.material.color.setScalar(1.15 + 0.15 * Math.sin(t * 9) + 0.1 * Math.sin(t * 23));
   }
-  return { gp, maj, ouvrir, acclamer };
+  return { gp, maj, ouvrir, acclamer, briser, colonnesBrisees };
 }

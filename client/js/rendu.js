@@ -146,12 +146,13 @@ export function creerRendu(scene3d) {
     T.maj(1, 0, { k: 'frappe', st: 'pose', a: 0, l: 200, la: 20, t: 1, td: 1, hp: 1, s: 1 }, 0, 0, 0, null);
     g.add(T.m, a, creerNoye().gp, new T3.Mesh(boulG, encreM), new T3.Mesh(boulG, flaqueM));
   }
+  const arcG = new T3.RingGeometry(2.75, 3.0, 28, 1, -0.8, 1.6).rotateX(-Math.PI / 2), arcM = new T3.MeshBasicMaterial({ color: 0xffc860, transparent: true, depthWrite: false, toneMapped: false });
   function chaufferAmphi(g) {
     if (!centaure) { centaure = creerCentaure(); sc.add(centaure.gp); }
     for (const k of GLADIATEURS) g.add(creerGladiateur(k).gp);
     const c = creerCentaure(); c.maj(0.01, { st: 'tournoie', f: 0, ha: 0, v: 100 }, 0, 0, 1, 5);
     c.maj(0.01, { st: 'moulinet', f: 0, vi: 0, v: 100 }, 0, 0, 1, 5);
-    g.add(c.gp, annonce(), new T3.Mesh(filetGeo(), filetM), sillage(105), creerHache(), new T3.Mesh(eclatG, eclatM)); resille({ gp: g, filet: null }); nuage([{ id: 1, x: 0, y: 0, r: 60, t: 1, tt: 2 }], 0, null);
+    g.add(c.gp, annonce(), new T3.Mesh(filetGeo(), filetM), sillage(105), creerHache(), new T3.Mesh(eclatG, eclatM), new T3.Mesh(arcG, arcM)); resille({ gp: g, filet: null }); nuage([{ id: 1, x: 0, y: 0, r: 60, t: 1, tt: 2 }], 0, null);
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
   function eclairer() {
@@ -861,6 +862,13 @@ export function creerRendu(scene3d) {
       case 'corde': burst('corde', e.x, e.y, 1.6, 30, 1, 5, 1, 5, 0.4, 0.9, 0.6, 1.1, -10); ring(e.x, e.y, 40, 0xffe080); break;
       case 'ricoche': burst('spark', e.x, e.y, 1.3, 22, 2, 7, 0, 4, 0.2, 0.5, 0.5, 1, -9); burst('stone', e.x, e.y, 1.2, 14, 1, 4, 1, 4, 0.5, 0.9, 0.7, 1.3, -14); secousse = Math.max(secousse, 7); break;
       case 'rattrape': burst('spark', e.x, e.y, 2.8, 12, 1, 4, 0, 3, 0.15, 0.35, 0.5, 0.8, -7); break;
+      case 'signal': ring(e.x, e.y, 30, 0xff7a50); ring(e.x, e.y, 16, 0xff7a50); burst('spark', e.x, e.y, 2.6, 14, 0.5, 2.5, 1, 4, 0.25, 0.5, 0.5, 1, -6); break;
+      case 'essouffle': sable(tx(e.x), tz(e.y), 30, 1.8); ring(e.x, e.y, 70, VIOLET); decors.amphitheatre?.acclamer(1.2); break;
+      case 'colonne': secousse = Math.max(secousse, 12); burst('stone', e.x, e.y, 1, 26, 1, 6, 2, 7, 0.5, 1.1, 0.8, 1.8, -17); sable(tx(e.x), tz(e.y), 24, 1.8); decors.amphitheatre?.acclamer(1.2);
+        decors.amphitheatre?.briser(e.i, e.ang, (x, z, l, a) => {      // elle touche le sol : éclats et poussière sur toute sa longueur
+          for (let i = 0; i < 60; i++) { const d = rnd(0, l), q = rnd(-1, 1), k = i % 3; part(k ? 'sable' : 'stone', x + Math.cos(a) * d - Math.sin(a) * q, rnd(0.1, 0.9), z + Math.sin(a) * d + Math.cos(a) * q, -Math.sin(a) * q * rnd(2, 6), rnd(1.5, k ? 4 : 7), Math.cos(a) * q * rnd(2, 6), rnd(0.4, 1), k ? rnd(1.2, 2.6) : rnd(0.8, 2), k ? -7 : -17); }
+          secousse = Math.max(secousse, 15);
+        }); break;
       case 'hache': ring(e.x, e.y, e.r, 0xffb060); sable(tx(e.x), tz(e.y), 16, 1.4); secousse = Math.max(secousse, 7); break;
       case 'elance': sable(tx(e.x), tz(e.y), 26, 1.9); ring(e.x, e.y, 44, 0xffd090); secousse = Math.max(secousse, 8); break;
       case 'derape': for (let i = 0; i < 28; i++) { const q = e.ang + rnd(-0.7, 0.7), v = rnd(2, 8); part('sable', tx(e.x) + rnd(-0.8, 0.8), 0.15, tz(e.y) + rnd(-0.8, 0.8), Math.cos(q) * v, rnd(1, 4), Math.sin(q) * v, rnd(0.4, 0.8), rnd(0.8, 1.8), -9); } secousse = Math.max(secousse, 6); break;
@@ -911,6 +919,8 @@ export function creerRendu(scene3d) {
   function image(t, dt, E, moi, ordre) {
     if (GD === null && pret.gardien) preparerGardien();
     choisirArene(E.ar || 'arene_ep1');
+    if (areneId === 'amphitheatre') decors.amphitheatre.colonnesBrisees(E.ca || 0, premier);
+    if (arcGarde) arcGarde.visible = false;
     const D = DECORS[areneId], eau = E.ea ? E.ea.n : 0, surface = eauY(eau);      // surface de l'eau (niveau 3)
     const me = E.j.find(j => j.id === moi) || E.j[0];
     if (me) {
@@ -1266,10 +1276,16 @@ export function creerRendu(scene3d) {
     // Bout de sa corde : le nœud en vol, ou le joueur qu'il traîne
     let lasso = null; const vol = (E.tr || []).find(a => a.k === 'lasso'), pris = b.lx && E.j.find(j => j.id === b.lx.j);
     if (!mort && (vol || pris)) { lasso = pris ? boutL.set(tx(pris.x), 0.75, tz(pris.y)) : boutL.set(tx(vol.x), 1.5, tz(vol.y)); lasso.couper = !!pris && pris.id !== moi; }
-    K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))), rayon, chute * chute, lasso);
+    K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))), rayon, chute * chute, lasso, (E.tr || []).some(a => a.k === 'hache'));
     K.peau.emissive.setHex(b.hu ? 0x603028 : b.ra && !mort ? 0x4a2a80 : b.le ? 0x203860 : 0);
     bL.position.set(x, 5, z); bL.intensity = mort ? 0 : 0.7; bL.color.setHex(0xffb070);
     if (mort) return;
+    // Arc de bronze au sol, du côté où un mirmillon le couvre de son bouclier : de là, presque rien ne passe
+    const garde = b.ga && E.m.find(m => m.id === b.ga);
+    if (garde) {
+      if (!arcGarde) { arcGarde = new T3.Mesh(arcG, arcM); arcGarde.renderOrder = 4; sc.add(arcGarde); }
+      arcGarde.visible = true; arcGarde.position.set(x, 0.07, z); arcGarde.rotation.y = -Math.atan2(tz(garde.y) - z, tx(garde.x) - x); arcGarde.material.opacity = 0.65 + 0.25 * Math.sin(t * 9);
+    }
     if (Math.random() < dt * v * 0.13) part('sable', x - Math.cos(b.f) * rnd(-1, 1.6) + rnd(-0.4, 0.4), 0.1, z - Math.sin(b.f) * rnd(-1, 1.6) + rnd(-0.4, 0.4), -Math.cos(b.f) * v * 0.012 + rnd(-0.6, 0.6), rnd(0.6, 2.2), -Math.sin(b.f) * v * 0.012 + rnd(-0.6, 0.6), rnd(0.3, 0.7), rnd(0.6, 1.4), -5);
     if (b.st === 'ruee') { secousse = Math.max(secousse, 4); sable(x - Math.cos(b.f) * 1.4, z - Math.sin(b.f) * 1.4, Math.random() < dt * 60 ? 3 : 1, 1.3); }
     if (b.st === 'trot' && Math.random() < dt * 5) part('spark', x + Math.cos(b.f) * 1.9, 3.9, z + Math.sin(b.f) * 1.9, Math.cos(b.f) * 1.2, 0.3, Math.sin(b.f) * 1.2, 0.4, 0.4, 0.5);      // il souffle
@@ -1284,7 +1300,7 @@ export function creerRendu(scene3d) {
       const d = rayon * rnd(0.75, 1); if (Math.random() < dt * 70) part('sable', x + Math.cos(b.ha) * d, 0.2, z + Math.sin(b.ha) * d, -Math.sin(b.ha) * rnd(2, 6), rnd(0.6, 2.6), Math.cos(b.ha) * rnd(2, 6), rnd(0.3, 0.6), rnd(0.6, 1.3), -8);
     }
   }
-  let chute = 0;
+  let chute = 0, arcGarde = null;
   // Projectiles du niveau 4 et zones annoncées
   function imageTraits(t, dt, E) {
     const vz = new Set(), va = new Set();

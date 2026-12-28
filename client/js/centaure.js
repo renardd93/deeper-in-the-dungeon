@@ -145,7 +145,7 @@ export function creerCentaure() {
    * @param lasso bout de la corde (Vector3 : nœud en vol ou joueur traîné), avec tendu : solidité restante de 0 à 1 ; absent s'il ne tient rien
    * @param av avancement de l'état (0 → 1) ; rayon : longueur atteinte par la hache qui tourne, en unités 3D ; chute : 0 → 1 à sa mort
    */
-  function maj(dt, b, x, z, av, rayon, chute = 0, lasso = null) {
+  function maj(dt, b, x, z, av, rayon, chute = 0, lasso = null, lancee = false) {
     t += dt;
     const st = POSTURES[b.st] ? b.st : 'galop', cible = chute > 0 ? { penche: 0.9, bd: 1.6, cd: 0.3, ed: 0.9, bg: 1.2, cg: 0.3, eg: 0.9, tete: -0.5, oeil: 0 } : POSTURES[st], e = 1 - Math.exp(-dt * (VIFS[st] || 7));
     for (const c in REPOS) if (c !== 'tourne') P[c] += ((cible[c] ?? REPOS[c]) - P[c]) * e;
@@ -192,7 +192,7 @@ export function creerCentaure() {
 
     // Double hache : dans le dos, brandie, ou lancée autour de lui à bout de bras
     const sortie = ((st === 'hache' || st === 'arme') && av > 0.2 || st === 'tournoie') && !chute;
-    dos += ((sortie || st === 'rattrape' ? 0 : 1) - dos) * Math.min(1, dt * 16); o.hacheDos.scale.setScalar(Math.max(0.001, dos * 0.72));
+    dos += ((sortie || lancee || st === 'rattrape' ? 0 : 1) - dos) * Math.min(1, dt * 16); o.hacheDos.scale.setScalar(Math.max(0.001, dos * 0.72));
     hache.visible = sortie;
     if (sortie) {
       corps.updateMatrixWorld(true); main.set(0, -0.52, 0).applyMatrix4(o.avantD.matrixWorld);

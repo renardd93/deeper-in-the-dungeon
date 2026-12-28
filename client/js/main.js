@@ -341,7 +341,7 @@ function echantillonner() {
     const iC = etat.perso.pv.indexOf('charge'), pc = POUVOIRS.charge;
     if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co) { e.charge = pc; etat.cdCharge = 0.6; }
     const x0 = p.x, y0 = p.y; p.evRoll = 0;
-    predire(p, e, srv.ar);
+    predire(p, e, srv.ar, srv.ca);
     if (p.evRoll && etat.stats.teleport) rendu.teleport(x0, y0, p.x, p.y);
     etat.enAttente.push(e);
     if (etat.enAttente.length > 90) etat.enAttente.shift();
@@ -356,7 +356,7 @@ function echantillonner() {
 
 // ---------- instantanés : prédiction + interpolation ----------
 // Un pas de prédiction, dans le même ordre que le serveur : les ralentissements et l'immobilisation s'écoulent d'abord
-function predire(p, e, ar) { p.lent -= DT; p.imm -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar)); if (e.charge && demarrerCharge(p, e.aim, e.charge.duree, e.charge.vitesse)) { p.res -= e.charge.cout; p.resD = 0.6; } }
+function predire(p, e, ar, ca) { p.lent -= DT; p.imm -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar, ca)); if (e.charge && demarrerCharge(p, e.aim, e.charge.duree, e.charge.vitesse)) { p.res -= e.charge.cout; p.resD = 0.6; } }
 
 function instantane(s) {
   const premier = !etat.dernier;
@@ -384,7 +384,7 @@ function instantane(s) {
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
   const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
-  if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar);
+  if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar, s.ca);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
     // Petite erreur : lissée ; grosse erreur (téléportation, nouvel épisode) : on se cale directement
@@ -426,7 +426,7 @@ function etatAffiche(rt) {
   const tr = (s1.tr || []).map(b => { const a = tr0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   const an = (s1.an || []).map(b => { const a = an0.get(b.id); return a && a.f === b.f && a.k <= b.k ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), k: lerp(a.k, b.k, k) } : b; });
   if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
-  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu };
+  return { ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu };
 }
 
 // ---------- HUD ----------
@@ -524,6 +524,7 @@ function majHud(E, s) {
     else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
     else if (agrippe?.tr) aide = `${nomDe(agrippe.id)} est traîné au lasso ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} la corde.`;
     else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;
+    else if (s.b?.ga && !(s.b.d > 0)) aide = 'Un mirmillon couvre le centaure de son bouclier ! Passe de l\'autre côté.';
     else if (s.ea?.st === 'monte') aide = 'L\'eau monte ! Rejoins un îlot éclairé.';
   }
   // Encre de l'Engloutisseuse : l'écran se couvre, sauf un petit cercle autour de soi, puis s'éclaircit

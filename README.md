@@ -143,7 +143,7 @@ Réglages dans `data/episodes.json` : `maree` de l'épisode, `noye` et `pieuvre`
 
 ### Épisode 4 : l'arène du centaure
 
-Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui arrêtent les flèches du centaure (et les tiennes).
+Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui arrêtent les flèches du centaure (et les tiennes). Elles ne durent pas : sa ruée et sa hache lancée les brisent, jusqu'à la fin de l'épisode.
 
 **Gladiateurs** : chaque coup est annoncé au sol, puis sa direction se verrouille (bord clair) juste avant qu'il parte.
 
@@ -153,23 +153,25 @@ Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui a
 | Hoplomaque | longue lance, frappe tout droit | faire un pas de côté |
 | Mirmillon | épée et grand bouclier : de face, un cinquième des dégâts seulement | l'attaquer de dos, ou de face pendant qu'il frappe. Les tirs perçants et la foudre traversent son bouclier |
 
-**Nessos le centaure** ne s'arrête jamais : même ralenti (givre, parade parfaite), il avance encore. Au galop, il piétine ceux qu'il touche. Après chaque attaque, il souffle : il trotte plus lentement qu'un joueur et son contact est sans danger, c'est le moment de le frapper.
+**Nessos le centaure** ne s'arrête jamais : même ralenti (givre, parade parfaite), il avance encore. Au galop, il piétine ceux qu'il touche. Quand il souffle, il trotte plus lentement qu'un joueur et son contact est sans danger : c'est le moment de le frapper. Ce repos se mérite : il enchaîne deux attaques avant de souffler (trois en phase 2, et une de plus à partir de trois joueurs). Une **parade parfaite** le fait souffler tout de suite.
+
+**Gladiateurs complices** : avant une série de ruées, il fait signe à un rétiaire, qui lance son filet sur la même cible. Quand il souffle, un mirmillon accourt et le couvre de son bouclier : de ce côté (arc doré au sol), un cinquième des dégâts seulement. Il faut passer de l'autre côté, ou abattre ces gladiateurs d'abord. Après une parade parfaite, personne ne vient le couvrir.
 
 | Attaque | Effet | Parade |
 | --- | --- | --- |
 | Double hache | il la dégaine en courant, puis elle fait trois tours autour de lui pendant qu'il poursuit sa cible | sortir du cercle, ou esquiver au passage de la lame |
 | Arc | il tourne à distance et tire quatre flèches (deux de plus par allié), une sur deux anticipe la course de sa cible | changer de direction, ou se cacher derrière une colonne |
-| Accélérations | couloir annoncé, puis il fonce ; deux fois de suite, la seconde préparée plus vite | sortir du couloir quand son bord s'éclaire |
+| Accélérations | couloir annoncé, puis il fonce ; deux fois de suite, la seconde préparée plus vite. Les colonnes ne l'arrêtent pas | sortir du couloir quand son bord s'éclaire |
 | Ruade | si un joueur reste derrière lui, il le projette au loin sans ralentir | le frapper de côté, ou s'écarter quand l'arc de cercle apparaît derrière lui |
 | Lasso | il attrape un joueur et le traîne dans le sable | changer de direction, ou se cacher derrière une colonne. Pris : les alliés coupent la corde en la frappant ou en tirant dessus ; sans allié debout, marteler Espace |
 | Nuage de sable | il galope autour de sa cible en soulevant une poussière qui cache ses flèches et leur visée | guetter l'éclat sur sa flèche juste avant le tir, ou sortir du nuage |
-| Hache lancée | elle traverse l'arène, puis revient vers lui où qu'il soit : elle peut frapper deux fois | sortir du couloir, et surveiller celui du retour. Une colonne ou le bouclier d'un paladin la renvoie |
+| Hache lancée | elle traverse l'arène, puis revient vers lui où qu'il soit : elle peut frapper deux fois. Pendant qu'elle vole, il fonce ou lance son lasso | sortir du couloir, et surveiller celui du retour. Une colonne (qui se brise) ou le bouclier d'un paladin la renvoie |
 
 **Phase 2**, à mi-vie : les grilles s'ouvrent, des gladiateurs entrent et les renforts sont plus fréquents. Il souffle moins longtemps, ses flèches se terminent par une ruée, et il fait trois ruées de suite avec des flèches entre elles.
 
 La **parade parfaite** marche contre tous ces coups.
 
-Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `centaure` dans `monstres`. Piste, colonnes et portes : `ARENES.amphitheatre` dans `shared/arene.js`. Pour ajouter une attaque au centaure, suivre l'en-tête de `server/centaure.js`.
+Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `centaure` dans `monstres`. Piste, colonnes et portes : `ARENES.amphitheatre` dans `shared/arene.js`. Difficulté du centaure : `attaques` (avant de souffler), `entre` (pause entre deux attaques), `souffle`, `surpris` (souffle après une parade parfaite), `signal` (filet avant une ruée), `mirmillon.garde`, `jet.ruee` et `jet.lasso` (préparation de la seconde attaque), et `renforts` dans l'épisode. Pour ajouter une attaque au centaure, suivre l'en-tête de `server/centaure.js`.
 
 ## Architecture
 

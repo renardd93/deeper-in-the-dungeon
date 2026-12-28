@@ -1,7 +1,7 @@
 // Visite guidée du niveau 4 dans Chrome headless : l'amphithéâtre, les trois gladiateurs, puis chaque attaque du centaure,
 // avec une capture par étape (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO, ETAPES (ex. « 05,06 »),
-// PARTIES (« abcd » par défaut ; a : arène et gladiateurs, b : galop et double hache, c : arc, ruée, tour de la piste et fin, d : ruade, lasso, nuage de sable, hache lancée et phase 2 — on peut les lancer en parallèle).
+// PARTIES (« abcde » par défaut ; a : arène et gladiateurs, b : galop et double hache, c : arc, ruée, tour de la piste et fin, d : ruade, lasso, nuage de sable, hache lancée et phase 2, e : colonnes brisées, gladiateurs complices et attaques combinées — on peut les lancer en parallèle).
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
@@ -18,7 +18,7 @@ p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message); });
 let factice = false;      // allié ajouté côté serveur seulement : le salon ne lui a pas donné de couleur
 p.on('console', m => { if (factice && m.text().includes("'color' parameter")) return; if (m.type() === 'error' || m.type() === 'warn') { erreurs++; console.log(m.type(), m.text()); } });
 const pause = ms => new Promise(r => setTimeout(r, ms));
-const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcd').includes(l);
+const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcde').includes(l);
 const photo = async nom => { if (voulues && !voulues.includes(nom.slice(0, 2))) return; await p.screenshot({ path: `${DOSSIER}/n4_${nom}.png` }); console.log('capture', nom); };
 
 await p.evaluateOnNewDocument(perso => localStorage.setItem('deeper-profil', JSON.stringify({ id: 'essai', nom: 'Essai', perso, choix: [], pouvoirs: [], niveau: 1, episode: 4 })), process.env.PERSO || 'archer');
@@ -47,7 +47,7 @@ while (!P.boss) await pause(30);
 await pause(500); await photo('13_entree'); await pause(500); await photo('14_entree');
 const b = P.boss;
 const libre = async () => { place(480, 430); Object.assign(b, { st: 'galop', tm: 99, td: 99, x: 480, y: 160, face: 0 }); await pause(250); };
-const attaque = async (nom, x, y, bx = 480, by = 200) => { place(x, y); Object.assign(b, { x: bx, y: by, face: Math.atan2(y - by, x - bx), st: 'galop', tm: 0.01, td: 0.01, sac: [nom], derniere: '', cible: j.id }); };
+const attaque = async (nom, x, y, bx = 480, by = 200) => { place(x, y); Object.assign(b, { x: bx, y: by, face: Math.atan2(y - by, x - bx), st: 'galop', tm: 0.01, td: 0.01, suite: 1, sac: [nom], derniere: '', cible: j.id }); };
 if (partie('b')) {
 await libre(); for (const n of ['15', '16', '17']) { await photo(n + '_galop'); await pause(170); }
 await attaque('hache', 480, 380); await pause(420); await photo('18_hache_sort'); await pause(330); await photo('19_hache_prete'); while (b.st !== 'tournoie') await pause(3); for (const n of ['20', '21', '22']) { await pause(180); await photo(n + '_tournoie'); }
@@ -73,6 +73,23 @@ await attaque('ruee', 700, 280, 250, 280); await pause(400); await photo('30_ela
 // La salle, d'un bord à l'autre
 b.st = 'galop'; b.tm = 99; for (const [n, x, y] of [['34_nord', 480, 10], ['35_ouest', 80, 280], ['36_sud', 480, 580], ['37_est', 880, 280]]) { place(x, y); await pause(1500); await photo(n); }
 place(480, 400); b.x = 480; b.y = 280; await pause(100); P.tuerBoss(); await pause(700); await photo('38_mort'); await pause(900); await photo('39_mort'); await pause(1500); await photo('40_victoire');
+}
+if (partie('e')) {
+const quand = async f => { while (!f()) await pause(3); };
+P.spawnT = 1e9;
+// Une ruée puis la hache brisent des colonnes
+await attaque('ruee', 325, 480, 325, 230); Object.assign(b, { st: 'elan', ruees: 1, premiere: false, tm: 0.8, td: 0.8, recule: false, face: Math.PI / 2 }); await quand(() => b.vr); await pause(120); await photo('62_couloir_colonne');
+await quand(() => P.brisees); await pause(150); await photo('63_colonne_tombe'); await pause(170); await photo('64_colonne_tombe'); await pause(900); await photo('65_gravats');
+await libre(); await attaque('ruee', 200, 185, 560, 185); Object.assign(b, { st: 'elan', ruees: 1, premiere: false, tm: 0.8, td: 0.8, recule: false, face: Math.PI }); await quand(() => P.brisees & 1); await pause(200); await photo('66_colonne_nord'); await pause(130); await photo('67_colonne_nord'); await pause(180); await photo('68_colonne_nord'); await pause(1100); await photo('69_gravats_nord');
+// Complices : le filet avant la ruée, puis le bouclier pendant qu'il souffle
+await libre(); let m = P.ajouterMob('retiaire', 640, 440); m.cd = 9; await pause(250); await attaque('ruee', 480, 420, 420, 150); P.mobs = [m]; await quand(() => b.signal || b.st === 'elan'); await pause(200); await photo('70_signal'); await quand(() => P.traits.length); await pause(180); await photo('71_filet_et_ruee'); await quand(() => b.vr); await pause(120); await photo('72_pris_couloir');
+await libre(); m = P.ajouterMob('mirmillon', 590, 300); m.hp = 1e5; m.cd = 9; await pause(250); Object.assign(b, { st: 'tournoie', tm: 0.01, td: 1, suite: 1, x: 480, y: 250, face: 0 }); Object.assign(j, { x: 480, y: 400 }); await viser(500, 230); await p.mouse.down(); await pause(520); await photo('73_garde'); await quand(() => P.ev.some(e => e.k === 'bloque') || b.st !== 'trot'); await pause(160); await photo('74_bloque'); await p.mouse.up();
+// Attaques combinées
+await libre(); P.alea = () => 0.6; await attaque('jet', 480, 420, 480, 130); await quand(() => b.st === 'elan' && b.vr); await pause(110); await photo('75_hache_et_ruee'); await quand(() => b.st === 'ruee'); await pause(120); await photo('76_hache_et_ruee');
+await libre(); P.alea = () => 0.4; await attaque('jet', 480, 420, 480, 130); await quand(() => b.st === 'moulinet'); await pause(380); await photo('77_hache_et_lasso'); await quand(() => P.traits.some(a => a.k === 'lasso')); await pause(100); await photo('78_hache_et_lasso');
+P.alea = Math.random;
+// Un nouvel épisode relève les colonnes
+P.debutEpisode(); P.aSpawner = 0; P.spawnT = 1e9; await pause(700); await photo('79_relevees');
 }
 clearInterval(soigner);
 console.log(erreurs ? `ÉCHEC : ${erreurs} erreur(s)` : 'ok : aucune erreur de page');

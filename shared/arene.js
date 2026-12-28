@@ -50,7 +50,15 @@ export const ARENES = {
   },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
-export const areneDe = id => ARENES[id] || ARENES.arene_ep1;
+const entamees = new Map();
+/** L'arène de cet identifiant. brisees : colonnes renversées pendant la partie, un bit chacune (-1 : toutes) ; elles ne gênent plus personne */
+export function areneDe(id, brisees = 0) {
+  const ar = ARENES[id] || ARENES.arene_ep1;
+  if (!brisees) return ar;
+  const cle = ar.id + brisees;
+  if (!entamees.has(cle)) entamees.set(cle, { ...ar, piliers: ar.piliers.filter((_, i) => !(brisees >> i & 1)) });
+  return entamees.get(cle);
+}
 
 export const TICK = 30;          // ticks serveur par seconde
 export const DT = 1 / TICK;

@@ -5,6 +5,9 @@
 //   hoplomaque  lance : tient ses adversaires à distance et frappe loin, tout droit
 //   mirmillon   épée et bouclier : le bouclier arrête presque tout de face, sauf pendant qu'il frappe
 //
+// Pendant le boss, deux d'entre eux aident le centaure : le rétiaire à qui il fait signe lance son filet juste avant une ruée, et un
+// mirmillon vient le couvrir de son bouclier pendant qu'il souffle (voir « complices »).
+//
 // Un gladiateur fait un « geste » à la fois : préparation annoncée au sol (il suit sa cible, puis sa direction se verrouille),
 // effet, courte récupération. Pour en ajouter un : une entrée dans GESTES et ses valeurs sous « gestes » du monstre.
 
@@ -23,7 +26,7 @@ const ecart = (a, b) => Math.abs(norme(a - b));
 const GESTES = {
   filet: {
     possible: (P, m, c, p, d) => m.g.filet <= 0 && d > 60 && d < c.trait.portee * 0.85 && p.imm <= 0 && p.repit <= 0 && vueLibre(m.x, m.y, p.x, p.y, P.arene),
-    effet(P, m, c, mult) { m.g.filet = c.recharge; lancerTrait(P, 'filet', m, m.face, m.r + 6, c.trait, mult); },
+    effet(P, m, c, mult) { m.g.filet = c.recharge; if (P.boss?.signal?.id === m.id) P.boss.signal = null; lancerTrait(P, 'filet', m, m.face, m.r + 6, c.trait, mult); },
   },
   coup: {
     possible: (P, m, c, p, d) => d < (c.rayon || c.longueur) * 0.85 + JOUEUR,
@@ -47,19 +50,20 @@ function dansCoup(m, c, o) {
 /** pas : temps écoulé pour lui (ralenti par une parade parfaite) ; defi : le paladin qui l'a défié, ou null */
 export function stepGladiateur(P, m, s, pas, mult, defi) {
   const g = m.g || (m.g = { nom: '', duree: 1, repos: 0, filet: P.rnd(0.4, 1.6), sens: P.alea() < 0.5 ? -1 : 1 });
-  const p = defi || P.plusProche(m.x, m.y);
+  const ordre = defi ? null : signalDe(P, m), p = defi || ordre || P.plusProche(m.x, m.y);
   g.repos -= pas; g.filet -= pas;
   if (!p) { m.geste = 0; return; }
+  if (s.garde && !defi && couvrir(P, m, s, pas)) return;
   const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1, vers = Math.atan2(dy, dx);
   const c = m.geste > 0 ? s.gestes[g.nom] : null;
-  if (!c || m.geste > c.verrou) m.face = norme(tourner(m.face, vers, pas * s.virage * (g.repos > 0 ? 0.3 : 1)));
+  if (!c || m.geste > c.verrou) m.face = norme(tourner(m.face, vers, pas * s.virage * (g.repos > 0 ? 0.3 : ordre ? 2 : 1)));
 
   if (m.hurt <= 0 && !(g.repos > 0)) {
     // Il garde la distance de son arme. Le rétiaire reste loin, sauf si sa cible est prise dans un filet ou vient le chercher
     const voulue = s.engage && (p.imm > 0.1 || d < s.engage * 1.7) ? s.engage : s.distance;
     const avance = d > voulue + 8 ? 1 : d < voulue - 22 ? -0.6 : 0, cote = avance === 1 ? 0 : s.tourne || 0;
     if (cote && horsMurs(m.x, m.y, P.arene, m.r + 14)) g.sens = dx * (P.arene.centre.y - m.y) - dy * (P.arene.centre.x - m.x) > 0 ? 1 : -1;      // dos au mur, il tourne vers le milieu
-    const v = s.vitesse * (m.lent > 0 ? 0.45 : 1) * (c ? 0.2 : 1) * pas;
+    const v = s.vitesse * (ordre ? 1.8 : 1) * (m.lent > 0 ? 0.45 : 1) * (c ? 0.2 : 1) * pas;
     m.x += (dx / d * avance - dy / d * cote * g.sens) * v; m.y += (dy / d * avance + dx / d * cote * g.sens) * v;
   }
   P.ecarter(m, s);
@@ -73,10 +77,75 @@ export function stepGladiateur(P, m, s, pas, mult, defi) {
   }
   if (m.cd > 0 || g.repos > 0 || ecart(vers, m.face) > 0.4) return;
   for (const nom in s.gestes) {
+    if (ordre && nom !== 'filet') continue;      // il garde son bras pour le filet
     if (!GESTES[nom].possible(P, m, s.gestes[nom], p, d)) continue;
     g.nom = nom; m.geste = g.duree = s.gestes[nom].preparation;
     return;
   }
+}
+
+// ---------- complices du centaure ----------
+const centaure = P => (P.boss && P.boss.k === 'centaure' && P.boss.dead <= 0 ? P.boss : null);
+
+/** Le centaure fait signe au rétiaire le mieux placé de prendre sa cible p au filet. @returns faux s'il n'y en a pas */
+export function faireSigne(P, b, c, p) {
+  let mieux = null, l = c.portee;
+  for (const m of P.mobs) {
+    const d = hyp(m.x - p.x, m.y - p.y);
+    if (m.hp > 0 && m.g && P.d.episodes.monstres[m.k].gestes?.filet && d < l && !(m.fige > 0) && vueLibre(m.x, m.y, p.x, p.y, P.arene)) { l = d; mieux = m; }
+  }
+  if (!mieux || p.imm > 0 || p.repit > 0) return false;
+  mieux.geste = 0; mieux.cd = 0; mieux.g.repos = 0; mieux.g.filet = 0;
+  b.signal = { id: mieux.id, t: c.delai };
+  P.ev.push({ k: 'signal', x: r1(mieux.x), y: r1(mieux.y), id: mieux.id });
+  return true;
+}
+// Le joueur que ce rétiaire doit prendre au filet, s'il en a reçu l'ordre
+function signalDe(P, m) {
+  const b = centaure(P), p = b && b.signal && b.signal.id === m.id && P.joueurs.get(b.cible);
+  return p && p.etat === 'ok' ? p : null;
+}
+
+/** Le mirmillon le plus proche vient couvrir le centaure qui souffle. @returns son numéro, ou null */
+export function appelerGarde(P, b) {
+  let mieux = null, l = 1e9;
+  for (const m of P.mobs) {
+    const c = P.d.episodes.monstres[m.k].garde, d = hyp(m.x - b.x, m.y - b.y);
+    if (c && m.hp > 0 && d < c.portee && d < l && !(m.fige > 0) && !m.defi) { l = d; mieux = m; }
+  }
+  if (!mieux) return null;
+  mieux.geste = 0; if (mieux.g) mieux.g.repos = 0;
+  P.ev.push({ k: 'signal', x: r1(mieux.x), y: r1(mieux.y), id: mieux.id });
+  return mieux.id;
+}
+// Il accourt entre le centaure et le joueur le plus proche de celui-ci, puis tourne avec lui. @returns vrai s'il est de garde
+function couvrir(P, m, s, pas) {
+  const b = centaure(P);
+  if (!b || b.garde !== m.id) return false;
+  const p = P.plusProche(b.x, b.y);
+  if (!p) return false;
+  const a = Math.atan2(p.y - b.y, p.x - b.x), l = b.r + m.r + 8, x = b.x + Math.cos(a) * l, y = b.y + Math.sin(a) * l, d = hyp(x - m.x, y - m.y);
+  const v = Math.min(d, (d > 45 ? s.garde.course : s.garde.vitesse) * (m.lent > 0 ? 0.45 : 1) * pas);
+  if (d > 0) { m.x += (x - m.x) / d * v; m.y += (y - m.y) / d * v; }
+  // Il ne se laisse pas traverser par le centaure
+  const e = hyp(m.x - b.x, m.y - b.y) || 1;
+  if (e < b.r + m.r) { m.x = b.x + (m.x - b.x) / e * (b.r + m.r); m.y = b.y + (m.y - b.y) / e * (b.r + m.r); }
+  m.geste = 0; m.face = norme(tourner(m.face, Math.atan2(p.y - m.y, p.x - m.x), pas * s.virage * 2.2));
+  P.ecarter(m, s);
+  return true;
+}
+// Le mirmillon de garde, s'il est en place et bouclier levé
+function enPlace(P) {
+  const b = centaure(P), m = b && b.garde ? P.mobs.find(m => m.id === b.garde) : null;
+  return m && m.hp > 0 && leve(m) && hyp(m.x - b.x, m.y - b.y) < b.r + m.r + 26 ? m : null;
+}
+export const gardeVisible = P => !!enPlace(P);
+/** Coup porté au centaure depuis le point (x, y) : { m, recu } si un mirmillon le couvre de ce côté (recu : part des dégâts qui passe), sinon null */
+export function gardeDevant(P, x, y) {
+  const m = enPlace(P);
+  if (!m) return null;
+  const s = P.d.episodes.monstres[m.k], b = P.boss;
+  return ecart(Math.atan2(y - b.y, x - b.x), Math.atan2(m.y - b.y, m.x - b.x)) < s.garde.angle / 2 && passeBouclier(P, m, x, y) < 1 ? { m, recu: s.bouclier.recu } : null;
 }
 
 // ---------- bouclier du mirmillon ----------

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
 import { lancerTrait } from '../server/gladiateurs.js';
-import { ARENES, DT, borner, collision, distanceLibre, horsMurs, hyp } from '../shared/arene.js';
+import { ARENES, DT, areneDe, borner, collision, distanceLibre, horsMurs, hyp } from '../shared/arene.js';
 
 const d = chargerDonnees(), AR = ARENES.amphitheatre, EP = d.episodes.episodes.find(e => e.arene === 'amphitheatre');
 const M = d.episodes.monstres, G = M.centaure, PAR = d.pouvoirs.parade, PERSOS = Object.keys(d.personnages), TYPES = EP.vague.monstre;
@@ -29,7 +29,7 @@ function arene({ perso = 'archer', n = 1, x = 480, y = 280, boss = false, alea =
 /** Un gladiateur immobile, prêt à agir, tourné vers la gauche */
 const gladiateur = (P, k, x, y) => { const m = P.ajouterMob(k, x, y); m.cd = 0; m.face = Math.PI; return m; };
 /** Lance une attaque du centaure par le chemin normal */
-const attaque = (P, nom, place = {}) => { Object.assign(P.boss, { sac: [nom], derniere: '', st: 'galop', tm: 0.001, td: 1 }, place); P.step(DT); assert.equal(P.boss.st, { hache: 'hache', arc: 'arc', ruee: 'elan', jet: 'arme', lasso: 'moulinet', sable: 'poussiere' }[nom]); };
+const attaque = (P, nom, place = {}) => { Object.assign(P.boss, { sac: [nom], derniere: '', suite: 1, st: 'galop', tm: 0.001, td: 1 }, place); P.step(DT); assert.equal(P.boss.st, { hache: 'hache', arc: 'arc', ruee: 'elan', jet: 'arme', lasso: 'moulinet', sable: 'poussiere' }[nom]); };
 
 // ---------- arène ----------
 test('amphithéâtre : départs et portes sont accessibles, aucun recoin fermé, le centaure passe partout', () => {
@@ -119,7 +119,14 @@ test('centaure : toujours en mouvement, quoi que fassent les joueurs, même rale
       assert.ok(lents < 2, `${mode}, graine ${s} : ${v.toFixed(1)} px/s en ${b.st}`);
     }
   }
-  assert.deepEqual([...vus].sort(), ['arc', 'arme', 'cri', 'elan', 'galop', 'hache', 'jette', 'moulinet', 'poussiere', 'rattrape', 'ruee', 'tir', 'tournoie', 'traine', 'trot']);
+  vus.delete('rattrape');      // trop rare pour ce tirage : vérifié dans le test suivant
+  assert.deepEqual([...vus].sort(), ['arc', 'arme', 'cri', 'elan', 'galop', 'hache', 'jette', 'moulinet', 'poussiere', 'ruee', 'tir', 'tournoie', 'traine', 'trot']);
+});
+
+test('centaure : il galope aussi à mains nues, en attendant que sa hache revienne', () => {
+  const { P, j, b } = arene({ boss: true, x: 480, y: 420 }); attaque(P, 'jet', { y: 150 }); jusqua(P, () => P.traits.length); b.st = 'rattrape'; let n = 0;
+  while (P.traits.length && n < 300) { const { x, y } = b; j.inv = 9; P.step(DT); n++; assert.ok(b.st === 'rattrape' || !P.traits.length); assert.ok(hyp(b.x - x, b.y - y) / DT > G.trot * 0.8); }
+  assert.ok(n > 20 && n < 300); jusqua(P, () => b.st === 'trot', {}, 2);
 });
 
 test('double hache : annoncée par un cercle, une blessure par tour au plus, rien au-delà', () => {
@@ -240,7 +247,7 @@ test('hache lancée : elle blesse à l\'aller et au retour, revient au centaure 
   const { P, j, b } = arene({ boss: true, x: 480, y: 330 }), c = G.jet.trait; j.st.pvMax = j.hp = 1000; attaque(P, 'jet', { y: 120 });
   jusqua(P, () => b.vr); assert.ok(P.instantane().an.some(z => z.id === 'b' && z.w === c.rayon * 2 && z.v)); jusqua(P, () => P.traits.length); const a = P.traits[0]; let retours = 0, pas = 0;
   while (P.traits.length && pas++ < 200) { if (a.retour) { if (!retours++) assert.ok(hyp(a.x - b.x, a.y - b.y) > 200, 'elle traverse l\'arène'); Object.assign(j, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, kx: 0, ky: 0 }); } const { x, y } = b; P.step(DT); assert.ok(hyp(b.x - x, b.y - y) > 2); }
-  assert.ok(Math.abs(1000 - j.hp - c.degats * 2) < 0.01, String(j.hp)); assert.equal(evs(P, 'rattrape').length, 1); P.step(DT); assert.equal(b.st, 'trot');
+  assert.ok(Math.abs(1000 - j.hp - c.degats * 2) < 0.01, String(j.hp)); assert.equal(evs(P, 'rattrape').length, 1);
   const p = AR.piliers[2], q = arene({ boss: true, x: p.x, y: p.y + 70 }); attaque(q.P, 'jet', { x: p.x, y: p.y - 110 }); Object.assign(q.b, { x: p.x, y: p.y - 110, tm: 0.01, vise: Math.PI / 2 }); jusqua(q.P, () => evs(q.P, 'ricoche').length); assert.ok(evs(q.P, 'ricoche')[0].y < p.y); assert.equal(q.j.hp, q.j.st.pvMax);
 });
 
@@ -275,6 +282,81 @@ test('phase 2 : à mi-vie, les grilles s\'ouvrent et des gladiateurs entrent ; l
   const suite = (nom, furie) => { const { P, j, b } = arene({ boss: true, x: 480, y: 420 }); b.furie = furie; attaque(P, nom, { x: 480, y: 60, face: Math.PI / 2 }); const l = []; for (let i = 0; i < 700 && b.st !== 'trot'; i++) { j.hp = j.st.pvMax; j.x = 480; j.y = 420; j.inv = 9; if (l.at(-1) !== b.st) l.push(b.st); P.step(DT); } return [l.join(' '), evs(P, 'lance').length]; };
   assert.deepEqual(suite('arc', 0), ['arc tir', G.arc.nombre]); assert.deepEqual(suite('arc', 1), ['arc tir elan ruee', G.arc.nombre]);
   assert.deepEqual(suite('ruee', 0), ['elan ruee elan ruee', 0]); assert.deepEqual(suite('ruee', 1), ['elan ruee tir elan ruee tir elan ruee', G.furie.fleches * (G.furie.ruees - 1)]);
+});
+
+// ---------- difficulté : repos mérité, attaques combinées, complices, colonnes ----------
+/** Suite des états traversés jusqu'au prochain trot ; le joueur reste en (x, y), intouchable */
+const derouler = (P, b, j, x, y, max = 1200) => { const l = []; for (let i = 0; i < max && b.st !== 'trot'; i++) { Object.assign(j, { x, y, hp: j.st.pvMax, inv: 9, kx: 0, ky: 0 }); if (l.at(-1) !== b.st) l.push(b.st); P.step(DT); } assert.equal(b.st, 'trot'); return l; };
+
+test('repos mérité : il enchaîne deux attaques avant de souffler, trois en phase 2', () => {
+  for (const furie of [0, 1]) {
+    const { P, j, b } = arene({ boss: true, x: 480, y: 420 }), n = furie ? G.furie.attaques : G.attaques; b.furie = furie;
+    attaque(P, 'hache', { y: 200, suite: n }); b.sac = ['arc', 'sable'];
+    const l = derouler(P, b, j, 480, 420), debuts = l.filter(s => ['hache', 'arc', 'poussiere', 'arme', 'moulinet'].includes(s)); assert.equal(debuts.length, n, l.join(' ')); assert.equal(b.suite, n, 'le compte repart');
+    assert.equal(l.filter(s => s === 'galop').length, n - 1);
+  }
+});
+
+test('repos mérité : une parade parfaite le fait souffler tout de suite, sans que personne vienne le couvrir', () => {
+  for (const perso of PERSOS) {
+    const { P, j, b } = arene({ perso, boss: true, x: 480, y: 420 }); attaque(P, 'ruee', { x: 480, y: 60, face: Math.PI / 2, suite: 3 }); P.ajouterMob('mirmillon', 560, 300).cd = 99;
+    jusqua(P, () => b.st === 'ruee' && hyp(b.x - j.x, b.y - j.y) < G.rayon + 12 + G.ruee.vitesse * 0.07); j.inv = 0; P.ev.length = 0; agir(P, 5, { roll: true, mx: 1, aim: 0 });
+    assert.equal(parfaites(P).length, 1); assert.equal(b.st, 'trot', perso); assert.equal(evs(P, 'essouffle').length, 1); assert.equal(b.garde, null);
+    let n = 0; while (b.st === 'trot') { P.step(DT); j.inv = 9; n++; } assert.ok(n * DT > G.surpris + 0.3, `${n * DT} s : ralenti par la parade, il souffle plus longtemps que prévu`); assert.equal(b.suite, G.attaques);
+  }
+});
+
+test('à plusieurs : une attaque de plus avant de souffler à partir de trois joueurs, et des renforts plus rapprochés', () => {
+  const R = EP.boss.renforts;
+  for (const [n, plus] of [[1, 0], [2, 0], [3, 1], [4, 1]]) {
+    const { P, b } = arene({ n, boss: true }); Object.assign(b, { st: 'tournoie', tm: 0.001, td: 1, suite: 1 }); P.step(DT); assert.equal(b.st, 'trot'); assert.equal(b.suite, G.attaques + plus);
+    P.spawnT = 0; P.step(DT); assert.equal(P.mobs.length, 1); assert.ok(Math.abs(P.spawnT - R.intervalle / (1 + R.hateParJoueurEnPlus * (n - 1))) < 0.01);
+  }
+});
+
+test('hache en vol : surpris par une parade, il ne la dégaine pas et ne la relance pas avant de l\'avoir rattrapée', () => {
+  const { P, b } = arene({ boss: true, x: 480, y: 420 }); attaque(P, 'jet', { y: 150 }); jusqua(P, () => P.traits.length); P.traits[0].vx = P.traits[0].vy = 0;
+  Object.assign(b, { st: 'galop', tm: 0.001, td: 1, derniere: '', sac: ['hache', 'jet', 'sable'] }); P.step(DT); assert.equal(b.st, 'poussiere');
+});
+
+test('attaques combinées : une ruée ou un lasso part pendant que la hache vole ; pris au lasso, on ne risque pas son retour', () => {
+  for (const [alea, attendu] of [[0.6, 'elan'], [0.4, 'moulinet']]) {
+    const { P, j, b } = arene({ boss: true, x: 480, y: 420 }); P.alea = () => alea; attaque(P, 'jet', { y: 150 }); jusqua(P, () => b.st !== 'arme'); assert.equal(b.st, attendu); assert.ok(P.traits.some(a => a.k === 'hache'));
+    j.inv = 9; jusqua(P, () => b.vr); assert.ok(P.instantane().an.length >= 2, 'les deux dangers sont annoncés au sol');
+    derouler(P, b, j, 480, 420); assert.equal(P.traits.length, 0); assert.equal(evs(P, attendu === 'elan' ? 'elance' : 'lance').length, attendu === 'elan' ? 1 : 2); assert.equal(evs(P, 'rattrape').length, 1);
+  }
+  const { P, j, b } = arene({ boss: true, x: 480, y: 420 }); P.alea = () => 0.4; attaque(P, 'jet', { y: 150 }); jusqua(P, () => P.traits.length); j.prise = { par: 'corde', o: b.corde = { j, hp: 9, max: 9, l: 90 }, t: 9, force: 9, dps: 0 }; b.st = 'traine';
+  const a = P.traits[0], pv = j.hp; for (let i = 0; i < 100 && P.traits.length; i++) { a.retour = 1; Object.assign(j, { x: a.x, y: a.y, inv: 0 }); P.step(DT); } assert.equal(evs(P, 'phit').length, 0); assert.ok(j.hp >= pv - 0.01);
+});
+
+test('complices : avant une ruée, le rétiaire lance son filet sur la même cible, et le filet part avant le centaure', () => {
+  const { P, j, b } = arene({ boss: true, x: 480, y: 420 }), m = P.ajouterMob('retiaire', 330, 470); m.cd = 99; P.step(DT); m.g.filet = 99; attaque(P, 'ruee', { x: 480, y: 60, face: Math.PI / 2 });
+  assert.equal(evs(P, 'signal')[0].id, m.id); assert.equal(b.td, G.signal.preparation); jusqua(P, () => P.traits.length); assert.equal(P.traits[0].k, 'filet'); assert.equal(b.st, 'elan'); assert.equal(b.signal, null);
+  jusqua(P, () => j.imm > 0); jusqua(P, () => b.st === 'ruee'); jusqua(P, () => j.hp < j.st.pvMax - G.ruee.degats + 1);
+  const q = arene({ boss: true, x: 480, y: 420 }); attaque(q.P, 'ruee', { x: 480, y: 60, face: Math.PI / 2 }); assert.equal(evs(q.P, 'signal').length, 0); assert.equal(q.b.td, G.ruee.preparation, 'sans rétiaire, il se prépare plus vite');
+});
+
+test('complices : un mirmillon vient couvrir le centaure qui souffle ; de ce côté, coups et flèches ne passent presque plus', () => {
+  const R = M.mirmillon.bouclier.recu;
+  for (const perso of ['archer', 'barbare', 'paladin']) {
+    const perte = cote => {
+      const { P, j, b } = arene({ perso, boss: true, x: 480, y: 330 }), m = P.ajouterMob('mirmillon', 560, 330); m.hp = 1e4; m.cd = 99; P.step(DT);
+      Object.assign(b, { st: 'tournoie', tm: 0.001, td: 1, x: 480, y: 250, face: 0, v: G.trot, suite: 1, ruadeCd: 99 }); P.step(DT); assert.equal(b.garde, m.id); assert.equal(evs(P, 'signal').length, 1);
+      b.tm = 9; let place = 0; for (let i = 0; i < 45 && place < 6; i++) { Object.assign(j, { x: b.x, y: b.y + 80, inv: 9 }); P.step(DT); if (P.instantane().b.ga === m.id) place++; } assert.ok(place, 'il est arrivé');
+      const s = cote ? 1 : -1; P.fleches = []; P.ev.length = 0; const pv = b.hp; for (let i = 0; i < 20 && b.hp === pv && !evs(P, 'bloque').length; i++) { Object.assign(j, { x: b.x, y: b.y + (perso === 'archer' ? 110 : 82) * s, inv: 9 }); if (cote) m.face = Math.PI / 2; agir(P, 1, { fire: true, aim: -Math.PI / 2 * s }); } return [pv - b.hp, evs(P, 'bloque').length];
+    };
+    const [face, bloques] = perte(true), [dos, aucun] = perte(false); assert.ok(bloques > 0 && !aucun, `${perso} ${bloques} ${aucun}`); assert.ok(dos > 0 && face <= dos * R + 0.01, `${perso} ${face} ${dos}`);
+  }
+  const { P, b } = arene({ boss: true }), m = P.ajouterMob('mirmillon', 520, 160); P.step(DT); Object.assign(b, { st: 'trot', tm: 0.001, td: 1, garde: m.id }); P.step(DT); assert.equal(b.garde, null, 'il repart, la garde est levée');
+});
+
+test('colonnes : la ruée et la hache les renversent, on marche alors dessus et elles n\'abritent plus ; tout revient à l\'épisode suivant', () => {
+  const p = AR.piliers[2], { P, j, b } = arene({ boss: true, x: p.x - 60, y: p.y }); attaque(P, 'ruee', { x: p.x + 290, y: p.y + 60, face: Math.PI }); jusqua(P, () => b.st === 'ruee'); let lent = 1e9;
+  for (let i = 0; i < 60 && b.st === 'ruee'; i++) { const { x, y } = b; P.step(DT); lent = Math.min(lent, hyp(b.x - x, b.y - y) / DT); }
+  const e = evs(P, 'colonne'); assert.equal(e.length, 1); assert.equal(e[0].i, 2); assert.ok(lent > G.galop, `il ne ralentit pas : ${lent}`); assert.ok(j.hp < j.st.pvMax, 'la colonne ne protège plus de la ruée');
+  assert.equal(P.arene.piliers.length, 3); assert.equal(P.instantane().ca, 4); assert.deepEqual(areneDe('amphitheatre', 4), P.arene); assert.equal(AR.piliers.length, 4); const q = { x: p.x, y: p.y, r: 12 }; collision(q, P.arene); assert.deepEqual([q.x, q.y], [p.x, p.y]);
+  const h = arene({ boss: true, x: p.x, y: p.y + 70 }); attaque(h.P, 'jet', { x: p.x, y: p.y - 110 }); Object.assign(h.b, { x: p.x, y: p.y - 110, tm: 0.01, vise: Math.PI / 2 }); jusqua(h.P, () => evs(h.P, 'ricoche').length); assert.equal(evs(h.P, 'colonne')[0].i, 2); assert.equal(h.j.hp, h.j.st.pvMax, 'elle a protégé une dernière fois');
+  P.debutEpisode(); assert.equal(P.arene, AR); assert.equal(P.instantane().ca, undefined);
 });
 
 test('partie complète de l\'épisode 4 à quatre : état toujours transmissible, tout est effacé à la victoire', () => {

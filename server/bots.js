@@ -14,7 +14,7 @@
 
 import { cl, hyp, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter } from '../shared/arene.js';
 import { touchable, pointProche } from './pieuvre.js';
-import { passeBouclier } from './gladiateurs.js';
+import { passeBouclier, gardeDevant } from './gladiateurs.js';
 import { pointCorde } from './centaure.js';
 
 const TOUR = Math.PI * 2;
@@ -310,7 +310,7 @@ function choisirCible(P, j, ia) {
   }
   if (!l.length) for (const o of P.oeufs) if (o.hp > 0 && o.vol <= 0.15) ajouter(o.id, o, -30 + (allies.some(a => a.ia && a.ia.cible === o.id) ? 150 : 0));
   for (const T of P.tentacules) if (touchable(T) && (T.st === 'pose' || T.st === 'rate')) { const q = pointProche(T, j.x, j.y); ajouter('T' + T.id, q, corps ? -20 : 40); }
-  if (b) ajouter('b', b, corps ? 20 : 0, { boss: true });
+  if (b) ajouter('b', b, (corps ? 20 : 0) + (gardeDevant(P, j.x, j.y) ? (corps ? 60 : 130) : 0), { boss: true });      // couvert par un mirmillon : autre chose d'abord
   if (!corps) for (const c of l) if (!vueLibre(j.x, j.y, c.x, c.y, P.arene)) c.note += 160;
   return l.sort((c1, c2) => c1.note - c2.note)[0] || null;
 }
