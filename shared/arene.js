@@ -11,19 +11,21 @@ export const TORCHES = [[170, A.y0 - 14, 0, 1], [350, A.y0 - 14, 0, 1], [610, A.
 export const CENTRE = { x: 480, y: 280 };   // milieu du pentagramme au sol (nœud « Cercle » de arene_ep1.glb)
 export const DEPARTS = [{ x: 200, y: 250 }, { x: 200, y: 310 }, { x: 150, y: 220 }, { x: 150, y: 340 }];
 
-// Une arène = obstacles ronds (piliers), entrées des monstres (portes), centre et départs. Les murs (A) sont communs.
+// Une arène = obstacles ronds (piliers), entrées des monstres (portes), centre, départs et murs.
+// La salle du Gardien garde les murs A ; le nid est plus haut (mêmes côtés, même centre).
 // Le serveur envoie l'identifiant de l'arène en cours à chaque état ; un identifiant absent = salle du Gardien.
 const rond = ([x, y, r]) => ({ x, y, r });
+const N = { x0: A.x0, y0: -44, x1: A.x1, y1: 600 };
 export const ARENES = {
-  arene_ep1: { id: 'arene_ep1', piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
+  arene_ep1: { id: 'arene_ep1', murs: A, piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
   nid: {
-    id: 'nid', centre: CENTRE, departs: DEPARTS,
+    id: 'nid', murs: N, centre: CENTRE, departs: DEPARTS,
     // Colonnes de roche prises dans la toile, puis les amas de soie qui arrondissent les coins
-    colonnes: [[300, 170, 26], [655, 160, 22], [735, 335, 28], [350, 415, 24], [590, 440, 20]].map(rond),
-    amas: [[48, 64, 70], [912, 64, 70], [48, 492, 60], [912, 492, 60]].map(rond),
+    colonnes: [[300, 95, 26], [655, 75, 22], [755, 320, 28], [335, 440, 24], [600, 500, 20], [160, 480, 22]].map(rond),
+    amas: [[N.x0, N.y0, 70], [N.x1, N.y0, 70], [N.x0, N.y1, 60], [N.x1, N.y1, 60]].map(rond),
     // Toiles tendues au sol (le milieu et deux coins) : elles ralentissent comme la grande toile de la Matriarche
-    toiles: [[480, 280, 130], [190, 120, 78], [800, 440, 88]].map(rond),
-    portes: [{ x: 400, y: A.y0 + 14 }, { x: 545, y: A.y0 + 14 }, { x: 790, y: A.y0 + 14 }, { x: A.x1 - 14, y: 200 }, { x: A.x1 - 14, y: 390 }],
+    toiles: [[480, 280, 130], [190, 12, 78], [800, 548, 88]].map(rond),
+    portes: [{ x: 400, y: N.y0 + 14 }, { x: 545, y: N.y0 + 14 }, { x: 790, y: N.y0 + 14 }, { x: N.x1 - 14, y: 120 }, { x: N.x1 - 14, y: 280 }, { x: N.x1 - 14, y: 420 }],
   },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
@@ -40,8 +42,9 @@ export function collision(e, ar = ARENES.arene_ep1) {
     const dx = e.x - q.x, dy = e.y - q.y, d = hyp(dx, dy), m = q.r + e.r;
     if (d < m && d > 0) { e.x = q.x + dx / d * m; e.y = q.y + dy / d * m; }
   }
-  e.x = cl(e.x, A.x0 + e.r, A.x1 - e.r);
-  e.y = cl(e.y, A.y0 + e.r, A.y1 - e.r);
+  const M = ar.murs;
+  e.x = cl(e.x, M.x0 + e.r, M.x1 - e.r);
+  e.y = cl(e.y, M.y0 + e.r, M.y1 - e.r);
 }
 
 export function dansPilier(x, y, ar = ARENES.arene_ep1) {
@@ -63,8 +66,9 @@ export function vueLibre(x0, y0, x1, y1, ar = ARENES.arene_ep1) {
  * toujours sur un sol libre. On part du point le plus loin (ramené contre les murs) et on se rapproche s'il est pris.
  */
 export function teleporter(p, dx, dy, distance, ar = ARENES.arene_ep1) {
+  const M = ar.murs;
   for (let d = distance; d > 0; d -= 5) {
-    const x = cl(p.x + dx * d, A.x0 + p.r, A.x1 - p.r), y = cl(p.y + dy * d, A.y0 + p.r, A.y1 - p.r);
+    const x = cl(p.x + dx * d, M.x0 + p.r, M.x1 - p.r), y = cl(p.y + dy * d, M.y0 + p.r, M.y1 - p.r);
     if (ar.piliers.some(q => hyp(x - q.x, y - q.y) < q.r + p.r)) continue;
     p.x = x; p.y = y;
     return;

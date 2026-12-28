@@ -4,7 +4,7 @@
 // Les protections du paladin (soins, bouclier sacré, aura, parade de face) sont regroupées dans une section à part.
 // Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
 
-import { A, cl, hyp, areneDe, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
+import { cl, hyp, areneDe, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
 import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes, ouvrirCocon, frapperCocon, seDebattre } from './matriarche.js';
 
@@ -347,7 +347,7 @@ export class Partie {
   // Explosion d'une boule de feu ou d'un météore du mage
   exploser(own, x, y, o) {
     const j = this.joueurs.get(own);
-    x = cl(x, A.x0, A.x1); y = cl(y, A.y0, A.y1);
+    x = cl(x, this.arene.murs.x0, this.arene.murs.x1); y = cl(y, this.arene.murs.y0, this.arene.murs.y1);
     this.ev.push({ k: 'boum', x: r1(x), y: r1(y), r: Math.round(o.rayon) });
     if (j) this.frapper(j, { x, y, portee: o.rayon, degats: o.degats, recul: o.recul, feu: true, souffle: true });
   }
@@ -479,7 +479,7 @@ export class Partie {
     let y = Number.isFinite(e.ay) && e.ay ? e.ay : j.y + Math.sin(j.aim) * 200;
     const d = hyp(x - j.x, y - j.y);
     if (d > max) { x = j.x + (x - j.x) / d * max; y = j.y + (y - j.y) / d * max; }
-    return { x: cl(x, A.x0, A.x1), y: cl(y, A.y0, A.y1) };
+    return { x: cl(x, this.arene.murs.x0, this.arene.murs.x1), y: cl(y, this.arene.murs.y0, this.arene.murs.y1) };
   }
 
   lancerPouvoir(j, i, e) {
@@ -710,7 +710,7 @@ export class Partie {
       a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; a.dist += hyp(a.vx, a.vy) * dt;
       let fin = a.life <= 0;
       const R = a.r || 4, fe = a.feu ? 1 : undefined;      // rayon du projectile ; fe : étincelles de feu à l'écran
-      if (a.x < A.x0 || a.x > A.x1 || a.y < A.y0 || a.y > A.y1) { fin = true; this.ev.push({ k: 'spark', x: r1(cl(a.x, A.x0, A.x1)), y: r1(cl(a.y, A.y0, A.y1)), fe }); }
+      if (a.x < ar.murs.x0 || a.x > ar.murs.x1 || a.y < ar.murs.y0 || a.y > ar.murs.y1) { fin = true; this.ev.push({ k: 'spark', x: r1(cl(a.x, ar.murs.x0, ar.murs.x1)), y: r1(cl(a.y, ar.murs.y0, ar.murs.y1)), fe }); }
       if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe }); }
       if (!fin && this.parer(a, R)) { this.fleches.splice(i, 1); continue; }      // arrêté par le bouclier du paladin, sans exploser
       if (!fin) for (const m of this.mobs) {
@@ -925,7 +925,7 @@ export class Partie {
         if (b.tm <= 0) {
           const proche = this.plusProche(b.x, b.y), dp = proche ? hyp(proche.x - b.x, proche.y - b.y) : 1e9;
           if (dp < 150) { b.st = 'swind'; b.tm = b.td = g.tourbillon.preparation; b.ar = g.tourbillon.rayon; }
-          else { b.st = 'wind'; b.tm = b.td = g.saut.preparation; b.tx = cl(p.x, A.x0 + 40, A.x1 - 40); b.ty = cl(p.y, A.y0 + 40, A.y1 - 40); b.ar = g.saut.rayon; }
+          else { b.st = 'wind'; b.tm = b.td = g.saut.preparation; b.tx = cl(p.x, this.arene.murs.x0 + 40, this.arene.murs.x1 - 40); b.ty = cl(p.y, this.arene.murs.y0 + 40, this.arene.murs.y1 - 40); b.ar = g.saut.rayon; }
         }
         break;
       case 'wind':

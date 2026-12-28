@@ -11,7 +11,7 @@
 // Cocon : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent à coups de flèches ;
 // s'il ne reste personne pour l'aider (ou en solo), il se débat avec la touche de roulade.
 
-import { A, cl, hyp, collision, dansPilier } from '../shared/arene.js';
+import { cl, hyp, collision, dansPilier } from '../shared/arene.js';
 import { tourner } from './partie.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -59,7 +59,7 @@ function lancer(P, b, g, p) {
   etat(b, a === 'plafond' ? 'accroupi' : a, g[a].preparation);
   if (a === 'toile' || a === 'poison') {
     b.ar = g[a].rayon;
-    b.tx = cl(p.x, A.x0 + 50, A.x1 - 50); b.ty = cl(p.y, A.y0 + 50, A.y1 - 50);
+    b.tx = cl(p.x, P.arene.murs.x0 + 50, P.arene.murs.x1 - 50); b.ty = cl(p.y, P.arene.murs.y0 + 50, P.arene.murs.y1 - 50);
   }
 }
 
@@ -196,7 +196,7 @@ function pondre(P, b, g, n) {
     // Un point libre au hasard dans toute la salle, pas trop près des autres œufs
     let x = 0, y = 0;
     for (let essai = 0; essai < 25; essai++) {
-      x = P.rnd(A.x0 + marge, A.x1 - marge); y = P.rnd(A.y0 + marge, A.y1 - marge);
+      x = P.rnd(P.arene.murs.x0 + marge, P.arene.murs.x1 - marge); y = P.rnd(P.arene.murs.y0 + marge, P.arene.murs.y1 - marge);
       const libre = P.arene.piliers.every(q => hyp(x - q.x, y - q.y) > q.r + marge);
       if (libre && (essai > 15 || P.oeufs.every(o => hyp(x - o.x, y - o.y) > 75))) break;
     }
@@ -228,7 +228,7 @@ export function stepJets(P, dt) {
   for (let i = P.jets.length - 1; i >= 0; i--) {
     const a = P.jets[i];
     a.x += a.vx * dt; a.y += a.vy * dt;
-    let fin = a.x < A.x0 || a.x > A.x1 || a.y < A.y0 || a.y > A.y1 || dansPilier(a.x, a.y, ar) || P.parer(a, g.rayon);      // le paladin en charge arrête les jets de face
+    let fin = a.x < ar.murs.x0 || a.x > ar.murs.x1 || a.y < ar.murs.y0 || a.y > ar.murs.y1 || dansPilier(a.x, a.y, ar) || P.parer(a, g.rayon);      // le paladin en charge arrête les jets de face
     if (!fin) for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= g.rayon + j.r) continue;
       if (j.cocon) { fin = true; break; }                // le cocon arrête les jets
@@ -244,7 +244,7 @@ export function stepJets(P, dt) {
       fin = true;
       break;
     }
-    if (fin) { P.ev.push({ k: 'splat', x: r1(cl(a.x, A.x0, A.x1)), y: r1(cl(a.y, A.y0, A.y1)) }); P.jets.splice(i, 1); }
+    if (fin) { P.ev.push({ k: 'splat', x: r1(cl(a.x, ar.murs.x0, ar.murs.x1)), y: r1(cl(a.y, ar.murs.y0, ar.murs.y1)) }); P.jets.splice(i, 1); }
   }
 }
 

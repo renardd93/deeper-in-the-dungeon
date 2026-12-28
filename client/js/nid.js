@@ -2,10 +2,11 @@
 // shared/arene.js), en low-poly : roche, soie, cocons, terriers et grappes d'œufs luisants.
 
 import * as T3 from 'three';
-import { W, H, A, ARENES } from '/shared/arene.js';
+import { W, H, ARENES } from '/shared/arene.js';
 import { Forme, graine } from './formes.js';
 
 const U = 20, tx = x => (x - W / 2) / U, tz = y => (y - H / 2) / U;
+const A = ARENES.nid.murs, COL = ARENES.nid.colonnes.map(q => [tx(q.x), tz(q.y)]);      // tout le décor suit les murs et les colonnes
 const X0 = tx(A.x0), X1 = tx(A.x1), Z0 = tz(A.y0), Z1 = tz(A.y1);
 
 // Lumières du nid : [x, z, hauteur, couleur, intensité]. Autant que de torches et de braseros dans la salle
@@ -13,8 +14,8 @@ const X0 = tx(A.x0), X1 = tx(A.x1), Z0 = tz(A.y0), Z1 = tz(A.y1);
 const VERT = 0x4affb0, VIOLET = 0xa060ff, AMBRE = 0xffa050;
 export const LUEURS = [
   [X0 + 4.4, Z0 + 3.6, 3.4, VERT, 1.6], [tx(472), Z0 + 1.2, 3.2, VIOLET, 2.2], [X1 - 4.4, Z0 + 3.6, 3.4, VERT, 1.6],
-  [X0 + 1.4, Z1 - 3.4, 2.4, VIOLET, 1.8], [X1 - 1.4, Z1 - 3.2, 2.4, AMBRE, 1.5], [tx(655), tz(160) + 1.8, 2.2, VERT, 1.5],
-  [tx(350), tz(415) + 1.6, 2.0, VERT, 1.3], [tx(300), tz(170) + 1.8, 2.2, VIOLET, 1.3],
+  [X0 + 1.4, Z1 - 3.4, 2.4, VIOLET, 1.8], [X1 - 1.4, Z1 - 3.2, 2.4, AMBRE, 1.5], [COL[1][0], COL[1][1] + 1.8, 2.2, VERT, 1.5],
+  [COL[3][0], COL[3][1] + 1.6, 2.0, VERT, 1.3], [COL[0][0], COL[0][1] + 1.8, 2.2, VIOLET, 1.3],
 ];
 
 const C = { roche: 0x3c3444, roche2: 0x2c2634, roche3: 0x4c4256, terre: 0x2b242b, terre2: 0x322931, mousse: 0x29332e, soie: 0xbcb6ac, soie2: 0x908a88, noir: 0x060508, os: 0xcfc4a8, fer: 0x5a5c66, oeuf: 0x1f7a52 };
@@ -53,7 +54,7 @@ export function creerNid() {
   const bruit = g0 => { const v = Array.from({ length: 200 }, graine(g0)); return x => { x = Math.abs(x) + 3; const i = Math.floor(x), f = x - i, k = f * f * (3 - 2 * f); return v[i % 200] * (1 - k) + v[(i + 1) % 200] * k; }; };
 
   // ---------- sol : terre et roche, sous les marquages (jamais au-dessus de 0,02) ----------
-  const nx = 66, nz = 36, gx0 = -30, gx1 = 30, gz0 = -14.5, gz1 = 17, bs = bruit(8), bs2 = bruit(9);
+  const nx = 66, nz = 48, gx0 = -30, gx1 = 30, gz0 = Z0 - 4.2, gz1 = Z1 + 6, bs = bruit(8), bs2 = bruit(9);
   const hs = Array.from({ length: nz + 1 }, () => Array.from({ length: nx + 1 }, () => -al() * 0.1 + 0.02));
   const pts = hs.map((l, i) => l.map((h, j) => [gx0 + (gx1 - gx0) * (j + ((i % 2) - 0.5) * 0.4) / nx, h, gz0 + (gz1 - gz0) * i / nz]));
   sol.nappe(pts, (x, y, z) => {
@@ -79,8 +80,8 @@ export function creerNid() {
   }
   const LX = X1 - X0 + 6, LZ = Z1 - Z0 + 4;
   paroi(LX, 40, 4.6, (u, p, y) => [X0 - 3 + u, y, Z0 - p], 21);
-  paroi(LZ, 24, 3.0, (u, p, y) => [X0 - p, y, Z1 + 1.5 - u], 31);
-  paroi(LZ, 24, 3.0, (u, p, y) => [X1 + p, y, Z0 - 2 + u], 41);
+  paroi(LZ, 34, 3.0, (u, p, y) => [X0 - p, y, Z1 + 1.5 - u], 31);
+  paroi(LZ, 34, 3.0, (u, p, y) => [X1 + p, y, Z0 - 2 + u], 41);
   paroi(LX, 40, 0.55, (u, p, y) => [X1 + 3 - u, y, Z1 + p], 51);
 
   // ---------- outils de décor ----------
@@ -163,13 +164,13 @@ export function creerNid() {
 
   // ---------- fils tendus, proies suspendues, ossements ----------
   const [c0, c1, c2, c3] = sommets, bas = ([x, y, z], k = 0.93) => [x, y * k, z];
-  fil(bas(c0), [tx(230), 3.6, Z0], 0.05); fil(bas(c0), [X0, 2.6, tz(235)], 0.05); fil(bas(c0, 0.8), [tx(400), 3.9, Z0], 0.04);
-  fil(bas(c1), [tx(610), 3.9, Z0], 0.05); fil(bas(c1), [tx(740), 3.8, Z0], 0.05); fil(bas(c2), [X1, 2.7, tz(290)], 0.05); fil(bas(c2, 0.8), [X1, 2.4, tz(440)], 0.04);
+  fil(bas(c0), [tx(230), 3.6, Z0], 0.05); fil(bas(c0), [X0, 2.6, tz(160)], 0.05); fil(bas(c0, 0.8), [tx(400), 3.9, Z0], 0.04);
+  fil(bas(c1), [tx(610), 3.9, Z0], 0.05); fil(bas(c1), [tx(740), 3.8, Z0], 0.05); fil(bas(c2), [X1, 2.7, tz(200)], 0.05); fil(bas(c2, 0.8), [X1, 2.4, tz(440)], 0.04);
   fil(bas(c1, 0.9), bas(c2, 0.9), 0.045, 0.1); fil(bas(c3), [X0, 2.4, tz(440)], 0.045, 0.1);
   for (const [x, z, y] of [[tx(255), Z0 + 0.9, 1.0], [tx(660), Z0 + 0.8, 1.2], [X0 + 0.9, tz(210), 0.8]]) { cocon(x, y, z, 1.6, { reste: al() < 0.5 ? 'crane' : '' }); fil([x, y + 1.55, z], [x, 3.8, z - 0.5], 0.035, 0); }
   for (const [x, z, d, r] of [[tx(150), Z1 - 0.8, 0.2, 'main'], [tx(455), Z1 - 0.7, 3.0, 'crane'], [tx(700), Z1 - 0.8, 0.1, 'epee'], [X0 + 0.9, tz(300), 1.5, ''], [tx(655), Z0 + 0.8, 0.1, 'main']]) cocon(x, 0, z, al.entre(1.3, 1.8), { couche: 1, dir: d, reste: r });
-  grappe(tx(472), Z0 + 0.35, 14, 0.8); grappe(X0 + 0.4, tz(385), 9, 0.65); grappe(X1 - 0.35, tz(295), 9, 0.65); grappe(tx(655) + 0.4, tz(160) + 1.25, 6, 0.45); grappe(tx(350) - 0.3, tz(415) + 1.3, 6, 0.45); grappe(tx(300) + 0.3, tz(170) + 1.45, 6, 0.45);
-  for (let i = 0; i < 46; i++) {
+  grappe(tx(472), Z0 + 0.35, 14, 0.8); grappe(X0 + 0.4, tz(385), 9, 0.65); grappe(X1 - 0.35, tz(350), 9, 0.65); grappe(X0 + 0.4, tz(70), 9, 0.65); grappe(COL[1][0] + 0.4, COL[1][1] + 1.25, 6, 0.45); grappe(COL[3][0] - 0.3, COL[3][1] + 1.3, 6, 0.45); grappe(COL[0][0] + 0.3, COL[0][1] + 1.45, 6, 0.45);
+  for (let i = 0; i < 70; i++) {
     const x = al.entre(X0 + 1, X1 - 1), z = al.entre(Z0 + 0.8, Z1 - 0.8), a = al() * 6.28, L = al.entre(0.2, 0.5);
     if (Math.hypot(x, z - tz(280)) < 3) continue;
     if (i % 2) roche.tige([x, 0.05, z], [x + Math.cos(a) * L, 0.05, z + Math.sin(a) * L], 0.045, 0.035, C.os, { cotes: 4 });
@@ -201,7 +202,7 @@ export function creerNid() {
   ar.toiles.forEach((q, i) => { const d = q.r / U * 2.08; toile(toileSol, tx(q.x), 0.026 + i * 0.001, tz(q.y), d, d, -Math.PI / 2, 0, 0.3 + i * 0.8); });
   toile(toileMur, tx(300), 2.9, Z0 + 0.35, 4.6, 4.4, -0.12, 0, 0.4); toile(toileMur, tx(655), 3.0, Z0 + 0.35, 5, 4.6, -0.12, 0, 1.4);
   toile(toileMur, X0 + 1.7, 3.2, Z0 + 1.7, 6.2, 5.2, -0.25, Math.PI / 4, 0.8); toile(toileMur, X1 - 1.7, 3.2, Z0 + 1.7, 6.2, 5.2, -0.25, -Math.PI / 4, 0.2);
-  toile(toileMur, X0 + 0.35, 2.2, tz(300), 4.4, 3.6, -0.1, Math.PI / 2, 0.5); toile(toileMur, X1 - 0.35, 2.2, tz(295), 4.2, 3.6, -0.1, -Math.PI / 2, 0.9);
+  toile(toileMur, X0 + 0.35, 2.2, tz(300), 4.4, 3.6, -0.1, Math.PI / 2, 0.5); toile(toileMur, X1 - 0.35, 2.2, tz(200), 3.6, 3.6, -0.1, -Math.PI / 2, 0.9);
 
   // furie (0 → 1) : seconde phase du combat, les œufs du décor virent au pourpre sombre et battent plus vite
   // (surtout pas à l'orange : c'est la couleur des œufs du boss sur le point d'éclore)

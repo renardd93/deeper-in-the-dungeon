@@ -71,6 +71,8 @@ Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'u
 | Grande toile | zone au sol qui ralentit | en sortir en roulade |
 | Nuage de poison | grande zone, dégâts continus | en sortir |
 
+Le nid est 1,5 fois plus haut que la salle du Gardien (murs, colonnes, toiles et terriers : `ARENES.nid` dans `shared/arene.js`).
+
 Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pendant tout le niveau, autant que la grande toile.
 
 - **Furie** : à 50 % de vie, elle crie, le nid s'assombrit et rougeoie. Ensuite ses pauses sont plus courtes et ses attaques s'enchaînent deux par deux.

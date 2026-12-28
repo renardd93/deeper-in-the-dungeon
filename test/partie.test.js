@@ -545,6 +545,7 @@ test('mage : téléportation instantanée, payée en mana, avec un court instant
 test('mage : la téléportation franchit les piliers et arrive toujours sur un sol libre, dans la salle', () => {
   const D = d.personnages.mage.roulade.distance, s = mages().j.st;
   for (const ar of Object.values(ARENES)) {
+    const A = ar.murs;
     const libre = (x, y) => x >= A.x0 + 12 && x <= A.x1 - 12 && y >= A.y0 + 12 && y <= A.y1 - 12 && ar.piliers.every(q => Math.hypot(x - q.x, y - q.y) >= q.r + 12 - 1e-6);
     let n = 0, traverses = 0;
     for (let x = A.x0 + 12; x <= A.x1 - 12; x += 17) for (let y = A.y0 + 12; y <= A.y1 - 12; y += 17) {
@@ -773,4 +774,17 @@ test('récompenses : chacun ne reçoit que celles de son personnage', () => {
     assert.ok([...vus].some(c => d.objetsParId[c].perso === perso));
   }
   for (const o of d.levelup.objets) if (o.pouvoir) assert.equal(o.perso, d.pouvoirs.pouvoirs[o.pouvoir].perso);
+});
+
+test('nid : plus haut que la salle du Gardien, et on peut marcher et tirer jusqu\'à ses murs', () => {
+  const M = ARENES.nid.murs;
+  assert.ok(M.y1 - M.y0 >= 1.5 * (A.y1 - A.y0));
+  for (const [sens, bord] of [[-1, M.y0], [1, M.y1]]) {
+    const P = nid(1), j = P.joueurs.get('j0'); Object.assign(j, { x: 440, y: bord - sens * 40 });
+    for (let i = 1; i <= 30; i++) { P.entree('j0', { seq: i, mx: 0, my: sens, aim: 0 }); P.step(DT); }
+    assert.equal(j.y, bord - sens * j.r);
+    P.fleches.push({ id: 1, x: 440, y: bord - sens * 30, vx: 0, vy: sens * 300, ang: 0, life: 1, dist: 0, own: 'j0', dmg: 1, k: 'n', perce: null, lent: 0 });
+    P.step(DT); assert.equal(P.fleches.length, 1); for (let i = 0; i < 4; i++) P.step(DT); assert.equal(P.fleches.length, 0);
+  }
+  for (const z of ARENES.nid.toiles) assert.ok(z.y - z.r > M.y0 - 30 && z.y + z.r < M.y1 + 40);
 });

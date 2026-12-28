@@ -672,8 +672,10 @@ export function creerRendu(scene3d) {
     const me = E.j.find(j => j.id === moi) || E.j[0];
     if (me) {
       const px = tx(me.x), pz = tz(me.y);
-      if (premier) { cx = px * 0.55; cz = pz * 0.5; premier = false; }
-      cx += (px * 0.55 - cx) * Math.min(1, dt * 4); cz += (pz * 0.5 - cz) * Math.min(1, dt * 4);
+      const suivi = dansNid ? 0.8 : 0.5;      // le nid est plus haut que l'écran : la caméra y suit davantage le joueur
+      const visee = Math.min(pz * suivi, 10);      // sans trop montrer le vide derrière le mur du bas
+      if (premier) { cx = px * 0.55; cz = visee; premier = false; }
+      cx += (px * 0.55 - cx) * Math.min(1, dt * 4); cz += (visee - cz) * Math.min(1, dt * 4);
     }
     secousse = Math.max(0, secousse - dt * 40);
     const shk = RM ? 0 : secousse * 0.03;
