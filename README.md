@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), trois épisodes : la salle du Gardien, le nid de la Matriarche, puis la crypte inondée de l'Engloutisseuse.
+Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), quatre épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, puis l'arène du centaure.
 
 ## Lancer en local
 
@@ -11,7 +11,7 @@ npm start            # http://localhost:3000
 ```
 
 Ouvre la page, choisis un nom et un personnage (modifiable dans le salon), **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
-En local, `http://localhost:3000/?episode=3` démarre directement à l'épisode 3 (ou 2 ; la partie n'est alors pas enregistrée).
+En local, `http://localhost:3000/?episode=4` démarre directement à l'épisode 4 (ou 2, ou 3 ; la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
 ## Commandes
@@ -63,13 +63,13 @@ Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; 
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
-2. **Vague** : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3).
-3. **Boss** : le Gardien avec des squelettes en renfort, la Matriarche, ou l'Engloutisseuse avec des noyés en renfort (PV adaptés au nombre de joueurs).
+2. **Vague** : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3), des gladiateurs entrent par les grilles de l'arène (épisode 4).
+3. **Boss** : le Gardien avec des squelettes en renfort, la Matriarche, l'Engloutisseuse avec des noyés en renfort, ou le centaure avec des gladiateurs en renfort (PV adaptés au nombre de joueurs).
 4. **Victoire** → épisode suivant (nouveau level up). **Tout le groupe à terre** → on recommence l'épisode.
 
 Un joueur à terre saigne 25 s : un allié peut le relever en restant à côté avec F.
 
-Après le dernier épisode, la crypte recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
+Après le dernier épisode, l'arène du centaure recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
 
 ### Épisode 1 : le Gardien
 
@@ -129,6 +129,30 @@ Les fosses sont trop profondes pour y marcher ; on tire et on frappe par-dessus.
 
 Réglages dans `data/episodes.json` : `maree` de l'épisode, `noye` et `pieuvre` dans `monstres`. Murs, fosses, îlots et colonnes : `ARENES.crypte` dans `shared/arene.js`.
 
+### Épisode 4 : l'arène du centaure
+
+Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui arrêtent les flèches du centaure (et les tiennes).
+
+**Gladiateurs** : chaque coup est annoncé au sol, puis sa direction se verrouille (bord clair) juste avant qu'il parte.
+
+| Gladiateur | Arme | Comment le battre |
+| --- | --- | --- |
+| Rétiaire | filet lancé de loin, qui immobilise 1,4 s (on peut encore viser et attaquer), puis trident | sortir de la ligne de visée, ou se cacher derrière une colonne |
+| Hoplomaque | longue lance, frappe tout droit | faire un pas de côté |
+| Mirmillon | épée et grand bouclier : de face, un cinquième des dégâts seulement | l'attaquer de dos, ou de face pendant qu'il frappe. Les tirs perçants et la foudre traversent son bouclier |
+
+**Nessos le centaure** ne s'arrête jamais : même ralenti (givre, parade parfaite), il avance encore. Au galop, il piétine ceux qu'il touche. Après chaque attaque, il souffle : il trotte plus lentement qu'un joueur et son contact est sans danger, c'est le moment de le frapper.
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Double hache | il la dégaine en courant, puis elle fait trois tours autour de lui pendant qu'il poursuit sa cible | sortir du cercle, ou esquiver au passage de la lame |
+| Arc | il tourne à distance et tire quatre flèches (deux de plus par allié), une sur deux anticipe la course de sa cible | changer de direction, ou se cacher derrière une colonne |
+| Accélérations | couloir annoncé, puis il fonce ; deux fois de suite, la seconde préparée plus vite | sortir du couloir quand son bord s'éclaire |
+
+La **parade parfaite** marche contre tous ces coups.
+
+Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `centaure` dans `monstres`. Piste, colonnes et portes : `ARENES.amphitheatre` dans `shared/arene.js`. Pour ajouter une attaque au centaure, suivre l'en-tête de `server/centaure.js`.
+
 ## Architecture
 
 ```
@@ -138,6 +162,8 @@ server/partie.js    simulation autoritaire : joueurs, projectiles, coups de hach
 server/matriarche.js  boss de l'épisode 2 : attaques, furie, œufs, jets de toile, cocon, nappes de toile et de poison
 server/crypte.js    épisode 3 : marée, noyés, joueurs agrippés
 server/pieuvre.js   boss de l'épisode 3 : attaques, tentacules, encre, furie
+server/gladiateurs.js  épisode 4 : gladiateurs, bouclier, filets et flèches, zones annoncées au sol
+server/centaure.js  boss de l'épisode 4 : attaques, états et conduite (il court sans jamais s'arrêter)
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up
@@ -146,6 +172,7 @@ client/modeles/     modèles GLB (archer, squelette, gardien, arène 1) génér�
 client/js/barbare.js, mage.js, paladin.js, ossature.js  modèles et animations du barbare, du mage et du paladin, construits en code (ossature.js : outils communs)
 client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
 client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'épisode 3, construits et animés en code
+client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaure et gladiateurs de l'épisode 4, construits et animés en code
 ```
 
 - **Réseau** : le client envoie ses entrées 30 fois par seconde ; le serveur les applique et renvoie l'état à chaque tick.
@@ -160,6 +187,7 @@ npm test                              # simulation + partie réseau à 2 joueurs
 node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), captures dans /tmp/shots
 node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par attaque de la Matriarche
 node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés, une capture par attaque de l'Engloutisseuse
+node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiateurs, une capture par attaque du centaure
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2

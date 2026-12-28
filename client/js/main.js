@@ -399,7 +399,12 @@ function etatAffiche(rt) {
   const te = (s1.te || []).map(b => { const a = te0.get(b.id); return a && a.st === b.st ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), t: lerp(a.t, b.t, k) } : b; });
   const en = (s1.en || []).map(b => { const a = en0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   const ea = s1.ea && s0.ea ? { ...s1.ea, n: lerp(s0.ea.n, s1.ea.n, k) } : s1.ea;
-  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en };
+  // Niveau 4 : projectiles et zones annoncées ; le centaure vise et fait tourner sa hache dans une autre direction que sa course
+  const tr0 = parId(s0.tr || []), an0 = parId(s0.an || []);
+  const tr = (s1.tr || []).map(b => { const a = tr0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
+  const an = (s1.an || []).map(b => { const a = an0.get(b.id); return a && a.f === b.f && a.k <= b.k ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), k: lerp(a.k, b.k, k) } : b; });
+  if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
+  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an };
 }
 
 // ---------- HUD ----------
@@ -491,6 +496,7 @@ function majHud(E, s) {
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
     else if (me.pr) aide = 'Agrippé ! Frappe ce qui te tient, ou martèle Espace pour te dégager.';
+    else if (me.im && s.ar === 'amphitheatre') aide = 'Pris dans un filet ! Tu peux encore viser et attaquer.';
     else if (me.im) aide = 'Englué ! Tu peux encore viser et attaquer. Esquive la prochaine salve, sinon c\'est le cocon.';
     else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
     else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;

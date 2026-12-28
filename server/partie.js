@@ -5,12 +5,15 @@
 // La parade parfaite (esquive au dernier moment : ennemi ralenti, ressource rendue) a aussi sa section ; réglages dans data/pouvoirs.json.
 // Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
 // Niveau 3 : marée, noyés et joueurs agrippés dans crypte.js, boss (l'Engloutisseuse : tentacules, encre) dans pieuvre.js.
+// Niveau 4 : gladiateurs, filets et flèches dans gladiateurs.js, boss (le centaure, qui ne s'arrête jamais) dans centaure.js.
 
-import { cl, hyp, distanceLibre, areneDe, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
+import { cl, hyp, distanceLibre, areneDe, borner, horsMurs, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
 import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes, ouvrirCocon, frapperCocon, seDebattre } from './matriarche.js';
 import { debutMaree, stepMaree, stepNoye, stepPrises, seDegager, lacher, etreinte } from './crypte.js';
 import { creerPieuvre, stepPieuvre, stepEncres, touchable, pointProche, blesserTentacule, tentaculesVues, encresVues } from './pieuvre.js';
+import { stepGladiateur, stepTraits, traitsVus, gestesVus, passeBouclier } from './gladiateurs.js';
+import { creerCentaure, stepCentaure, annoncesCentaure } from './centaure.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -44,6 +47,8 @@ export class Partie {
     this.eau = null;    // marée de la crypte : { n (niveau), st, t }
     this.tentacules = [];
     this.encres = [];   // boules d'encre de la pieuvre
+    this.traits = [];   // projectiles du niveau 4 : filets, flèches du centaure
+    this.sacs = {};     // tirages des vagues à plusieurs monstres
     this.boss = null;
     this.ev = [];
     this.temps = 0;
@@ -183,7 +188,7 @@ export class Partie {
     const n = Math.max(1, this.joueurs.size);
     let i = 0;
     for (const j of this.joueurs.values()) this.placer(j, i++);
-    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.boss = null;
+    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.sacs = {}; this.boss = null;
     debutMaree(this);
     this.attenteBoss = 0;
     this.phase = 'vague';
@@ -410,7 +415,7 @@ export class Partie {
   // Explosion d'une boule de feu ou d'un météore du mage
   exploser(own, x, y, o) {
     const j = this.joueurs.get(own);
-    x = cl(x, this.arene.murs.x0, this.arene.murs.x1); y = cl(y, this.arene.murs.y0, this.arene.murs.y1);
+    ({ x, y } = borner(x, y, this.arene));
     this.ev.push({ k: 'boum', x: r1(x), y: r1(y), r: Math.round(o.rayon) });
     if (j) this.frapper(j, { x, y, portee: o.rayon, degats: o.degats, recul: o.recul, feu: true, souffle: true });
   }
@@ -449,8 +454,14 @@ export class Partie {
     const vers = c => Math.atan2(c.y - src.y, c.x - src.x);
     for (const m of this.mobs) {
       if (m.hp <= 0 || !atteint(m, m.id)) continue;
-      const a = vers(m);
+      const a = vers(m), passe = o.cibles ? 1 : passeBouclier(this, m, src.x, src.y);      // la foudre se moque des boucliers
       touches++;
+      if (passe < 1) {      // coup pris sur le bouclier d'un gladiateur : ni recul, ni feu, ni givre
+        m.hp -= d * passe; m.tueur = j.id; m.melee = o.souffle ? null : j.id;
+        this.toucheEnnemi(own);
+        this.ev.push({ k: 'bloque', x: r1(m.x - Math.cos(a) * m.r), y: r1(m.y - Math.sin(a) * m.r), id: m.id, me: m.melee || undefined });
+        continue;
+      }
       m.hp -= d; m.hurt = 0.2; m.tueur = j.id; m.melee = o.souffle ? null : j.id;      // melee : le navigateur de l'attaquant montre la mort sans attendre
       if (o.recul) { m.x += Math.cos(a) * o.recul; m.y += Math.sin(a) * o.recul; collision(m, this.arene); }
       if (o.lent) m.lent = o.lent;
@@ -551,7 +562,7 @@ export class Partie {
     let y = Number.isFinite(e.ay) && e.ay ? e.ay : j.y + Math.sin(j.aim) * 200;
     const d = hyp(x - j.x, y - j.y);
     if (d > max) { x = j.x + (x - j.x) / d * max; y = j.y + (y - j.y) / d * max; }
-    return { x: cl(x, this.arene.murs.x0, this.arene.murs.x1), y: cl(y, this.arene.murs.y0, this.arene.murs.y1) };
+    return borner(x, y, this.arene);
   }
 
   lancerPouvoir(j, i, e) {
@@ -684,6 +695,7 @@ export class Partie {
     stepJets(this, dt);
     stepNappes(this, dt);
     stepEncres(this, dt);
+    stepTraits(this, dt);
     if (this.phase === 'vague' || this.phase === 'boss') this.stepApparitions(dt);
     this.stepMobs(dt);
     this.stepBombes(dt);
@@ -790,12 +802,19 @@ export class Partie {
       a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; a.dist += hyp(a.vx, a.vy) * dt;
       let fin = a.life <= 0;
       const R = a.r || 4, fe = a.feu ? 1 : undefined;      // rayon du projectile ; fe : étincelles de feu à l'écran
-      if (a.x < ar.murs.x0 || a.x > ar.murs.x1 || a.y < ar.murs.y0 || a.y > ar.murs.y1) { fin = true; this.ev.push({ k: 'spark', x: r1(cl(a.x, ar.murs.x0, ar.murs.x1)), y: r1(cl(a.y, ar.murs.y0, ar.murs.y1)), fe }); }
+      if (horsMurs(a.x, a.y, ar)) { const q = borner(a.x, a.y, ar); fin = true; this.ev.push({ k: 'spark', x: r1(q.x), y: r1(q.y), fe }); }
       if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe }); }
       if (!fin && this.parer(a, R)) { this.fleches.splice(i, 1); continue; }      // arrêté par le bouclier du paladin, sans exploser
       if (!fin) for (const m of this.mobs) {
         if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + R || (a.perce && a.perce.has(m.id))) continue;
         if (a.boum) { fin = true; break; }
+        const passe = a.perce ? 1 : passeBouclier(this, m, a.x - a.vx, a.y - a.vy);      // un tir perçant traverse aussi les boucliers
+        if (passe < 1) {
+          m.hp -= this.degatsFleche(a) * passe; m.tueur = a.own; m.melee = null;
+          this.toucheEnnemi(a);
+          this.ev.push({ k: 'bloque', x: r1(a.x), y: r1(a.y), id: m.id });
+          fin = true; break;
+        }
         if (a.feu) m.feu = { ...a.feu };
         m.hp -= this.degatsFleche(a); m.hurt = 0.12; m.x += a.vx * 0.02; m.y += a.vy * 0.02;
         if (a.lent) m.lent = a.lent;
@@ -907,8 +926,15 @@ export class Partie {
     this.ev.push({ k: 'spawn', x: g.x, y: g.y });
   }
 
-  // Variante rare de l'épisode (squelette explosif, araignée venimeuse), tirée au hasard à la place du monstre normal
-  variante(type) { const v = this.confEpisode().variante; return v && this.alea() < v.chance ? v.monstre : type; }
+  // Variante rare de l'épisode (squelette explosif, araignée venimeuse), tirée au hasard à la place du monstre normal.
+  // Une liste de types (les gladiateurs) est tirée « au sac » : tous passent avant qu'un type revienne
+  variante(type) {
+    if (Array.isArray(type)) {
+      const cle = type.join(), sac = this.sacs[cle]?.length ? this.sacs[cle] : (this.sacs[cle] = [...type]);
+      type = sac.splice(Math.floor(this.alea() * sac.length), 1)[0];
+    }
+    const v = this.confEpisode().variante; return v && this.alea() < v.chance ? v.monstre : type;
+  }
 
   // Petit nuage de poison laissé par une araignée venimeuse
   nuage(x, y, g, mult) {
@@ -965,6 +991,7 @@ export class Partie {
     const pv = Math.round(c.boss.pv * (1 + c.boss.pvParJoueurEnPlus * (n - 1)) * c.mult);
     if (c.boss.id === 'matriarche') return creerMatriarche(this, c, pv);
     if (c.boss.id === 'pieuvre') return creerPieuvre(this, c, pv);
+    if (c.boss.id === 'centaure') return creerCentaure(this, c, pv);
     const g = this.d.episodes.monstres.gardien, CENTRE = this.arene.centre;
     this.boss = { k: 'gardien', x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
       hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult };
@@ -979,7 +1006,7 @@ export class Partie {
     b.hp = 0; b.dead = 4; b.z = 0;
     this.ev.push({ k: 'bossdie', x: r1(b.x), y: r1(b.y) });
     for (const m of this.mobs) m.hp = 0;
-    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = [];
+    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = [];
     this.phase = 'victoire'; this.phaseT = 0;
     this.ev.push({ k: 'phase', phase: 'victoire' });
     // Les joueurs à terre se relèvent pour la suite
@@ -1008,6 +1035,7 @@ export class Partie {
       if (m.bombe) continue;      // mèche allumée : il ne bouge plus
       const defi = this.defiePar(m, dt);
       if (m.k === 'noye') { stepNoye(this, m, s, pas, mult, defi); continue; }
+      if (s.gestes) { stepGladiateur(this, m, s, pas, mult, defi); continue; }
       const p = defi || this.plusProche(m.x, m.y);
       if (!p) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
@@ -1057,6 +1085,7 @@ export class Partie {
     dt *= this.rythme(b);      // après une parade parfaite : marche, préparations et récupération durent plus longtemps
     if (b.k === 'matriarche') return stepMatriarche(this, b, dt);
     if (b.k === 'pieuvre') return stepPieuvre(this, b, dt);
+    if (b.k === 'centaure') return stepCentaure(this, b, dt);
     const g = this.d.episodes.monstres.gardien;
     const lent = b.lent > 0 ? 0.6 : 1;
     let p = this.joueurs.get(b.cible);
@@ -1158,8 +1187,9 @@ export class Partie {
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura
         bo: j.bouclier ? Math.max(1, Math.ceil(j.bouclier.pv)) : 0, au: j.aura ? 1 : 0, ra: this.passif(j) === 'aura_sacree' ? this.d.pouvoirs.passifs.aura_sacree.rayon : 0,
       })),
-      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined })),      // ra : ralenti par une parade parfaite (rythme)
-      b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: b.st === 'cwind' && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
+      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m) })),      // ra : ralenti par une parade parfaite (rythme)
+      b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: (b.st === 'cwind' || b.k === 'centaure') && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
+        vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v),      // centaure : direction visée à l'arc, angle de la hache, vitesse
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined })),      // k 'm' : météore, 's' : sol consacré (t : temps restant)
@@ -1171,6 +1201,8 @@ export class Partie {
       // Niveau 3 : marée (n : niveau, k : vitesse dans l'eau), tentacules, boules d'encre
       ea: this.eau ? { n: Math.round(this.eau.n * 1000) / 1000, k: this.confEpisode().maree.ralenti, st: this.eau.st } : undefined,
       te: this.tentacules.length ? tentaculesVues(this) : undefined, en: this.encres.length ? encresVues(this) : undefined,
+      // Niveau 4 : filets et flèches en vol (tr), zones annoncées au sol par les gladiateurs et le centaure (an)
+      ...traitsVus(this, annoncesCentaure(this)),
     };
   }
 

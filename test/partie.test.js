@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
 import { emballer } from '../server/matriarche.js';
-import { A, DT, CENTRE, ARENES, PILIERS, bougerJoueur, distanceLibre } from '../shared/arene.js';
+import { A, DT, CENTRE, ARENES, PILIERS, bougerJoueur, distanceLibre, horsMurs } from '../shared/arene.js';
 
 const d = chargerDonnees();
 const profil = () => ({ perso: 'archer', niveau: 1, choix: [] });
@@ -546,7 +546,7 @@ test('mage : la téléportation franchit les piliers et arrive toujours sur un s
   const D = d.personnages.mage.roulade.distance, s = mages().j.st;
   for (const ar of Object.values(ARENES)) {
     const A = ar.murs;
-    const libre = (x, y) => x >= A.x0 + 12 && x <= A.x1 - 12 && y >= A.y0 + 12 && y <= A.y1 - 12 && ar.piliers.every(q => Math.hypot(x - q.x, y - q.y) >= q.r + 12 - 1e-6);
+    const libre = (x, y) => !horsMurs(x, y, ar, 12 - 1e-6) && ar.piliers.every(q => Math.hypot(x - q.x, y - q.y) >= q.r + 12 - 1e-6);
     let n = 0, traverses = 0;
     for (let x = A.x0 + 12; x <= A.x1 - 12; x += 17) for (let y = A.y0 + 12; y <= A.y1 - 12; y += 17) {
       if (!libre(x, y)) continue;

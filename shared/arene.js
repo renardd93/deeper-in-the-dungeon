@@ -18,6 +18,9 @@ export const DEPARTS = [{ x: 200, y: 250 }, { x: 200, y: 310 }, { x: 150, y: 220
 const rond = ([x, y, r]) => ({ x, y, r });
 const N = { x0: A.x0, y0: -44, x1: A.x1, y1: 600 };
 const C = { x0: A.x0, y0: 0, x1: A.x1, y1: 560 };
+// Le niveau 4 est ovale : « ovale » (centre et demi-axes) remplace alors les murs droits, qui n'en sont plus que le cadre.
+const O = { x: 480, y: 280, a: 432, b: 330 };
+const surOvale = (deg, marge) => { const t = deg * Math.PI / 180; return { x: Math.round(O.x + Math.cos(t) * (O.a - marge)), y: Math.round(O.y + Math.sin(t) * (O.b - marge)), t }; };
 export const ARENES = {
   arene_ep1: { id: 'arene_ep1', murs: A, piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
   nid: {
@@ -37,6 +40,13 @@ export const ARENES = {
     ilots: [[480, 340, 92], [158, 138, 84], [802, 138, 84]].map(rond),
     // Les noyés sortent des fosses et de deux grilles d'égout
     portes: [{ x: 480, y: 205 }, { x: 225, y: 312 }, { x: 310, y: 398 }, { x: 735, y: 312 }, { x: 650, y: 398 }, { x: C.x0 + 14, y: 300 }, { x: C.x1 - 14, y: 300 }],
+  },
+  amphitheatre: {
+    id: 'amphitheatre', murs: { x0: O.x - O.a, y0: O.y - O.b, x1: O.x + O.a, y1: O.y + O.b }, ovale: O, centre: { x: O.x, y: O.y },
+    departs: [{ x: 455, y: 440 }, { x: 505, y: 440 }, { x: 405, y: 455 }, { x: 555, y: 455 }],
+    piliers: [[325, 185, 22], [635, 185, 22], [325, 375, 22], [635, 375, 22]].map(rond),      // colonnes : elles arrêtent les flèches du centaure
+    // Grilles du podium (t : angle sur l'ovale). La première, au nord, est la grande porte par où entre le centaure
+    portes: [-90, -142, -38, 180, 0].map(deg => surOvale(deg, 24)),
   },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
@@ -66,6 +76,31 @@ export const dansEau = (x, y, niveau, ar) => !!ar.ilots && niveau - hauteurSol(x
 /** Rayon encore au sec (ou presque) sur l'îlot q */
 export const rayonSec = (q, niveau) => q.r * (1 - cl((niveau - GUE) / SOMMET, 0, 1) * (1 - PLATEAU));
 
+// ---------- murs ----------
+/** Vrai si le point est à moins de marge d'un mur, ou au-delà */
+export function horsMurs(x, y, ar, marge = 0) {
+  const M = ar.murs, o = ar.ovale;
+  if (o) return ((x - o.x) / (o.a - marge)) ** 2 + ((y - o.y) / (o.b - marge)) ** 2 > 1;
+  return x < M.x0 + marge || x > M.x1 - marge || y < M.y0 + marge || y > M.y1 - marge;
+}
+
+/** Point ramené dans la salle, à marge des murs */
+export function borner(x, y, ar, marge = 0) {
+  const M = ar.murs, o = ar.ovale;
+  if (!o) return { x: cl(x, M.x0 + marge, M.x1 - marge), y: cl(y, M.y0 + marge, M.y1 - marge) };
+  const a = o.a - marge, b = o.b - marge;
+  let u = x - o.x, v = y - o.y;
+  // On glisse le long de la pente vers l'ovale : qui longe le mur n'est pas freiné ni tiré vers le centre
+  for (let i = 0; i < 4; i++) {
+    const f = (u / a) ** 2 + (v / b) ** 2 - 1;
+    if (f <= 0) break;
+    const gx = 2 * u / (a * a), gy = 2 * v / (b * b), k = f / (gx * gx + gy * gy);
+    u -= gx * k; v -= gy * k;
+  }
+  const q = Math.max(1, hyp(u / a, v / b));
+  return { x: o.x + u / q, y: o.y + v / q };
+}
+
 function repousser(e, ronds) {
   for (const q of ronds) {
     const dx = e.x - q.x, dy = e.y - q.y, d = hyp(dx, dy), m = q.r + e.r;
@@ -75,9 +110,8 @@ function repousser(e, ronds) {
 
 export function collision(e, ar = ARENES.arene_ep1) {
   repousser(e, ar.piliers);
-  const M = ar.murs;
-  e.x = cl(e.x, M.x0 + e.r, M.x1 - e.r);
-  e.y = cl(e.y, M.y0 + e.r, M.y1 - e.r);
+  const q = borner(e.x, e.y, ar, e.r);
+  e.x = q.x; e.y = q.y;
 }
 
 export function dansPilier(x, y, ar = ARENES.arene_ep1) {
@@ -94,10 +128,17 @@ export function vueLibre(x0, y0, x1, y1, ar = ARENES.arene_ep1) {
   });
 }
 
-/** Distance qu'un corps de rayon r peut parcourir en ligne droite avant de toucher un mur ou un pilier (charge du Gardien). */
+// Distance jusqu'au mur ovale pour un corps de rayon r
+function bordOvale(x, y, c, s, r, o) {
+  const a = o.a - r, b = o.b - r, u = (x - o.x) / a, v = (y - o.y) / b, du = c / a, dv = s / b;
+  const A2 = du * du + dv * dv, B2 = u * du + v * dv, D = B2 * B2 - A2 * (u * u + v * v - 1);
+  return D < 0 ? 0 : (Math.sqrt(D) - B2) / A2;
+}
+
+/** Distance qu'un corps de rayon r peut parcourir en ligne droite avant de toucher un mur ou un pilier (charges du Gardien et du centaure). */
 export function distanceLibre(x, y, ang, r, ar = ARENES.arene_ep1) {
   const c = Math.cos(ang), s = Math.sin(ang), M = ar.murs, bord = (p, v, a, b) => (v > 1e-9 ? (b - r - p) / v : v < -1e-9 ? (a + r - p) / v : 1e9);
-  let l = Math.min(bord(x, c, M.x0, M.x1), bord(y, s, M.y0, M.y1));
+  let l = ar.ovale ? bordOvale(x, y, c, s, r, ar.ovale) : Math.min(bord(x, c, M.x0, M.x1), bord(y, s, M.y0, M.y1));
   for (const q of ar.piliers) {
     const dx = q.x - x, dy = q.y - y, face = dx * c + dy * s, cote = dx * s - dy * c, m = q.r + r;
     if (face > 0 && Math.abs(cote) < m) l = Math.min(l, face - Math.sqrt(m * m - cote * cote));
@@ -110,9 +151,8 @@ export function distanceLibre(x, y, ang, r, ar = ARENES.arene_ep1) {
  * toujours sur un sol libre. On part du point le plus loin (ramené contre les murs) et on se rapproche s'il est pris.
  */
 export function teleporter(p, dx, dy, distance, ar = ARENES.arene_ep1) {
-  const M = ar.murs;
   for (let d = distance; d > 0; d -= 5) {
-    const x = cl(p.x + dx * d, M.x0 + p.r, M.x1 - p.r), y = cl(p.y + dy * d, M.y0 + p.r, M.y1 - p.r);
+    const { x, y } = borner(p.x + dx * d, p.y + dy * d, ar, p.r);
     if ([...ar.piliers, ...(ar.fosses || [])].some(q => hyp(x - q.x, y - q.y) < q.r + p.r)) continue;
     p.x = x; p.y = y;
     return;
