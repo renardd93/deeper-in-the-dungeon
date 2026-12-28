@@ -246,7 +246,7 @@ const pieuvre = {
     const casse = ondule(al, 7), r = hurler(al, { duree: 1.9, hz: courbe([0, 210], [0.3, 180], [1.9, 70]), force: t => courbe([0, 0.5], [0.04, 1], [0.9, 0.85], [1.9, 0])(t) * (t < 0.7 ? 1 : 0.55 + 0.45 * Math.sign(casse())), ouvre: courbe([0, 1], [0.9, 0.7], [1.9, 0]), eau: 0.5 });
     return couches(5, [impact(al, 1), 0, 0.9], [r, 0, 1.7],
       [ecrasement(al, 1.4, 1.1), 1.75, 0.7], [eclabousse(al, { duree: 2.2, taille: 1.8, clair: 5600, forme: chute(0.03, 0.5), gouttes: 160 }), 1.78, 1], [impact(al, 1), 1.75, 0.35],
-      [bulles(al, 2.6, 170, [110, 900], k => k * k), 2.2, 0.6], [filtrer(eclabousse(al, { duree: 1.6, taille: 1, clair: 2600 }), 'bas', 1800), 2.7, 0.35], [glas(al, 123.5), 1.8, 0.35]);
+      [gagner(bulles(al, 2.6, 170, [110, 900], () => Math.pow(al(), 1.4)), courbe([0, 1], [1, 0.8], [2.6, 0.05])), 2.2, 0.7], [filtrer(eclabousse(al, { duree: 1.6, taille: 1, clair: 2600 }), 'bas', 1800), 2.7, 0.35], [glas(al, 123.5), 1.8, 0.35]);
   }, FORT),
 
   maree_monte: s(AM, 1, al => couches(3.6, [gagner(filtrer(bruit(al, 3.5, 'rose'), 'bas', courbe([0, 350], [2.6, 2600], [3.5, 900])), courbe([0, 0], [0.5, 0.5], [2.6, 1], [3.5, 0])), 0, 1], [bulles(al, 3.3, 170, [130, 1100]), 0.1, 0.6], [seisme(al, 3.4, courbe([0, 0], [0.4, 1], [3.4, 0])), 0, 0.6])),
