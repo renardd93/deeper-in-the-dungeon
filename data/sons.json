@@ -29,7 +29,7 @@
     },
     "centaure": {
       "centaure_renacle": 0.4, "centaure_souffle": 0.6, "centaure_tournoie": 0.75,
-      "centaure_ruee": 0.95, "centaure_derape": 0.65, "centaure_furie": 1.1, "centaure_touche": 0.4,
+      "centaure_ruee": 0.95, "centaure_derape": 0.65, "centaure_furie": 1.7, "centaure_touche": 0.4,
       "centaure_mort": 1.05, "sabot": 0.38, "hache_passe": 0.75, "hache_arme": 0.8,
       "hache_vol": 0.6, "hache_ricoche": 0.85, "arc_tend": 0.5, "arc_lache": 0.75,
       "fleche_plante": 0.6, "ruade": 1, "lasso_tourne": 0.6,

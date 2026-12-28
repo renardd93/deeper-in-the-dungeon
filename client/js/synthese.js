@@ -210,6 +210,22 @@ export function cuivre(al, hz, duree, forme, eclat = 5) {
   }
   return caler(gagner(x, () => 0.93 + 0.07 * v()));
 }
+/** Cuivres à pleine puissance, saturés : l'attaque claque puis l'accord reste ouvert. notes : quintes et octaves de préférence. rage : saturation */
+export function fanfare(al, notes, duree, forme, { rage = 3.5, clair = 5200 } = {}) {
+  const l = notes.flatMap(hz => [1, 1.0035, 0.9962].map(k => ({ d: hz * k / TAUX, p: al() })));
+  const x = onde(duree, t => {
+    const g = 1 - 0.035 * Math.exp(-t / 0.03); let y = 0;      // la note est attaquée un peu par en dessous
+    for (const c of l) {
+      const d = c.d * g; c.p += d; if (c.p >= 1) c.p -= 1;
+      let s = 1 - 2 * c.p; if (c.p < d) { const q = c.p / d; s += q + q - q * q - 1; } else if (c.p > 1 - d) { const q = (c.p - 1) / d; s += q * q + q + q + 1; }
+      y += s;
+    }
+    return y;
+  });
+  saturer(caler(filtrer(x, 'bas', t => 700 + (clair - 700) * Math.min(1, t / 0.035) * (0.55 + 0.45 * Math.exp(-t / 0.35)), 0.9)), rage);
+  filtrer(filtrer(x, 'cloche', 1300, 0.9, 5), 'cloche', 2600, 1.1, 4);      // le pavillon
+  return caler(gagner(filtrer(x, 'haut', 65), forme));
+}
 /** Grand tambour de guerre */
 export const tambour = (al, hz = 62, tenue = 0.22) => couches(tenue * 6, [coup(al, { de: hz * 2.6, a: hz, vite: 0.03, tenue, claque: 0.7, clair: 900 }), 0, 1], [caler(gagner(filtrer(bruit(al, 0.3, 'rose'), 'bande', 260, 1.2), chute(0.002, 0.06))), 0, 0.5]);
 /** Chœur sur une note : n voix à peine décalées, chacune avec son vibrato. Sous 200 Hz, il ronronne comme un moteur. ouvert : de « o » (0) à « a » (1) */

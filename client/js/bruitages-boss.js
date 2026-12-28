@@ -3,7 +3,7 @@
 //   s(groupe, variantes, recette, plus)    groupe : boss, ennemis, joueurs, ambiance ou interface
 //   plus : { boucle : tourne tant que le jeu le demande ; fort : les autres sons s'effacent un instant derrière lui }
 
-import { entre, courbe, chute, cloche, ondule, vide, onde, ajouter, couches, gagner, saturer, caler, semer, boucler, filtrer, tuyau, bruit, souffle, coup, resonne, corde, bulle, bulles, eclabousse, grince, voix, cuivre, tambour, choeur } from './synthese.js';
+import { entre, courbe, chute, cloche, ondule, vide, onde, ajouter, couches, gagner, saturer, caler, semer, boucler, filtrer, tuyau, bruit, souffle, coup, resonne, corde, bulle, bulles, eclabousse, grince, voix, tambour, choeur, fanfare } from './synthese.js';
 
 const s = (groupe, n, f, plus) => ({ groupe, n, f, ...plus });
 const BO = 'boss', EN = 'ennemis', AM = 'ambiance';
@@ -261,6 +261,8 @@ const hampe = al => resonne(al, { hz: 520, tenue: 0.018, dur: 0.4, modes: 4, rap
 
 /** Claquement de la peau d'un grand tambour : c'est lui qu'on entend sur de petites enceintes */
 const peau = al => resonne(al, { hz: entre(al, 205, 225), tenue: 0.05, dur: 0.5, modes: 6, rapports: [1, 1.59, 2.14, 2.3, 2.65, 2.92], frappe: 0.7, duree: 0.35 });
+/** Coup énorme : tambour, enclume et éclat de cymbale */
+const impact = (al, g = 1) => couches(1.1, [tambour(al, 58, 0.16), 0, 1], [peau(al), 0, 0.8], [saturer(coup(al, { de: 320, a: 82, vite: 0.02, tenue: 0.07, claque: 1.4, clair: 4200, sec: 0.03 }), 3), 0, 0.7], [epee(al, 470, 0.22), 0, 0.35], [caler(gagner(filtrer(bruit(al, 1), 'haut', 2600), chute(0.001, 0.13 + 0.1 * g))), 0, 0.4]);
 /** Glas : grosse cloche, avec son bourdon une octave plus bas */
 const glas = (al, hz) => resonne(al, { hz: hz / 2, tenue: 1.1, dur: 0.85, modes: 9, faux: 0.002, frappe: 0.25, rapports: [1, 2, 2.4, 3, 4, 5, 5.34, 6, 8], duree: 3.4 });
 
@@ -290,14 +292,13 @@ const centaure = {
   corde_coup: s(EN, 3, al => couches(0.2, [grince(al, { duree: 0.12, rythme: 240, caisse: [700, 1500, 2800], q: 10, forme: chute(0.002, 0.04) }), 0, 1], [coup(al, { de: 240, a: 130, tenue: 0.02 }), 0, 0.5])),
   corde_casse: s(EN, 1, al => couches(0.6, [corde(al, { hz: 150, duree: 0.35, tenue: 0.06, brillance: 0.8 }), 0, 0.8], [gagner(filtrer(bruit(al, 0.2), 'haut', 1200), chute(0.001, 0.03)), 0, 1], [souffle(al, { duree: 0.3, hz: courbe([0, 2600], [0.3, 900]), q: 1.6 }), 0.03, 0.6])),
   sable_souleve: s(BO, 1, al => boucler(couches(3.4, [gagner(filtrer(bruit(al, 3.4, 'rose'), 'bande', t => 900 + 380 * Math.sin(TOUR * 0.625 * t), 0.9), balance(al, 4)), 0, 1], [sable(al, 3.4, () => 1, 5200), 0, 0.35]), 0.4), BOUCLE),
-  centaure_furie: s(BO, 1, al => {      // aucun cri : trois accords qui montent, tambours de guerre et chœur. Le dernier tombe à la fin de sa pose (1,4 s)
-    const court = chute(0.025, 0.3), long = courbe([0, 0], [0.04, 1], [0.7, 0.8], [2.1, 0]);
-    const accord = (notes, d, f, eclat) => notes.map(hz => [cuivre(al, hz, d, f, eclat), 0.42]);
-    return couches(3.6, ...accord([110, 146.8, 174.6], 0.8, court, 5).map(([x, g]) => [x, 0, g]), ...accord([116.5, 155.6, 196], 0.8, court, 5.5).map(([x, g]) => [x, 0.7, g]), ...accord([110, 146.8, 220, 293.7], 2.1, long, 6).map(([x, g]) => [x, 1.4, g]),
-      ...[220, 293.7, 349.2, 440].map(hz => [choeur(al, hz, 2.2, long, { ouvert: 0.75 }), 1.4, 0.5]),
-      ...[[0, 1], [0.35, 0.5], [0.525, 0.6], [0.7, 1], [1.05, 0.6], [1.167, 0.7], [1.283, 0.8]].flatMap(([t, g]) => [[tambour(al, 66, 0.11), t, g * 0.65], [peau(al), t, g * 0.5]]),
-      [tambour(al, 52, 0.24), 1.4, 1], [peau(al), 1.4, 0.7], [epee(al, 392, 0.5), 1.4, 0.22],
-      [souffle(al, { duree: 0.7, hz: courbe([0, 900], [0.7, 5200]), q: 0.8, forme: courbe([0, 0], [0.66, 1], [0.7, 0]) }), 0.7, 0.3]);
+  centaure_furie: s(BO, 1, al => {      // aucun cri : une charge de guerre. Impact, impact un demi-ton plus haut, roulement, puis le thème (ré, fa, mi bémol, ré) et un coup final sec
+    const x = vide(4), sec = d => courbe([0, 0], [0.006, 1], [d * 0.7, 0.8], [d, 0]), D = [73.4, 110, 146.8, 220, 293.7], E = [77.8, 116.5, 155.6, 233.1, 311.1], F = [87.3, 130.8, 174.6, 261.6, 349.2];
+    for (const [notes, t, d, g] of [[D, 0, 0.42, 0.9], [E, 0.7, 0.42, 0.9], [D, 1.4, 0.62, 1], [F, 2.1, 0.32, 0.95], [E, 2.45, 0.32, 0.95], [[...D, 440, 587.3], 2.8, 1.05, 1.1]]) ajouter(x, fanfare(al, notes, d + 0.05, sec(d)), t, g * 1.7);
+    for (const t of [0.35, 0.525, 1.05, 1.225, 1.75, 1.925]) ajouter(x, fanfare(al, [146.8, 220], 0.13, chute(0.004, 0.05)), t, 0.95);      // relances
+    for (const [t, g] of [[0, 1], [0.7, 1], [1.4, 1.2], [2.1, 0.9], [2.45, 0.9], [2.8, 1.4]]) ajouter(x, impact(al, g), t, g * 0.75);
+    for (const [t, g] of [[0.35, 0.6], [0.525, 0.7], [1.05, 0.6], [1.137, 0.65], [1.225, 0.75], [1.312, 0.85], [1.75, 0.6], [1.925, 0.7], [2.275, 0.6], [2.625, 0.75], [2.712, 0.85]]) { ajouter(x, tambour(al, 78, 0.07), t, g * 0.7); ajouter(x, peau(al), t, g * 0.8); }
+    return saturer(caler(x), 3);
   }, FORT),
   centaure_touche: s(BO, 4, al => couches(0.32, [chair(al, 1.15), 0, 1], [cliquetis(al, 0.12, 2, 1700), 0, 0.25])),
   centaure_mort: s(BO, 1, al => {      // aucun cri : le coup fatal, le corps et la hache qui tombent, puis un glas et un chœur qui s'éteint
