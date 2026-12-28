@@ -17,7 +17,7 @@ export const ETATS = {
   gardien: { swind: 'gardien_arme', wind: 'gardien_ramasse', leap: 'gardien_saut', cwind: 'gardien_charge_prepare', charge: 'gardien_charge', sonne: 'gardien_sonne' },
   matriarche: { entree: 'matriarche_descend', oeufs: 'matriarche_ponte_prepare', jets: 'matriarche_jets_prepare', accroupi: 'matriarche_accroupie', toile: 'matriarche_gorge', poison: 'matriarche_gorge' },
   pieuvre: { entree: 'pieuvre_monte', frappe: 'pieuvre_gronde', balaye: 'pieuvre_gronde', etreinte: 'pieuvre_gronde', encre: 'pieuvre_gonfle', plonge: 'pieuvre_plonge' },
-  centaure: { entree: 'centaure_entre', tournoie: 'centaure_tournoie', arc: 'arc_tend', arme: 'hache_arme' },
+  centaure: { tournoie: 'centaure_tournoie', arc: 'arc_tend', arme: 'hache_arme' },
 };
 // Tentacules de l'Engloutisseuse
 export const TENTACULES = { abat: 'tentacule_abat' };

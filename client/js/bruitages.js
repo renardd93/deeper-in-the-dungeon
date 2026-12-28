@@ -2,7 +2,7 @@
 // sont dans bruitages-boss.js, qui explique aussi la forme d'une recette. Pour ajouter un son : une recette ici ou là-bas, son volume
 // dans data/sons.json, et ce qui le déclenche dans sons.js. On l'écoute sur la page /?sons.
 
-import { TAUX, entre, courbe, chute, cloche, ondule, vide, onde, ajouter, couches, gagner, saturer, caler, semer, filtrer, bruit, souffle, coup, resonne, corde, bulle, eclabousse } from './synthese.js';
+import { TAUX, entre, courbe, chute, cloche, ondule, vide, onde, ajouter, couches, gagner, saturer, caler, semer, filtrer, bruit, souffle, coup, resonne, corde, bulle, eclabousse, cuivre, tambour } from './synthese.js';
 import { BRUITAGES_BOSS, crier, gravats } from './bruitages-boss.js';
 
 const s = (groupe, n, f, plus) => ({ groupe, n, f, ...plus });
@@ -16,21 +16,6 @@ const lumiere = (al, duree, notes, ecart = 0.05) => couches(duree, ...notes.map(
 /** Feu : grondement qui bat, et crépitements */
 const feu = (al, duree, forme, clair = 1800) => { const v = ondule(al, 24); return couches(duree, [caler(gagner(filtrer(bruit(al, duree, 'rose'), 'bas', clair), t => forme(t) * (0.6 + 0.5 * v()))), 0, 1], [semer(vide(duree), Math.round(duree * 45), () => duree * 0.95 * al(), () => gagner(filtrer(bruit(al, 0.015), 'haut', 1800), chute(0.0004, 0.002)), (i, t) => forme(t) * al()), 0, 0.5]); };
 const glace = (al, duree, n) => caler(semer(vide(duree), n, () => duree * 0.7 * Math.pow(al(), 1.7), () => resonne(al, { hz: entre(al, 2100, 5200), tenue: entre(al, 0.02, 0.07), dur: 0.7, modes: 5, frappe: 0.5, duree: 0.3 }), () => entre(al, 0.2, 1)));
-/** Note de cuivre ou de cordes graves : harmoniques qui s'ouvrent avec le volume */
-function cuivre(al, hz, duree, forme, eclat = 5) {
-  const v = ondule(al, 4), x = vide(duree), n = x.length, pas = 64;
-  for (const k of [1, 1.004, 0.996]) for (let h = 1; h <= 14 && hz * h < 9000; h++) {
-    // Sinus par récurrence, volume mis à jour tous les 64 échantillons : dix fois plus rapide que Math.sin
-    const w = TOUR * hz * k * h / TAUX, c = 2 * Math.cos(w), ph = al() * TOUR;
-    let y1 = Math.sin(ph), y2 = Math.sin(ph - w), g = 0;
-    for (let i = 0; i < n; i += pas) {
-      const f = forme(i / TAUX), g1 = f * Math.exp(-h / (1.2 + eclat * f)) / Math.sqrt(h), d = (g1 - g) / pas;
-      for (let j = i, m = Math.min(n, i + pas); j < m; j++) { g += d; x[j] += y1 * g; const y = c * y1 - y2; y2 = y1; y1 = y; }
-    }
-  }
-  return caler(gagner(x, () => 0.93 + 0.07 * v()));
-}
-const tambour = (al, hz = 62, tenue = 0.22) => couches(tenue * 6, [coup(al, { de: hz * 2.6, a: hz, vite: 0.03, tenue, claque: 0.7, clair: 900 }), 0, 1], [caler(gagner(filtrer(bruit(al, 0.3, 'rose'), 'bande', 260, 1.2), chute(0.002, 0.06))), 0, 0.5]);
 const explosion = (al, duree, poids = 1) => saturer(couches(duree,
   [coup(al, { de: 190, a: 34, vite: 0.06, tenue: 0.2 * poids, claque: 1, clair: 3200, sec: 0.04, duree }), 0, 1],
   [feu(al, duree, chute(0.004, 0.2 * poids), 2600), 0, 1.1], [gravats(al, duree * 0.8, Math.round(16 * poids), 0.9), 0.08, 0.3]), 1.8);

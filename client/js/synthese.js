@@ -195,6 +195,42 @@ export function voix(al, { duree, hz, force = cloche(duree, 0.3, 1), gueule, rau
   return saturer(caler(x), sature);
 }
 
+// ---------- instruments ----------
+/** Note de cuivre ou de cordes graves : harmoniques qui s'ouvrent avec le volume */
+export function cuivre(al, hz, duree, forme, eclat = 5) {
+  const v = ondule(al, 4), x = vide(duree), n = x.length, pas = 64;
+  for (const k of [1, 1.004, 0.996]) for (let h = 1; h <= 14 && hz * h < 9000; h++) {
+    // Sinus par récurrence, volume mis à jour tous les 64 échantillons : dix fois plus rapide que Math.sin
+    const w = TOUR * hz * k * h / TAUX, c = 2 * Math.cos(w), ph = al() * TOUR;
+    let y1 = Math.sin(ph), y2 = Math.sin(ph - w), g = 0;
+    for (let i = 0; i < n; i += pas) {
+      const f = forme(i / TAUX), g1 = f * Math.exp(-h / (1.2 + eclat * f)) / Math.sqrt(h), d = (g1 - g) / pas;
+      for (let j = i, m = Math.min(n, i + pas); j < m; j++) { g += d; x[j] += y1 * g; const y = c * y1 - y2; y2 = y1; y1 = y; }
+    }
+  }
+  return caler(gagner(x, () => 0.93 + 0.07 * v()));
+}
+/** Grand tambour de guerre */
+export const tambour = (al, hz = 62, tenue = 0.22) => couches(tenue * 6, [coup(al, { de: hz * 2.6, a: hz, vite: 0.03, tenue, claque: 0.7, clair: 900 }), 0, 1], [caler(gagner(filtrer(bruit(al, 0.3, 'rose'), 'bande', 260, 1.2), chute(0.002, 0.06))), 0, 0.5]);
+/** Chœur sur une note : n voix à peine décalées, chacune avec son vibrato. Sous 200 Hz, il ronronne comme un moteur. ouvert : de « o » (0) à « a » (1) */
+export function choeur(al, hz, duree, forme, { n = 6, ouvert = 0.35 } = {}) {
+  const l = Array.from({ length: n }, () => ({ p: al(), d: hz * (1 + (al() - 0.5) * 0.013), v: entre(al, 4.5, 5.9), q: al() * TOUR, r: al() * 0.08 }));
+  const src = onde(duree, t => {
+    let y = (al() * 2 - 1) * 0.5;
+    for (const c of l) {
+      const d = c.d * (1 + 0.008 * Math.min(1, t * 2) * Math.sin(TOUR * c.v * t + c.q)) / TAUX;
+      c.p += d; if (c.p >= 1) c.p -= 1;
+      let s = 1 - 2 * c.p;      // dent de scie adoucie, comme dans voix
+      if (c.p < d) { const q = c.p / d; s += q + q - q * q - 1; } else if (c.p > 1 - d) { const q = (c.p - 1) / d; s += q * q + q + q + 1; }
+      y += s * Math.min(1, Math.max(0, t - c.r) / 0.1);
+    }
+    return y;
+  });
+  const x = vide(duree), f = (a, b) => a + (b - a) * ouvert;
+  for (const [h, q, v] of [[f(420, 720), 4, 1], [f(780, 1150), 6, 0.6], [2650, 8, 0.2]]) ajouter(x, filtrer(src.slice(), 'bande', h, q), 0, v);
+  return caler(gagner(x, forme));
+}
+
 // ---------- finition ----------
 // Volume ressenti le plus fort (pondération K, celle des mesures de sonie) sur une fenêtre de 60 ms
 export function sonie(x) {
