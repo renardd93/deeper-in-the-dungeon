@@ -11,7 +11,10 @@ const OS = { corps: 0, torse: 1, tete: 2, brasG: 3, avantG: 4, brasD: 5, avantD:
 const JAMBES = [[0.86, -0.12, -0.3], [0.86, -0.12, 0.3], [-1.02, -0.06, -0.32], [-1.02, -0.06, 0.32]];
 const ECHELLE = 1.24;
 const BRINS = 16;      // morceaux de la corde du lasso
-let geoCorps = null, geoLame = null, geoManche = null;
+let geoCorps = null, geoLame = null, geoManche = null, geoFlamme = null;
+// Flammes de la furie : os, position, inclinaison, longueur et largeur. Sur la crinière, le long du dos et au bout de la queue
+const FLAMMES = [['tete', -0.16, 0.42, 0, 2.2, 0.85, 0.24], ['tete', -0.2, 0.3, -0.17, 2.5, 0.7, 0.2], ['tete', -0.2, 0.3, 0.17, 2.5, 0.7, 0.2], ['tete', -0.32, 0.08, 0, 2.75, 0.75, 0.22],
+  ['torse', -0.2, 0.86, -0.42, 2.1, 0.6, 0.18], ['torse', -0.2, 0.86, 0.42, 2.1, 0.6, 0.18], ['queue2', -0.2, 0.05, 0, 2.5, 0.8, 0.24], ['queue3', -0.1, 0.02, 0, 2.7, 1, 0.26], ['queue3', -0.45, 0, 0, 3, 0.9, 0.2]];
 
 // Arc : poignée à l'origine, branches le long de ±X, corde du côté +Y (vers l'archer)
 function arc(f, os, corde) {
@@ -101,13 +104,21 @@ const POSTURES = {
 };
 const VIFS = { tournoie: 26, ruee: 18, tir: 16, elan: 9, hache: 8, rattrape: 20, jette: 20, traine: 12, moulinet: 10 };
 const VISEE = new Set(['arc', 'tir', 'poussiere', 'arme', 'moulinet', 'jette']);      // le buste suit la direction visée
+// Normales adoucies : le contour de furie gonfle le modèle sans ouvrir ses facettes
+function lisser(g) {
+  const p = g.attributes.position, n = g.attributes.normal, m = new Map(), out = new Float32Array(p.count * 3), cle = i => [0, 1, 2].map(k => Math.round(p.array[i * 3 + k] * 500)).join() + '|' + g.attributes.skinIndex.array[i * 4];
+  for (let i = 0; i < p.count; i++) { const c = cle(i), v = m.get(c) || [0, 0, 0]; for (let k = 0; k < 3; k++) v[k] += n.array[i * 3 + k]; m.set(c, v); }
+  for (let i = 0; i < p.count; i++) { const v = m.get(cle(i)), l = Math.hypot(...v) || 1; for (let k = 0; k < 3; k++) out[i * 3 + k] = v[k] / l; }
+  g.setAttribute('lisse', new T3.BufferAttribute(out, 3));
+}
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const cl = (v, a, b) => Math.min(b, Math.max(a, v));
 
 /** gp.position reste à l'origine : le corps et la hache sont placés dans le repère du monde */
 export function creerCentaure() {
   if (!geoCorps) {
-    geoCorps = construire();
+    geoCorps = construire(); lisser(geoCorps);
+    geoFlamme = new T3.ConeGeometry(1, 1, 6, 1, true); geoFlamme.translate(0, 0.42, 0);
     const l = new Forme(graine(82), 0.06); lame(l, 0); geoLame = l.finir();
     const m = new Forme(graine(83), 0.08); for (let i = 0; i < 8; i++) m.tige([i / 8, 0, 0], [(i + 1) / 8, 0, 0], 0.055, 0.055, i % 2 ? C.bois : C.cuir, { cotes: 6 }); geoManche = m.finir();
   }
@@ -122,6 +133,12 @@ export function creerCentaure() {
   o.arc.position.set(0, -0.52, 0); o.queue1.position.set(-1.38, 0.28, 0); o.queue2.position.set(-0.34, -0.04, 0); o.queue3.position.set(-0.4, 0, 0);
   o.arcDos.position.set(-0.15, 0.1, -0.66); o.arcDos.rotation.set(-0.25, 0, 0.25); o.hacheDos.position.set(-0.25, 0.2, 0.62); o.hacheDos.rotation.set(1.25, 0, 3.3);      // accrochés à ses flancs, sous le tapis de selle
   const m = new T3.SkinnedMesh(geoCorps, [peau, yeux]); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.add(o.corps); m.bind(new T3.Skeleton(os, os.map(() => new T3.Matrix4())), new T3.Matrix4()); corps.add(m);
+  // Furie : contour de braise tout autour de lui, et flammes. Épaisseur nulle hors de la phase 2 (mais déjà compilés : rien ne se fige quand elle commence)
+  const epais = { value: 0 }, contourM = new T3.MeshBasicMaterial({ color: 0xff3a10, side: T3.BackSide, skinning: true, toneMapped: false, fog: false });
+  contourM.onBeforeCompile = s => { s.uniforms.epais = epais; s.vertexShader = 'attribute vec3 lisse; uniform float epais;\n' + s.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + lisse * epais;'); };
+  const contour = new T3.SkinnedMesh(geoCorps, [contourM, contourM]); contour.frustumCulled = false; contour.bind(m.skeleton, new T3.Matrix4()); corps.add(contour);
+  const feu = [0xff4a10, 0xffb040].map(c => new T3.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.8, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide, fog: false }));
+  const flammes = FLAMMES.map(([q, x, y, z, a, l, e], i) => { const f = new T3.Group(); f.position.set(x, y, z); f.rotation.z = a - 1.2; for (const k of [0, 1]) { const c = new T3.Mesh(geoFlamme, feu[k]); c.scale.setScalar(k ? 0.55 : 1); c.renderOrder = 5; c.frustumCulled = false; f.add(c); } o[q].add(f); return { f, l, e, i }; });
   const hache = new T3.Group(), hl = new T3.Mesh(geoLame, fer), hm = new T3.Mesh(geoManche, fer); hache.add(hl, hm); hl.castShadow = hm.castShadow = true; hl.frustumCulled = hm.frustumCulled = false; hl.scale.setScalar(1.15); gp.add(hache); hache.visible = false;
 
   // Lasso : la corde, en brins mis bout à bout, et son nœud coulant
@@ -139,7 +156,7 @@ export function creerCentaure() {
   }
 
   const P = { ...REPOS }, main = new T3.Vector3(), dir = new T3.Vector3(), AX = new T3.Vector3(1, 0, 0), bout = new T3.Vector3();
-  let t = 0, w = 0, fAvant = null, virage = 0, dos = 1, arcMain = 0, coup = 0, recul = 0;
+  let images = 0, t = 0, w = 0, fAvant = null, virage = 0, dos = 1, arcMain = 0, coup = 0, recul = 0, rage = 0;
   /**
    * @param b boss envoyé par le serveur (st état, v vitesse en pixels/s, vi direction visée à l'arc, ha angle de la hache, ru : il s'apprête à ruer)
    * @param lasso bout de la corde (Vector3 : nœud en vol ou joueur traîné), avec tendu : solidité restante de 0 à 1 ; absent s'il ne tient rien
@@ -213,6 +230,10 @@ export function creerCentaure() {
       tendre(main, bout, tenu ? 0.12 : lasso ? 0.7 : 0.1, tenu ? 0.35 : 0.1);
       const alerte = tenu && lasso.couper ? 0.5 + 0.5 * Math.sin(t * 14) : 0; cordeM.emissive.setRGB(0.07 + alerte * 0.85, 0.04 + alerte * 0.24, 0.01);      // un allié peut la couper : elle rougeoie
     }
+    // Furie : contour et flammes qui battent, plus grands pendant son cri
+    rage += ((b.fu && !chute ? (st === 'cri' ? 1.7 : 1) : 0) - rage) * Math.min(1, dt * 5); if (rage < 0.01) rage = 0;
+    epais.value = rage * (0.055 + 0.018 * Math.sin(t * 7)); contourM.color.setRGB(1, 0.2 + 0.12 * Math.sin(t * 7), 0.05); contour.visible = rage > 0 || images < 5; images++;
+    for (const { f, l, e, i } of flammes) { f.visible = contour.visible; const k = Math.max(0.001, rage), b1 = 0.8 + 0.3 * Math.sin(t * 17 + i * 2.3) + 0.15 * Math.sin(t * 29 + i); f.scale.set(e * k * (0.9 + 0.15 * Math.sin(t * 21 + i)), l * k * b1, e * k); f.rotation.x = Math.sin(t * 9 + i * 1.7) * 0.22; }
     yeux.color.setRGB(1, b.fu ? 0.22 : 0.62, b.fu ? 0.08 : 0.18).multiplyScalar(0.25 + P.oeil * (0.9 + 0.1 * Math.sin(t * 11)));
   }
   return { gp, maj, peau, fer, ruer() { coup = 1; } };

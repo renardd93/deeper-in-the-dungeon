@@ -69,7 +69,7 @@
       "bouclier": { "angle": 2.2, "recu": 0.2 },
       "garde": { "portee": 300, "course": 215, "vitesse": 125, "angle": 1.6 },
       "gestes": { "coup": { "preparation": 0.4, "verrou": 0.12, "recuperation": 0.6, "rayon": 40, "angle": 1.7, "degats": 13 } } },
-    "centaure": { "rayon": 34, "galop": 205, "trot": 95, "reprise": 620, "frein": 700, "virage": 3.2, "frole": 78, "degatsContact": 20, "pause": [1.2, 2.2], "entree": 1.2, "souffle": 1.7, "surpris": 1.1, "attaques": 2, "entre": [0.4, 0.8],
+    "centaure": { "rayon": 34, "galop": 205, "trot": 95, "reprise": 620, "frein": 700, "virage": 3.2, "frole": 78, "degatsContact": 20, "degatsGladiateurs": 10, "pause": [1.2, 2.2], "entree": 1.2, "souffle": 1.7, "surpris": 1.1, "attaques": 2, "entre": [0.4, 0.8],
       "signal": { "portee": 330, "delai": 2.4, "preparation": 1.1 },
       "furie": { "seuil": 0.5, "cri": 1.4, "pause": [0.7, 1.3], "souffle": 1.4, "attaques": 3, "ruees": 3, "fleches": 2, "intervalle": 0.35 },
       "ruade": { "patience": 0.7, "preparation": 0.45, "recharge": 4, "rayon": 95, "angle": 1.5, "degats": 22, "recul": 1000 },

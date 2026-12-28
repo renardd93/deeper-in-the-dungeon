@@ -487,7 +487,10 @@ function majHud(E, s) {
   // Boss
   const ep = episodeDe(s.ar);
   $('boss').hidden = !s.b || s.b.d > 0;
-  if ($('boss-nom').textContent !== ep.boss.nom) $('boss-nom').textContent = ep.boss.nom;
+  // Phase 2 du centaure : nom et barre en feu, bords de l'écran rouges tant qu'il est en vie
+  const furie = s.ar === 'amphitheatre' && s.ph === 'boss' && !!s.b?.fu && !(s.b.d > 0), nomBoss = ep.boss.nom + (furie ? ' en furie' : '');
+  $('boss').classList.toggle('furie', furie); $('furie').classList.toggle('actif', furie);
+  if ($('boss-nom').textContent !== nomBoss) $('boss-nom').textContent = nomBoss;
   if (s.b) $('boss-pv').style.width = (s.b.hp / s.b.hm * 100) + '%';
   // Alliés
   const al = $('allies');
@@ -504,7 +507,7 @@ function majHud(E, s) {
   const b = $('bandeau');
   let txt = '', cls = '';
   if (s.ph === 'entree' || s.ph === 'boss' && s.pt < 1) { txt = `Épisode ${s.ep}\n${ep.nom}`; cls = 'grand'; }
-  if (s.ph === 'boss' && s.b?.st === 'cri') { txt = ep.boss.furie || ''; cls = 'grand rouge'; }
+  if (s.ph === 'boss' && s.b?.st === 'cri') { txt = (furie ? 'FURIE\n' : '') + (ep.boss.furie || ''); cls = 'grand rouge' + (furie ? ' furie' : ''); }
   if (s.ph === 'victoire') { txt = ep.boss.victoire; cls = 'grand'; }
   if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }
   if (b.textContent !== txt) b.textContent = txt;

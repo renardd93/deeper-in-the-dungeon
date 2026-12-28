@@ -156,7 +156,7 @@ Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui a
 
 **Nessos le centaure** ne s'arrête jamais : même ralenti (givre, parade parfaite), il avance encore. Au galop, il piétine ceux qu'il touche. Quand il souffle, il trotte plus lentement qu'un joueur et son contact est sans danger : c'est le moment de le frapper. Ce repos se mérite : il enchaîne deux attaques avant de souffler (trois en phase 2, et une de plus à partir de trois joueurs). Une **parade parfaite** le fait souffler tout de suite.
 
-**Gladiateurs complices** : avant une série de ruées, il fait signe à un rétiaire, qui lance son filet sur la même cible. Quand il souffle, un mirmillon accourt et le couvre de son bouclier : de ce côté (arc doré au sol), un cinquième des dégâts seulement. Il faut passer de l'autre côté, ou abattre ces gladiateurs d'abord. Après une parade parfaite, personne ne vient le couvrir.
+**Gladiateurs complices** : ses coups les blessent bien moins que les joueurs (`degatsGladiateurs`). Avant une série de ruées, il fait signe à un rétiaire, qui lance son filet sur la même cible. Quand il souffle, un mirmillon accourt et le couvre de son bouclier : de ce côté (arc doré au sol), un cinquième des dégâts seulement. Il faut passer de l'autre côté, ou abattre ces gladiateurs d'abord. Après une parade parfaite, personne ne vient le couvrir.
 
 | Attaque | Effet | Parade |
 | --- | --- | --- |
@@ -168,7 +168,7 @@ Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui a
 | Nuage de sable | il galope autour de sa cible en soulevant une poussière qui cache ses flèches et leur visée | guetter l'éclat sur sa flèche juste avant le tir, ou sortir du nuage |
 | Hache lancée | elle traverse l'arène, puis revient vers lui où qu'il soit : elle peut frapper deux fois. Pendant qu'elle vole, il fonce ou lance son lasso | sortir du couloir, et surveiller celui du retour. Une colonne (qui se brise) ou le bouclier d'un paladin la renvoie |
 
-**Phase 2**, à mi-vie : les grilles s'ouvrent, des gladiateurs entrent et les renforts sont plus fréquents. Il souffle moins longtemps, ses flèches se terminent par une ruée, et il fait trois ruées de suite avec des flèches entre elles.
+**Phase 2**, à mi-vie : le centaure prend feu, sa barre de vie et les bords de l'écran rougeoient, l'arène s'assombrit. Les grilles s'ouvrent, des gladiateurs entrent et les renforts sont plus fréquents. Il souffle moins longtemps, ses flèches se terminent par une ruée, et il fait trois ruées de suite avec des flèches entre elles.
 
 La **parade parfaite** marche contre tous ces coups.
 

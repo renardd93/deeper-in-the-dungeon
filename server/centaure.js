@@ -257,7 +257,7 @@ const ETATS = {
   ruee: {
     vitesse: g => g.ruee.vitesse, conduite: 'couloir',
     pas(P, b, g, p) {
-      P.percuter(b, g.ruee.degats * b.mult);
+      P.percuter(b, g.ruee.degats * b.mult, g.degatsGladiateurs);
       if ((b.tx - b.x) * Math.cos(b.face) + (b.ty - b.y) * Math.sin(b.face) > 0) return;      // pas encore au bout du couloir
       b.v = Math.min(b.v, g.galop * 1.4);
       P.ev.push({ k: 'derape', x: r1(b.x), y: r1(b.y), ang: r2(b.face) });
@@ -273,6 +273,9 @@ const ETATS = {
 // La hache part jusqu'au mur, puis revient vers lui, où qu'il soit : elle peut toucher chacun une fois à l'aller et une fois au
 // retour (sauf le joueur pris au lasso, qui ne peut pas l'éviter). À l'aller, le bouclier levé d'un paladin la renvoie, et une
 // colonne aussi, mais elle n'y résiste pas. @returns vrai quand il l'a rattrapée
+/** Ses coups touchent aussi ses gladiateurs, mais bien moins fort que les joueurs */
+function bousculer(P, m) { m.hp -= conf(P).degatsGladiateurs; m.hurt = 0.15; }
+
 function volerHache(P, a, dt) {
   const b = a.de, c = a.c, bx = a.retour ? b.x : a.bx, by = a.retour ? b.y : a.by, d = hyp(bx - a.x, by - a.y), l = (a.retour ? c.retour : c.vitesse) * dt;
   if (a.retour && d < b.r + l) { P.ev.push({ k: 'rattrape', x: r1(b.x), y: r1(b.y) }); return true; }
@@ -281,7 +284,7 @@ function volerHache(P, a, dt) {
   const pare = !a.retour && P.parer(a, a.r);
   const touche = o => hyp(o.x - a.x, o.y - a.y) < a.r + JOUEUR;
   for (const j of P.joueurs.values()) if (!a.touches.has(j) && !j.prise && (P.parfaite(j, b, touche) || !pare && j.etat === 'ok' && touche(j) && P.blesserJoueur(j, a.degats, a.x, a.y))) a.touches.add(j);
-  for (const m of P.mobs) if (!a.touches.has(m) && hyp(m.x - a.x, m.y - a.y) < a.r + m.r) { a.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
+  for (const m of P.mobs) if (!a.touches.has(m) && hyp(m.x - a.x, m.y - a.y) < a.r + m.r) { a.touches.add(m); bousculer(P, m); }
   if (a.retour || !pare && d > l) return false;
   if (!pare) { const q = P.arene.piliers.find(q => hyp(q.x - a.x, q.y - a.y) < q.r + a.r); if (q) briser(P, q, a.ang); }
   a.retour = 1; a.touches = new Set(pare ? P.joueurs.values() : []);      // parée, elle repart sans frapper de nouveau ceux qui l'entourent
@@ -354,7 +357,7 @@ function ruer(P, b, g, dt) {
     const pv = j.hp, a = vers(b, j);
     if (P.blesserJoueur(j, c.degats * b.mult, b.x, b.y) && j.hp < pv && j.etat === 'ok') { j.kx = Math.cos(a) * c.recul; j.ky = Math.sin(a) * c.recul; }
   }
-  for (const m of P.mobs) if (derriere(m)) { m.hp -= 40; m.hurt = 0.15; }
+  for (const m of P.mobs) if (derriere(m)) bousculer(P, m);
 }
 
 // ---------- phase 2 ----------
@@ -392,7 +395,7 @@ function moudre(P, b, c, dt) {
     const touche = o => balaye(o, JOUEUR);
     if (pret(j) && (P.parfaite(j, b, touche) || j.etat === 'ok' && touche(j) && P.blesserJoueur(j, c.degats * b.mult, b.x, b.y))) note(j);
   }
-  for (const m of P.mobs) if (pret(m) && balaye(m, m.r)) { note(m); m.hp -= 40; m.hurt = 0.15; }
+  for (const m of P.mobs) if (pret(m) && balaye(m, m.r)) { note(m); bousculer(P, m); }
 }
 
 // ---------- conduite ----------

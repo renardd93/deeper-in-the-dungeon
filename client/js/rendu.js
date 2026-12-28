@@ -107,7 +107,7 @@ export function creerRendu(scene3d) {
   // ---------- choix de l'arène (envoyée par le serveur) ----------
   // Décors construits en code, chacun à la première visite ; sans entrée ici, c'est la salle du Gardien (fichier .glb)
   // jour : couleur et force de la lumière du ciel et de l'ambiance (nuit de lune par défaut), éclat : reflet du sable clair sur les joueurs ; brume : distances où tout s'estompe
-  const NUIT = { ciel: 0x8fa0d0, force: 0.4, ambiance: 0x2a2238, douce: 0.45 }, JOUR = { ciel: 0xffcf9c, force: 1.2, ambiance: 0x6a5a6a, douce: 0.7, eclat: 0x14110d, soir: 0xe8b0a0 };      // soir : couleur du ciel pendant la phase 2 du centaure
+  const NUIT = { ciel: 0x8fa0d0, force: 0.4, ambiance: 0x2a2238, douce: 0.45 }, JOUR = { ciel: 0xffcf9c, force: 1.2, ambiance: 0x6a5a6a, douce: 0.7, eclat: 0x14110d, soir: 0xb8748c };      // soir : couleur du ciel pendant la phase 2 du centaure
   let jour = NUIT;
   const DECORS = { nid: { creer: creerNid, lueurs: LUEURS, fond: 0x06080b, prechauffer: chaufferNid }, crypte: { creer: creerCrypte, lueurs: LUEURS_CRYPTE, fond: 0x03080b, prechauffer: chaufferCrypte },
     amphitheatre: { creer: creerAmphi, lueurs: LUEURS_AMPHI, fond: 0x1c120c, prechauffer: chaufferAmphi, jour: JOUR, brume: [38, 80] } };
@@ -872,7 +872,8 @@ export function creerRendu(scene3d) {
       case 'hache': ring(e.x, e.y, e.r, 0xffb060); sable(tx(e.x), tz(e.y), 16, 1.4); secousse = Math.max(secousse, 7); break;
       case 'elance': sable(tx(e.x), tz(e.y), 26, 1.9); ring(e.x, e.y, 44, 0xffd090); secousse = Math.max(secousse, 8); break;
       case 'derape': for (let i = 0; i < 28; i++) { const q = e.ang + rnd(-0.7, 0.7), v = rnd(2, 8); part('sable', tx(e.x) + rnd(-0.8, 0.8), 0.15, tz(e.y) + rnd(-0.8, 0.8), Math.cos(q) * v, rnd(1, 4), Math.sin(q) * v, rnd(0.4, 0.8), rnd(0.8, 1.8), -9); } secousse = Math.max(secousse, 6); break;
-      case 'furie': if (areneId === 'amphitheatre') { decors.amphitheatre.acclamer(2.5); sable(tx(e.x), tz(e.y), 50, 2.4); }
+      case 'furie': if (areneId === 'amphitheatre') { decors.amphitheatre.acclamer(2.5); sable(tx(e.x), tz(e.y), 50, 2.4);      // une explosion de feu, et une onde qui traverse toute la piste
+          burst('feu', e.x, e.y, 1.5, 45, 3, 12, 2, 11, 0.6, 1.4, 1.3, 2.6, -8); lueur3d(boulG, souffleM, tx(e.x), 1.2, tz(e.y), 0.45, (m, k) => m.scale.setScalar(6 * (1 - k * k * 0.75))); flashes.push({ x: e.x, y: e.y, l: 0.35 }); ring(e.x, e.y, 420, 0xff5a20); }
         if (areneId === 'crypte') burst('eau', e.x, e.y, 0.4, 70, 2, 9, 3, 11, 0.6, 1.3, 0.8, 1.8, -15);
         burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
       case 'bond': burst('stone', e.x, e.y, 0.2, 30, 2, 7, 1, 6, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 60, 0xc0b8d0); secousse = Math.max(secousse, 8); break;
@@ -944,7 +945,7 @@ export function creerRendu(scene3d) {
     // Seconde phase du boss : le nid ou la crypte s'assombrit et rougeoie. Les lanternes des joueurs, elles, ne faiblissent pas
     furie += ((D && E.b && E.b.fu && !(E.b.d > 0) ? 1 : 0) - furie) * Math.min(1, dt * 1.8);
     if (furie < 0.001) furie = 0;
-    lune.intensity = jour.force * (1 - (jour.soir ? 0.4 : 0.6) * furie); ambiante.intensity = jour.douce * (1 - 0.35 * furie);
+    lune.intensity = jour.force * (1 - (jour.soir ? 0.5 : 0.6) * furie); ambiante.intensity = jour.douce * (1 - 0.35 * furie);
     if (jour.soir) { lune.color.setHex(jour.ciel); if (furie) lune.color.lerp(soirC.setHex(jour.soir), furie); }
     // Dans la crypte, les bougies des îlots restent dorées : elles montrent où se mettre à l'abri de l'eau
     const lueur = (L, i, v) => { const g = D.lueurs[i], f = areneId === 'crypte' && i < 3 ? furie * 0.25 : furie; L.intensity = g[4] * (1 + v * (0.16 + furie * 0.2)) * (1 - 0.5 * f); L.color.setHex(g[3]).lerp(ROUGE, f * 0.85); };
@@ -1278,8 +1279,13 @@ export function creerRendu(scene3d) {
     if (!mort && (vol || pris)) { lasso = pris ? boutL.set(tx(pris.x), 0.75, tz(pris.y)) : boutL.set(tx(vol.x), 1.5, tz(vol.y)); lasso.couper = !!pris && pris.id !== moi; }
     K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))), rayon, chute * chute, lasso, (E.tr || []).some(a => a.k === 'hache'));
     K.peau.emissive.setHex(b.hu ? 0x603028 : b.ra && !mort ? 0x4a2a80 : b.le ? 0x203860 : 0);
-    bL.position.set(x, 5, z); bL.intensity = mort ? 0 : 0.7; bL.color.setHex(0xffb070);
+    bL.position.set(x, 5, z); bL.intensity = mort ? 0 : 0.7 + furie * (2.4 + 0.5 * Math.sin(t * 7)); bL.color.setHex(0xffb070).lerp(ROUGE, furie * 0.75);
     if (mort) return;
+    if (furie > 0) {      // furie : sa robe rougeoie, des braises montent de son dos et ses sabots crachent des étincelles
+      if (!b.hu && !b.ra) K.peau.emissive.r += furie * (0.2 + 0.08 * Math.sin(t * 7));
+      if (Math.random() < dt * 45 * furie) { const d = rnd(-1.6, 1.2); part(Math.random() < 0.5 ? 'feu' : 'ember', x + Math.cos(b.f) * d + rnd(-0.5, 0.5), rnd(1.6, 3.6), z + Math.sin(b.f) * d + rnd(-0.5, 0.5), rnd(-0.5, 0.5), rnd(1.5, 4), rnd(-0.5, 0.5), rnd(0.5, 1.1), rnd(0.6, 1.3), 1); }
+      if (Math.random() < dt * v * 0.16 * furie) part('feu', x - Math.cos(b.f) * rnd(-1, 1.6) + rnd(-0.4, 0.4), 0.15, z - Math.sin(b.f) * rnd(-1, 1.6) + rnd(-0.4, 0.4), rnd(-1, 1), rnd(1, 3), rnd(-1, 1), rnd(0.25, 0.5), rnd(0.5, 1), -7);
+    }
     // Arc de bronze au sol, du côté où un mirmillon le couvre de son bouclier : de là, presque rien ne passe
     const garde = b.ga && E.m.find(m => m.id === b.ga);
     if (garde) {

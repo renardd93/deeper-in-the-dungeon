@@ -56,10 +56,19 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 #bandeau { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); font-size: 20px; color: var(--or); text-shadow: 0 2px 8px #000; text-align: center; white-space: pre-line; }
 #bandeau.grand { top: 38%; font-size: 40px; }
 #bandeau.rouge { color: #ff6a5a; }
+#bandeau.furie { top: 13%; color: #ffd0b0; font-size: 30px; text-shadow: 0 0 14px #ff3010, 0 2px 8px #000; will-change: transform; animation: surgit .35s cubic-bezier(.2, 1.6, .4, 1); }
+#bandeau.furie::first-line { font-size: 104px; font-weight: bold; letter-spacing: .12em; color: #ff4a28; }
+@keyframes surgit { from { transform: translate(-50%, -40px); opacity: 0; } }
+/* Phase 2 du centaure : bords de l'écran rouges, le milieu reste net */
+#furie { position: absolute; inset: 0; opacity: 0; will-change: opacity; transition: opacity .5s; background: radial-gradient(ellipse at center, transparent 58%, rgba(190,20,0,.34) 84%, rgba(150,8,0,.7)); }
+#furie.actif { opacity: 1; animation: gronde 1.6s ease-in-out infinite; }
+@keyframes gronde { 50% { opacity: .62; } }
 #boss { position: absolute; top: 58px; left: 50%; transform: translateX(-50%); width: min(560px, 70vw); text-align: center; color: #e8c8c0; text-shadow: 0 2px 6px #000; }
 .barre { position: relative; height: 12px; background: #0008; border: 1px solid #0009; border-radius: 3px; overflow: hidden; margin-top: 4px; }
 .barre i { position: absolute; inset: 0 auto 0 0; width: 100%; transition: width .12s; }
-#boss .barre { height: 14px; } #boss-pv { background: linear-gradient(#d03030, #801818); }
+#boss.furie { color: #ff7a50; font-weight: bold; text-shadow: 0 0 10px #ff3010, 0 2px 6px #000; } #boss.furie .barre { border-color: #ff5a28; box-shadow: 0 0 14px #ff3a10; }
+#boss .barre { height: 14px; } #boss-pv { background: linear-gradient(#d03030, #801818); } #boss.furie #boss-pv { background: linear-gradient(#ffa030, #e02a08); }
+@media (prefers-reduced-motion: reduce) { #furie.actif, #bandeau.furie { animation: none; } }
 #moi { position: absolute; left: 20px; bottom: 20px; width: 330px; display: grid; gap: 6px; }
 #moi .barre.pv { height: 18px; } #pv { background: linear-gradient(#d84a4a, #902020); }
 #pv-t { position: absolute; inset: 0; font: bold 12px/18px sans-serif; text-align: center; color: #fff; text-shadow: 0 1px 2px #000; }

@@ -284,6 +284,19 @@ test('phase 2 : à mi-vie, les grilles s\'ouvrent et des gladiateurs entrent ; l
   assert.deepEqual(suite('ruee', 0), ['elan ruee elan ruee', 0]); assert.deepEqual(suite('ruee', 1), ['elan ruee tir elan ruee tir elan ruee', G.furie.fleches * (G.furie.ruees - 1)]);
 });
 
+test('ses coups blessent ses gladiateurs, mais bien moins fort que les joueurs', () => {
+  const D = G.degatsGladiateurs; assert.ok(D > 0 && TYPES.every(k => D < M[k].pv / 2), 'aucun gladiateur ne tombe en deux coups');
+  const seul = (nom, bx, by, face, mx, my, fin) => {      // un gladiateur sur le chemin de l'attaque (ou de la hache en vol), et un joueur à l'abri
+    const { P, j, b } = arene({ boss: true, x: 480, y: 480 }); attaque(P, nom, { x: bx, y: by, face }); const m = P.ajouterMob('mirmillon', mx, my), hp = m.hp; m.cd = 1e9; let coups = 0, avant = hp;
+    for (let i = 0; i < 500 && !fin(b, P); i++) { Object.assign(j, { x: 480, y: 480, hp: j.st.pvMax, inv: 9 }); const h = P.traits.find(a => a.k === 'hache'); Object.assign(m, { x: h ? h.x : mx, y: h ? h.y : my, kx: 0, ky: 0 }); P.step(DT); if (m.hp < avant) { assert.equal(avant - m.hp, D, nom); coups++; avant = m.hp; } }
+    assert.ok(coups > 0, nom + ' ne le touche pas'); assert.ok(P.mobs.includes(m) || coups * D >= hp, nom);
+  };
+  seul('ruee', 480, 150, Math.PI / 2, 480, 300, b => b.st === 'trot');
+  let vole = false; seul('jet', 480, 150, Math.PI / 2, 480, 300, (b, P) => { const h = P.traits.some(a => a.k === 'hache'), fin = vole && !h; vole ||= h; return fin; });
+  const { P, b } = arene({ boss: true, x: 100, y: 300 }); attaque(P, 'hache', { x: 480, y: 280 }); while (b.st !== 'tournoie') P.step(DT);
+  const m = P.ajouterMob('mirmillon', b.x + 60, b.y), hp = m.hp; m.cd = 1e9; for (let i = 0; i < 25; i++) { Object.assign(m, { x: b.x + 60, y: b.y }); P.step(DT); } assert.ok(hp - m.hp >= D && (hp - m.hp) % D === 0, 'double hache');
+});
+
 // ---------- difficulté : repos mérité, attaques combinées, complices, colonnes ----------
 /** Suite des états traversés jusqu'au prochain trot ; le joueur reste en (x, y), intouchable */
 const derouler = (P, b, j, x, y, max = 1200) => { const l = []; for (let i = 0; i < max && b.st !== 'trot'; i++) { Object.assign(j, { x, y, hp: j.st.pvMax, inv: 9, kx: 0, ky: 0 }); if (l.at(-1) !== b.st) l.push(b.st); P.step(DT); } assert.equal(b.st, 'trot'); return l; };

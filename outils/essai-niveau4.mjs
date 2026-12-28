@@ -1,7 +1,7 @@
 // Visite guidée du niveau 4 dans Chrome headless : l'amphithéâtre, les trois gladiateurs, puis chaque attaque du centaure,
 // avec une capture par étape (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO, ETAPES (ex. « 05,06 »),
-// PARTIES (« abcde » par défaut ; a : arène et gladiateurs, b : galop et double hache, c : arc, ruée, tour de la piste et fin, d : ruade, lasso, nuage de sable, hache lancée et phase 2, e : colonnes brisées, gladiateurs complices et attaques combinées — on peut les lancer en parallèle).
+// PARTIES (« abcdef » par défaut ; a : arène et gladiateurs, b : galop et double hache, c : arc, ruée, tour de la piste et fin, d : ruade, lasso, nuage de sable, hache lancée et phase 2, e : colonnes brisées, gladiateurs complices et attaques combinées, f : furie — on peut les lancer en parallèle).
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
@@ -18,7 +18,7 @@ p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message); });
 let factice = false;      // allié ajouté côté serveur seulement : le salon ne lui a pas donné de couleur
 p.on('console', m => { if (factice && m.text().includes("'color' parameter")) return; if (m.type() === 'error' || m.type() === 'warn') { erreurs++; console.log(m.type(), m.text()); } });
 const pause = ms => new Promise(r => setTimeout(r, ms));
-const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcde').includes(l);
+const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcdef').includes(l);
 const photo = async nom => { if (voulues && !voulues.includes(nom.slice(0, 2))) return; await p.screenshot({ path: `${DOSSIER}/n4_${nom}.png` }); console.log('capture', nom); };
 
 await p.evaluateOnNewDocument(perso => localStorage.setItem('deeper-profil', JSON.stringify({ id: 'essai', nom: 'Essai', perso, choix: [], pouvoirs: [], niveau: 1, episode: 4 })), process.env.PERSO || 'archer');
@@ -92,6 +92,15 @@ await libre(); P.alea = () => 0.4; await attaque('jet', 480, 420, 480, 130); awa
 P.alea = Math.random;
 // Un nouvel épisode relève les colonnes
 P.debutEpisode(); P.aSpawner = 0; P.spawnT = 1e9; await pause(700); await photo('79_relevees');
+}
+if (partie('f')) {      // la furie : son début, puis ce qu'on voit pendant le reste du combat
+const quand = async f => { while (!f()) await pause(3); };
+P.debutEpisode(); P.aSpawner = 0; P.spawnT = 1e9; P.attenteBoss = 0; await quand(() => P.boss); const b = P.boss; await quand(() => b.st !== 'entree'); await pause(1100);
+place(480, 430); Object.assign(b, { st: 'galop', tm: 99, td: 99, x: 480, y: 230, face: 0 }); await pause(300); await photo('80_avant_furie');
+b.hp = b.max * 0.5; await quand(() => b.st === 'cri'); await pause(130); await photo('81_furie'); await pause(300); await photo('82_furie'); await pause(500); await photo('83_furie'); await quand(() => b.st !== 'cri');
+Object.assign(b, { st: 'galop', tm: 99, td: 99 }); await pause(600); await photo('84_furie_galop');
+for (const [n, k, etat] of [['85_furie_hache', 'hache', 'tournoie'], ['86_furie_arc', 'arc', 'tir'], ['87_furie_ruee', 'ruee', 'elan']]) { Object.assign(j, { x: 480, y: 430 }); P.mobs = []; Object.assign(b, { x: 480, y: 230, face: Math.PI / 2, st: 'galop', tm: 0.01, td: 0.01, suite: 1, sac: [k], derniere: '', cible: j.id }); await quand(() => b.st === etat); await pause(320); await photo(n); }
+b.hp = 0; P.tuerBoss(); await pause(1100); await photo('88_furie_mort');
 }
 clearInterval(soigner);
 console.log(erreurs ? `ÉCHEC : ${erreurs} erreur(s)` : 'ok : aucune erreur de page');

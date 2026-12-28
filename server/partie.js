@@ -1208,13 +1208,13 @@ export class Partie {
   }
 
   // Tout ce que la charge renverse, une fois chacun : les joueurs, et les squelettes comme avec ses autres attaques
-  percuter(b, degats) {
+  percuter(b, degats, degatsMonstres = 40) {
     for (const j of this.joueurs.values()) {
       const touche = o => hyp(o.x - b.x, o.y - b.y) < b.r + j.r;
       if (b.touches.has(j)) continue;
       if (this.parfaite(j, b, touche) || j.etat === 'ok' && touche(j) && this.blesserJoueur(j, degats, b.x, b.y)) b.touches.add(j);
     }
-    for (const m of this.mobs) if (!b.touches.has(m) && hyp(m.x - b.x, m.y - b.y) < b.r + m.r) { b.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
+    for (const m of this.mobs) if (!b.touches.has(m) && hyp(m.x - b.x, m.y - b.y) < b.r + m.r) { b.touches.add(m); m.hp -= degatsMonstres; m.hurt = 0.15; }
   }
 
   // ---------- état envoyé aux clients ----------
