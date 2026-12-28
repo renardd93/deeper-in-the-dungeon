@@ -628,7 +628,7 @@ export class Partie {
       for (const [k, b] of Object.entries(j.boosts)) {
         if (b.t > 0) { b.t -= dt; if (b.t <= 0) { delete j.boosts[k]; this.recalculer(j); } }
       }
-      j.inv -= dt; j.hurt -= dt; j.cd -= dt; j.lent -= dt; j.tir -= dt; j.imm -= dt; j.repit -= dt; j.poison -= dt;
+      j.inv -= dt; j.hurt -= dt; j.lent -= dt; j.tir -= dt; j.imm -= dt; j.repit -= dt; j.poison -= dt;
       for (let i = 0; i < j.cds.length; i++) j.cds[i] = Math.max(0, j.cds[i] - dt);
 
       if (j.etat !== 'ok') {
@@ -667,6 +667,7 @@ export class Partie {
         const e = j.file.shift();
         n++;
         j.ack = e.seq;
+        j.cd -= dt;      // compté en entrées, comme le fait le navigateur : sinon un clic arrivé un tick trop tôt affichait un coup sans effet
         j.aim = e.aim;
         j.relDemande = e.rel;
         const px = j.x, py = j.y;

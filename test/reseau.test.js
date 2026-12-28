@@ -109,3 +109,13 @@ test('salon avec code, 2 joueurs, level up, combat et états diffusés', async (
     await srv.fermer();
   }
 });
+
+test('la partie avance à la vitesse réelle, même avec un minuteur irrégulier', async () => {
+  const srv = await demarrer(0);
+  try {
+    let pas = 0; srv.salons.tick = n => { pas += n; };
+    const t0 = performance.now(); await new Promise(ok => setTimeout(ok, 2000));
+    const vitesse = pas / 30 / ((performance.now() - t0) / 1000);
+    assert.ok(vitesse > 0.95 && vitesse < 1.05, `vitesse ${vitesse.toFixed(3)}`);
+  } finally { await srv.fermer(); }
+});

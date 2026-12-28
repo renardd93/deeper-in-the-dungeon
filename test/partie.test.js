@@ -647,6 +647,21 @@ test('paladin : le marteau qui touche soigne l\'allié blessé le plus proche, o
   const s = paladins(1, {}, ['t_benediction']); Object.assign(s.j, { x: 400, y: 300, hp: 50 }); s.cible(440, 300); agir(s.P, 7, { fire: true }); assert.equal(s.j.hp, 52 + at.soin);
 });
 
+test('attaque de base : chaque coup affiché par le navigateur compte, même si le serveur a du retard ou que les entrées arrivent groupées', () => {
+  for (const perso of Object.keys(d.personnages)) for (const parTick of [1, 26 / 30, 1.2]) {
+    const P = new Partie(d); P.ajouterJoueur('j0', 'J', { perso, niveau: 1, choix: [] }).lv.fait = true; P.step(DT);
+    P.aSpawner = 99; P.spawnT = 1e9; const j = P.joueurs.get('j0');
+    // Le navigateur : une entrée par période, un clic d'une seule période dès que sa propre recharge est finie
+    let cd = 0, gestes = 0, coups = 0, seq = 0, du = 0;
+    while (gestes < 12) {
+      for (du += 1 / parTick; du >= 1; du--) { cd -= DT; const fire = cd <= 0; if (fire) { cd = j.st.cadence; gestes++; } P.entree('j0', { seq: ++seq, aim: 0, fire }); }
+      j.res = j.st.ressourceMax; const n = P.ev.length; P.step(DT); coups += P.ev.slice(n).filter(e => e.k === 'coup' || e.k === 'shoot').length;
+    }
+    for (let i = 0; i < 10; i++) { const n = P.ev.length; P.step(DT); coups += P.ev.slice(n).filter(e => e.k === 'coup' || e.k === 'shoot').length; }
+    assert.equal(coups, gestes, `${perso}, ${parTick.toFixed(2)} tick par entrée`);
+  }
+});
+
 test('paladin : la charge arrête de face jets, flèches et boules de feu ; ailleurs les coups passent, réduits', () => {
   const c = d.personnages.paladin.roulade;
   const essai = (ang, quoi) => {

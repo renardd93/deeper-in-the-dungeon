@@ -2,7 +2,7 @@
 // et boucle à tick fixe qui diffuse l'état à chaque joueur.
 
 import { Partie } from './partie.js';
-import { TICK, DT } from '../shared/arene.js';
+import { DT } from '../shared/arene.js';
 
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DELAI_VIDE = 60_000;       // un salon vide est supprimé après 60 s
@@ -30,7 +30,10 @@ export class Salons {
     this.d = donnees;
     this.salons = new Map();
     this.max = donnees.episodes.regles.joueursMax;
-    this.boucle = setInterval(() => this.tick(), 1000 / TICK);
+    // Un minuteur n'est pas régulier (sous Windows, un délai de 33 ms en dure souvent 47) : on compte le temps réellement
+    // écoulé, sinon toute la partie tournerait au ralenti
+    this.avant = performance.now(); this.accu = 0;
+    this.boucle = setInterval(() => this.avancer(performance.now()), 10);
     this.boucle.unref?.();
   }
 
@@ -168,7 +171,16 @@ export class Salons {
   }
 
   // ---------- boucle de jeu ----------
-  tick() {
+  avancer(t) {
+    this.accu = Math.min(this.accu + (t - this.avant) / 1000, 5 * DT);      // après un long blocage, on ne rattrape pas tout
+    this.avant = t;
+    const pas = Math.floor(this.accu / DT + 1e-9);
+    if (pas < 1) return;
+    this.accu -= pas * DT;
+    this.tick(pas);
+  }
+
+  tick(pas) {
     const maintenant = Date.now();
     for (const [code, s] of this.salons) {
       if (s.vide && maintenant - s.vide > DELAI_VIDE) { this.salons.delete(code); continue; }
@@ -179,7 +191,7 @@ export class Salons {
       }
       const P = s.partie;
       if (!P || s.vide) continue;
-      P.step(DT);
+      for (let i = 0; i < pas; i++) P.step(DT);
       // Diffusion : l'état commun est sérialisé une seule fois, la partie propre à chacun est ajoutée
       const commun = JSON.stringify(P.instantane()).slice(1, -1);
       const ev = JSON.stringify(P.ev);
