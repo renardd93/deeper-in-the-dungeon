@@ -28,13 +28,13 @@
       "ambiance_pieuvre": 0.8
     },
     "centaure": {
-      "centaure_entre": 1, "centaure_renacle": 0.4, "centaure_souffle": 0.6, "centaure_tournoie": 0.75, "centaure_elan": 0.75, "centaure_verrouille": 0.8,
-      "centaure_ruee": 0.95, "centaure_derape": 0.65, "centaure_furie": 1.1, "centaure_essouffle": 0.85, "centaure_touche": 0.4, "centaure_douleur": 0.55,
-      "centaure_mort": 1.05, "porte_ouvre": 0.8, "sabot": 0.38, "hache_degaine": 0.8, "hache_passe": 0.75, "hache_arme": 0.8,
-      "hache_lance": 0.85, "hache_vol": 0.6, "hache_ricoche": 0.85, "hache_rattrape": 0.6, "arc_tend": 0.5, "arc_lache": 0.75,
-      "fleche_plante": 0.6, "ruade_prepare": 0.7, "ruade": 1, "lasso_tourne": 0.6, "lasso_lance": 0.7, "lasso_prend": 0.9,
-      "traine": 0.6, "corde_coup": 0.8, "corde_casse": 1, "sable_souleve": 0.6, "colonne_brise": 1.1, "gladiateur_entre": 0.6,
-      "gladiateur_estoc": 0.75, "gladiateur_touche": 0.7, "gladiateur_mort": 0.8, "filet_lance": 0.9, "filet_prend": 1, "filet_tombe": 0.6,
+      "centaure_entre": 1, "centaure_renacle": 0.4, "centaure_souffle": 0.6, "centaure_tournoie": 0.75,
+      "centaure_ruee": 0.95, "centaure_derape": 0.65, "centaure_furie": 1.1, "centaure_touche": 0.4, "centaure_douleur": 0.55,
+      "centaure_mort": 1.05, "porte_ouvre": 0.8, "sabot": 0.38, "hache_passe": 0.75, "hache_arme": 0.8,
+      "hache_vol": 0.6, "hache_ricoche": 0.85, "arc_tend": 0.5, "arc_lache": 0.75,
+      "fleche_plante": 0.6, "ruade": 1, "lasso_tourne": 0.6,
+      "traine": 0.6, "corde_coup": 0.8, "corde_casse": 1, "sable_souleve": 0.6, "colonne_brise": 1.1,
+      "gladiateur_touche": 0.7, "gladiateur_mort": 0.8,
       "bouclier_bloque": 0.8, "signal": 0.7, "foule_acclame": 1.6, "foule_rugit": 2, "foule_plaint": 1.6, "ambiance_centaure": 0.7
     },
     "commun": {

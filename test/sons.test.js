@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { hasard, finir, salle } from '../client/js/synthese.js';
 import { BRUITAGES, SALLES } from '../client/js/bruitages.js';
-import { ARENES, ETATS, BOUCLES, TENTACULES, EVENEMENTS } from '../client/js/sons.js';
+import { ARENES, ETATS, BOUCLES, TENTACULES, EVENEMENTS, SILENCES } from '../client/js/sons.js';
 import { chargerDonnees } from '../server/donnees.js';
 
 const lire = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -53,8 +53,7 @@ function demandes(e, mien = false) {
 test('chaque événement du serveur a son bruitage', () => {
   const emis = new Set(readdirSync(new URL('../server', import.meta.url)).flatMap(f => [...lire('server/' + f).matchAll(/ev\.push\(\{ k: '([a-z]+)'/g)].map(m => m[1])));
   assert.ok(emis.size > 50);
-  // La double hache (« hache ») s'entend déjà à chaque passage de la lame
-  assert.deepEqual([...emis].filter(k => !EVENEMENTS[k] && k !== 'hache'), []);
+  assert.deepEqual([...emis].filter(k => !EVENEMENTS[k] && !SILENCES.includes(k)), []);
   for (const k of emis) if (EVENEMENTS[k]) for (const plus of [{}, { big: 1 }, { q: 'poison' }, { q: 'filet' }, { q: 'fleche' }, { q: 'hache' }, { q: 'lasso' }, { q: 'corde' }, { fe: 1 }, { r: 200 }, { st: 'monte' }, { st: 'descend' }, { phase: 'niveau' }, { phase: 'victoire' }, { phase: 'echec' }]) {
     for (const [lieu, nom] of demandes({ k, ...plus })) if (!(nom === 'gardien_furie' && lieu === 'gardien')) assert.ok(RECETTES[nom], `${k} : ${nom}`);
   }

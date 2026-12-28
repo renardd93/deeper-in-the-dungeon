@@ -17,12 +17,16 @@ export const ETATS = {
   gardien: { swind: 'gardien_arme', wind: 'gardien_ramasse', leap: 'gardien_saut', cwind: 'gardien_charge_prepare', charge: 'gardien_charge', sonne: 'gardien_sonne' },
   matriarche: { entree: 'matriarche_descend', oeufs: 'matriarche_ponte_prepare', jets: 'matriarche_jets_prepare', accroupi: 'matriarche_accroupie', toile: 'matriarche_gorge', poison: 'matriarche_gorge' },
   pieuvre: { entree: 'pieuvre_monte', frappe: 'pieuvre_gronde', balaye: 'pieuvre_gronde', etreinte: 'pieuvre_gronde', encre: 'pieuvre_gonfle', plonge: 'pieuvre_plonge' },
-  centaure: { entree: 'centaure_entre', hache: 'hache_degaine', tournoie: 'centaure_tournoie', arc: 'arc_tend', elan: 'centaure_elan', arme: 'hache_arme' },
+  centaure: { entree: 'centaure_entre', tournoie: 'centaure_tournoie', arc: 'arc_tend', arme: 'hache_arme' },
 };
 // Tentacules de l'Engloutisseuse
 export const TENTACULES = { abat: 'tentacule_abat' };
 // Boucles tenues tant que le boss reste dans un état
 export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_bouillonne' }, centaure: { moulinet: 'lasso_tourne', poussiere: 'sable_souleve' } };
+
+// Événements volontairement muets. Niveau 4 : Eymeric a retiré ces sons, l'arène était trop bruyante
+// (« hache » : la double hache s'entend déjà à chaque passage de la lame)
+export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape'];
 
 // ---------- événements du serveur ----------
 // Chaque ligne : (e, S) → S.la(nom, options) joue à l'endroit de l'événement ; S.lieu : boss de l'arène ; S.mien : l'événement est au joueur local
@@ -57,7 +61,7 @@ export const EVENEMENTS = {
   brise: (e, S) => S.la('bouclier_brise'),
   // monstres
   spawn: (e, S) => {
-    if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort', centaure: 'gladiateur_entre' }[S.lieu]);
+    if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort' }[S.lieu]);
     if (S.lieu === 'centaure') { S.la('porte_ouvre'); S.jouer('foule_acclame', { retard: 0.5 }); } else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit' }[S.lieu]);
   },
   hit: (e, S) => { S.la(S.monstre + '_touche'); if (e.id !== undefined) S.la('coup_porte'); },
@@ -95,21 +99,18 @@ export const EVENEMENTS = {
   encre: (e, S) => S.la('pieuvre_crache'),
   tache: (e, S) => S.la('encre_tache'),
   maree: (e, S) => { if (e.st === 'monte') S.jouer('maree_monte'); if (e.st === 'descend') S.jouer('maree_descend'); },
-  agrippe: (e, S) => S.la(S.lieu === 'centaure' ? 'lasso_prend' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
+  agrippe: (e, S) => S.la(S.lieu === 'centaure' ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
   degage: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_coup' : 'pas_eau', { vol: 1.5 }),
   lache: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_casse' : 'tentacule_sort', { vol: 0.8 }),
-  // Centaure et gladiateurs
-  estoc: (e, S) => S.la('gladiateur_estoc'),
+  // Centaure et gladiateurs (voir aussi SILENCES)
   bloque: (e, S) => S.la('bouclier_bloque'),
-  lance: (e, S) => S.la({ filet: 'filet_lance', fleche: 'arc_lache', hache: 'hache_lance', lasso: 'lasso_lance' }[e.q]),
-  tombe: (e, S) => S.la(e.q === 'filet' || e.q === 'lasso' ? 'filet_tombe' : 'fleche_plante'),
-  filet: (e, S) => S.la('filet_prend'),
+  lance: (e, S) => S.la(e.q === 'fleche' ? 'arc_lache' : ''),
+  tombe: (e, S) => S.la(e.q === 'filet' || e.q === 'lasso' ? '' : 'fleche_plante'),
   ruade: (e, S) => S.la('ruade'),
   corde: (e, S) => S.la('corde_casse'),
   ricoche: (e, S) => S.la('hache_ricoche'),
-  rattrape: (e, S) => S.la('hache_rattrape'),
   signal: (e, S) => S.la('signal'),
-  essouffle: (e, S) => { S.la('centaure_essouffle'); S.jouer('foule_acclame', { retard: 0.15 }); },
+  essouffle: (e, S) => S.jouer('foule_acclame', { retard: 0.15 }),
   colonne: (e, S) => { S.la('colonne_brise'); S.jouer('foule_acclame', { retard: 0.7 }); },
   elance: (e, S) => S.la('centaure_ruee'),
   derape: (e, S) => S.la('centaure_derape'),
@@ -284,7 +285,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     }
     if (tenu) tenir(tenu, 'boss', o);
     // Direction verrouillée : le signal pour s'écarter
-    if (b.vr && !B.vr) { if (b.k === 'gardien') jouer('gardien_verrouille', o); else if (b.st === 'elan') jouer('centaure_verrouille', o); }
+    if (b.vr && !B.vr && b.k === 'gardien') jouer('gardien_verrouille', o);
     B.vr = b.vr;
     // Il se plaint quand il a perdu assez de vie d'un coup
     B.perdu += Math.max(0, B.hp - b.hp); B.hp = b.hp; B.plainte -= dt;
@@ -307,8 +308,6 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     // Arc : il retend la corde entre deux flèches. Dans le nuage de sable, on ne l'entend pas : la flèche doit surprendre
     if (b.st === 'tir' && !b.vo && b.tm > (B.tm ?? 9) + 0.05) jouer('arc_tend', { ...o, vitesse: cl(0.42 / Math.max(0.1, b.tm), 0.8, 2) });
     B.tm = b.tm;
-    if (b.ru && !B.ru) jouer('ruade_prepare', o);
-    B.ru = b.ru;
   }
 
   /** À appeler à chaque image. E : état affiché, ou null hors d'une partie */
