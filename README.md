@@ -24,7 +24,8 @@ Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur 
 | Pouvoirs 1 à 4 | clic droit ou A, E, R, C (AZERTY ; touches physiques Q, E, R, C en QWERTY) |
 | Consommables | 1 à 9 (une fois par épisode chacun) |
 | Relever un allié à terre | maintenir F à côté de lui |
-| Menu (reprendre / quitter la partie) | Échap (la partie continue pendant le menu) |
+| Menu (volume, reprendre / quitter la partie) | Échap (la partie continue pendant le menu) |
+| Couper ou remettre le son | M |
 
 Le tir ami est actif, à la hache, au marteau et aux sorts aussi (dégâts réduits de moitié). Seuls la chaîne d'éclairs, le sol consacré et le marteau de lumière épargnent les alliés.
 
@@ -173,6 +174,16 @@ La **parade parfaite** marche contre tous ces coups.
 
 Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `centaure` dans `monstres`. Piste, colonnes et portes : `ARENES.amphitheatre` dans `shared/arene.js`. Difficulté du centaure : `attaques` (avant de souffler), `entre` (pause entre deux attaques), `souffle`, `surpris` (souffle après une parade parfaite), `signal` (filet avant une ruée), `mirmillon.garde`, `jet.ruee` et `jet.lasso` (préparation de la seconde attaque), et `renforts` dans l'épisode. Pour ajouter une attaque au centaure, suivre l'en-tête de `server/centaure.js`.
 
+## Sons
+
+Tous les bruitages sont calculés par le code au chargement de la page : aucun fichier audio, aucune musique. Chaque boss a sa voix, ses préparations d'attaque, ses impacts, sa seconde phase et sa mort ; ses monstres, l'ambiance et l'écho de son arène vont avec.
+Un son vient de la gauche ou de la droite selon sa place à l'écran, et faiblit avec la distance. Un grand coup du boss fait baisser le reste un instant. À terre ou aveuglé par l'encre, tout s'étouffe. Un boss ralenti par une parade parfaite a la voix plus grave.
+Deux attaques restent volontairement sans avertissement sonore : la Matriarche qui retombe du plafond, et le rétiaire qui arme son filet.
+
+- Les écouter un par un : `http://localhost:3000/?sons` (lien en bas de l'accueil).
+- Volumes : `data/sons.json` (`general`, `groupes`, `portee` en pixels, `echo` par arène, et `volumes` de chaque son : 1 normal, 0 coupé, 2 double). Recharger la page suffit.
+- Ajouter un son : une recette dans `client/js/bruitages.js` (ou `bruitages-boss.js`), son volume dans `data/sons.json`, et ce qui le déclenche dans `client/js/sons.js` (`EVENEMENTS` pour un message du serveur, `ETATS` pour une préparation de boss).
+
 ## Architecture
 
 ```
@@ -187,13 +198,15 @@ server/gladiateurs.js  épisode 4 : gladiateurs, bouclier, filets et flèches, z
 server/centaure.js  boss de l'épisode 4 : attaques, états et conduite (il court sans jamais s'arrêter)
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
-data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up
+data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up, volumes des sons
 client/             page, rendu Three.js (r128), prédiction + interpolation, HUD
 client/modeles/     modèles GLB (archer, squelette, gardien, arène 1) générés avec Blender
 client/js/barbare.js, mage.js, paladin.js, ossature.js  modèles et animations du barbare, du mage et du paladin, construits en code (ossature.js : outils communs)
 client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
 client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'épisode 3, construits et animés en code
 client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaure et gladiateurs de l'épisode 4, construits et animés en code
+client/js/sons.js   moteur de sons : ce qui déclenche chaque bruitage, position, volume, écho
+client/js/bruitages.js, bruitages-boss.js, synthese.js  recettes des bruitages et outils de synthèse, calculés en tâche de fond par atelier-sons.js
 ```
 
 - **Réseau** : le client envoie ses entrées 30 fois par seconde ; le serveur les applique et renvoie l'état à chaque tick.
@@ -215,6 +228,7 @@ node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bou
 node outils/essai-bots.mjs            # bots alliés : salon, relève, un combat à chaque niveau
 node outils/essai-charge.mjs          # charge du Gardien : une capture par étape
 node outils/essai-parade.mjs          # parade parfaite : les quatre personnages, les deux boss
+node outils/essai-sons.mjs            # une partie enregistrée par niveau : fichiers WAV, volume mesuré, sons joués et jamais entendus
 node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)
 node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
 ```

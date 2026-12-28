@@ -22,6 +22,9 @@
 <!-- Banc d'essai de performances (/?banc) -->
 <section id="banc" hidden></section>
 
+<!-- Écoute des bruitages un par un (/?sons) -->
+<section id="ecoute" class="ecran" hidden></section>
+
 <!-- Accueil -->
 <section id="accueil" class="ecran">
   <div class="carte">
@@ -35,6 +38,7 @@
       <input id="code" maxlength="5" placeholder="CODE" autocomplete="off" spellcheck="false">
       <button id="rejoindre">Rejoindre</button>
     </div>
+    <div id="a-son" class="son"></div>
     <p id="erreur" class="erreur" role="alert"></p>
     <details class="aide">
       <summary>Commandes</summary>
@@ -44,9 +48,11 @@
       <p>Le tir ami est actif, à la hache, au marteau et aux sorts aussi : attention à vos alliés.</p>
       <p><kbd>Échap</kbd> ouvre le menu pour quitter la partie.</p>
       <p><kbd>F2</kbd> affiche ou masque le compteur d'images par seconde.</p>
+      <p><kbd>M</kbd> coupe ou remet le son. Le volume se règle aussi dans le menu.</p>
     </details>
     <button id="reinit" class="lien">Remettre ce personnage à zéro</button>
     <a class="lien" href="/?banc">Banc d'essai des performances</a>
+    <a class="lien" href="/?sons">Écouter les sons un par un</a>
   </div>
 </section>
 
@@ -87,6 +93,7 @@
   <div class="carte">
     <h2 id="m-titre">Menu</h2>
     <p id="m-info" class="info"></p>
+    <div id="m-son" class="son"></div>
     <button id="m-reprendre" class="principal">Reprendre</button>
     <button id="m-quitter">Quitter la partie</button>
   </div>

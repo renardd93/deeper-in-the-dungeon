@@ -4,6 +4,8 @@
 import { DT, bougerJoueur, demarrerCharge, areneDe } from '/shared/arene.js';
 import { creerRendu, COULEURS } from './rendu.js';
 import { creerCompteur } from './fps.js';
+import { creerSons, reglageSon } from './sons.js';
+import { solY, eauY } from './crypte.js';
 
 const $ = id => document.getElementById(id);
 const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retard pour interpoler
@@ -343,13 +345,14 @@ function echantillonner() {
     const x0 = p.x, y0 = p.y; p.evRoll = 0;
     predire(p, e, srv.ar, srv.ca);
     if (p.evRoll && etat.stats.teleport) rendu.teleport(x0, y0, p.x, p.y);
+    if (p.evRoll) sons?.geste('esquive', p);
     etat.enAttente.push(e);
     if (etat.enAttente.length > 90) etat.enAttente.shift();
     // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
     etat.cdTir -= DT;
     const S = etat.stats, at = PERSOS[p.p]?.attaque;
     if (e.fire && etat.cdTir <= 0 && p.roll <= 0 && !(p.charge > 0) && !p.tb && p.res >= S.coutTir && !p.co) {
-      etat.cdTir = S.cadence; rendu.tirLocal(etat.moi, at?.type === 'melee' ? { portee: S.portee, angle: at.angle } : null);
+      etat.cdTir = S.cadence; rendu.tirLocal(etat.moi, at?.type === 'melee' ? { portee: S.portee, angle: at.angle } : null); sons?.geste('attaque', p);
     }
   }
 }
@@ -369,7 +372,7 @@ function instantane(s) {
   for (const e of s.ev) {
     // Nos propres coups de hache s'affichent dès leur arrivée : le geste est déjà à l'écran, contrairement aux flèches
     // (elles sont dessinées avec le retard d'interpolation, leurs effets doivent l'attendre aussi)
-    if (e.me && e.me === etat.moi) { rendu.evenement(e, etat.moi); if (e.k === 'parfait') montrerParade(e); continue; }
+    if (e.me && e.me === etat.moi) { rendu.evenement(e, etat.moi); sons?.evenement(e, etat.moi); if (e.k === 'parfait') montrerParade(e); continue; }
     e.ts = s.h; etat.evs.push(e);
   }
   if (s.moi?.st) {
@@ -551,6 +554,19 @@ const compteur = creerCompteur($('fps'));
 // Banc d'essai de performances (/?banc, ou /?banc=auto pour lancer la montée tout de suite)
 const banc = params.has('banc') ? (await import('./banc.js')).creerBanc({ panneau: $('banc'), compteur }) : null;
 if (banc) { $('accueil').hidden = true; $('banc').hidden = false; }
+// Sons : calculés dès l'accueil, en tâche de fond. Le banc d'essai s'en passe, pour ne pas fausser ses mesures
+const sons = banc ? null : creerSons({
+  reglages: await fetch('/data/sons.json').then(r => r.json()).catch(e => { console.warn('data/sons.json illisible, volumes par défaut : ' + e.message); return {}; }),
+  ecran: rendu.versEcran, mouille: (x, y, n) => eauY(n) - solY(x, y) > 0.08,
+});
+if (sons) {
+  sons.preparerArene((episodesJ.episodes.find(e => e.numero === profil.episode) || episodesJ.episodes[0]).arene);
+  for (const id of ['a-son', 'm-son']) reglageSon($(id), sons);
+  addEventListener('click', e => { const b = e.target.closest?.('button'); if (b && !b.disabled && !b.closest('#ecoute .liste')) sons.jouer(b.closest('#n-choix') ? 'choix' : 'clic'); }, true);
+  addEventListener('keydown', e => { if (!e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === 'm' && !['INPUT', 'SELECT'].includes(e.target.tagName)) sons.muet = !sons.muet; });
+}
+// Page d'écoute (/?sons) : chaque bruitage un par un
+if (sons && params.has('sons')) { $('accueil').hidden = true; $('ecoute').hidden = false; (await import('./ecoute.js')).creerEcoute($('ecoute'), sons); }
 let avant = performance.now(), accu = 0;
 function boucle(now) {
   const dt = Math.min(0.1, (now - avant) / 1000); avant = now;
@@ -571,6 +587,7 @@ function boucle(now) {
       const e = etat.evs.shift();
       if (e.k === 'episode') { rendu.vider(); }
       rendu.evenement(e, etat.moi);
+      if (rt - e.ts < 0.5) sons?.evenement(e, etat.moi);      // au retour d'un onglet caché, le retard accumulé ne sort pas d'un coup
     }
     const E = etatAffiche(rt);
     // Le joueur local est affiché à sa position prédite (+ correction lissée)
@@ -580,9 +597,11 @@ function boucle(now) {
       Object.assign(me, srvMe, { x: etat.pred.x + etat.decal.x, y: etat.pred.y + etat.decal.y, a: etat.pred.aim, ro: etat.pred.roll, rx: etat.pred.rx, ry: etat.pred.ry, ch: Math.max(0, etat.pred.charge), mv: etat.pred.mv });
     } else if (me && srvMe) Object.assign(me, srvMe);
     rendu.image(now / 1000, dt, E, etat.moi, etat.ordre);
+    sons?.image(dt, E, etat.moi);
     majHud(E, etat.dernier);
   } else {
     rendu.image(now / 1000, dt, { j: [], m: [], b: null, f: [], z: [] }, null, []);
+    sons?.image(dt, null);
   }
   compteur.image(now, performance.now() - t0, rendu.infos());
   requestAnimationFrame(boucle);
@@ -590,7 +609,7 @@ function boucle(now) {
 requestAnimationFrame(boucle);
 
 // Pour les tests automatisés
-window.__jeu = { etat, rendu, compteur, banc };
+window.__jeu = { etat, rendu, compteur, banc, sons };
 
 // Lien d'invitation : on rejoint directement si on a déjà un nom
 if (params.get('salon') && profil.nom) $('rejoindre').click();

@@ -109,3 +109,12 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 #banc th { color: var(--pale); font-weight: normal; }
 #banc tr.bon td { color: #7be07b; } #banc tr.moyen td { color: #ffd060; } #banc tr.mauvais td { color: #ff6a5a; }
 #banc a.lien { color: var(--pale); font-size: 13px; text-align: center; }
+
+/* Réglage du son, et page d'écoute (/?sons) */
+.son { display: flex; align-items: center; gap: 12px; } .son label { flex: 1; display: flex; align-items: center; gap: 10px; } .son button { padding: 6px 10px; font-size: 13px; min-width: 126px; }
+.son input { flex: 1; padding: 0; accent-color: var(--or); } .son.muet label { opacity: .45; }
+#ecoute { place-items: start center; overflow: auto; padding: 24px 0; }
+#ecoute .carte { width: min(1080px, 94vw); max-height: none; }
+#ecoute h3 { margin: 8px 0 0; color: var(--or); font-weight: normal; }
+#ecoute .liste { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+#ecoute .liste button { text-align: left; padding: 7px 10px; font-size: 13.5px; } #ecoute .liste button.joue { border-color: var(--or); background: #2a1c14; }

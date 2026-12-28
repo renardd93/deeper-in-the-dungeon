@@ -1,0 +1,52 @@
+{
+  "aide": "Volumes des sons : 1 est la valeur normale, 0 coupe le son, 2 le double. Recharge la page du jeu après une modification. Pour entendre chaque son : /?sons",
+  "general": 1,
+  "groupes": { "boss": 1, "ennemis": 0.5, "joueurs": 0.45, "ambiance": 0.3, "interface": 0.5 },
+  "portee": { "boss": 900, "ennemis": 420, "joueurs": 420, "ambiance": 300 },
+  "echo": { "gardien": 0.3, "matriarche": 0.22, "pieuvre": 0.4, "centaure": 0.18 },
+  "volumes": {
+    "gardien": {
+      "gardien_eveil": 1, "gardien_pas": 0.4, "gardien_arme": 0.75, "gardien_tourbillon": 0.95, "gardien_ramasse": 0.7, "gardien_saut": 0.75,
+      "gardien_ecrase": 1.1, "gardien_charge_prepare": 0.8, "gardien_verrouille": 0.8, "gardien_charge": 0.95, "gardien_choc": 1.1, "gardien_sonne": 0.7,
+      "gardien_touche": 0.4, "gardien_douleur": 0.7, "gardien_mort": 1.1, "squelette_sort": 0.6, "squelette_frappe": 0.7, "squelette_touche": 0.7,
+      "squelette_mort": 0.8, "meche": 0.8, "ambiance_gardien": 0.8
+    },
+    "matriarche": {
+      "matriarche_descend": 0.7, "matriarche_atterrit": 0.9, "matriarche_pattes": 0.22, "matriarche_ponte_prepare": 0.7, "matriarche_ponte": 0.85, "matriarche_jets_prepare": 0.7,
+      "matriarche_jet": 0.6, "matriarche_accroupie": 0.7, "matriarche_bond": 0.85, "matriarche_plafond": 0.55, "matriarche_ecrase": 1.1, "matriarche_gorge": 0.65,
+      "matriarche_crache_toile": 0.8, "matriarche_crache_poison": 0.8, "matriarche_furie": 0.95, "matriarche_touche": 0.4, "matriarche_douleur": 0.55, "matriarche_mort": 1,
+      "oeuf_creve": 0.9, "oeuf_eclot": 0.9, "toile_touche": 0.7, "toile_englue": 0.8, "toile_etale": 0.8, "cocon_emballe": 0.9,
+      "cocon_coup": 0.8, "cocon_libere": 1, "poison_etale": 0.8, "poison": 0.7, "araignee_sort": 0.6, "araignee_frappe": 0.6,
+      "araignee_touche": 0.7, "araignee_mort": 0.8, "ambiance_matriarche": 0.8
+    },
+    "pieuvre": {
+      "pieuvre_monte": 0.9, "pieuvre_gerbe": 1, "pieuvre_cri": 1, "pieuvre_gronde": 0.65, "pieuvre_gonfle": 0.75, "pieuvre_crache": 0.85,
+      "pieuvre_plonge": 0.85, "pieuvre_bouillonne": 0.6, "pieuvre_furie": 1.1, "pieuvre_touche": 0.4, "pieuvre_douleur": 0.6, "pieuvre_mort": 1.1,
+      "tentacule_sort": 0.6, "tentacule_verrouille": 0.7, "tentacule_abat": 0.7, "tentacule_claque": 1, "tentacule_balaye": 0.75, "tentacule_jaillit": 0.9,
+      "tentacule_touche": 0.45, "tentacule_tranchee": 0.95, "remous": 0.5, "etreinte": 0.9, "encre_tache": 0.8, "noye_sort": 0.7,
+      "noye_agrippe": 0.7, "noye_touche": 0.7, "noye_mort": 0.8, "maree_monte": 1.6, "maree_descend": 1.4, "clapotis": 0.45,
+      "ambiance_pieuvre": 0.8
+    },
+    "centaure": {
+      "centaure_entre": 1, "centaure_renacle": 0.4, "centaure_souffle": 0.6, "centaure_tournoie": 0.75, "centaure_elan": 0.75, "centaure_verrouille": 0.8,
+      "centaure_ruee": 0.95, "centaure_derape": 0.65, "centaure_furie": 1.1, "centaure_essouffle": 0.85, "centaure_touche": 0.4, "centaure_douleur": 0.55,
+      "centaure_mort": 1.05, "porte_ouvre": 0.8, "sabot": 0.38, "hache_degaine": 0.8, "hache_passe": 0.75, "hache_arme": 0.8,
+      "hache_lance": 0.85, "hache_vol": 0.6, "hache_ricoche": 0.85, "hache_rattrape": 0.6, "arc_tend": 0.5, "arc_lache": 0.75,
+      "fleche_plante": 0.6, "ruade_prepare": 0.7, "ruade": 1, "lasso_tourne": 0.6, "lasso_lance": 0.7, "lasso_prend": 0.9,
+      "traine": 0.6, "corde_coup": 0.8, "corde_casse": 1, "sable_souleve": 0.6, "colonne_brise": 1.1, "gladiateur_entre": 0.6,
+      "gladiateur_estoc": 0.75, "gladiateur_touche": 0.7, "gladiateur_mort": 0.8, "filet_lance": 0.9, "filet_prend": 1, "filet_tombe": 0.6,
+      "bouclier_bloque": 0.8, "signal": 0.7, "foule_acclame": 1.6, "foule_rugit": 2, "foule_plaint": 1.6, "ambiance_centaure": 0.7
+    },
+    "commun": {
+      "pas_pierre": 0.22, "pas_sable": 0.25, "pas_eau": 0.22, "roulade": 0.6, "teleportation": 0.6, "charge_bouclier": 0.65,
+      "tir_arc": 0.5, "tir_feu": 0.5, "coup_hache": 0.6, "coup_marteau": 0.6, "coup_porte": 0.6, "fleche_mur": 0.4,
+      "feu_mur": 0.45, "volee": 0.8, "fleche_percante": 0.9, "fleche_glacante": 0.8, "pluie_de_fleches": 0.8, "pluie_tombe": 0.9,
+      "tourbillon": 0.9, "charge": 0.9, "fracas_elan": 0.7, "fracas": 1.2, "cri_de_guerre": 1, "boule_de_feu": 0.9,
+      "explosion": 1.2, "nova_de_givre": 1, "chaine_eclairs": 1, "rate": 0.5, "meteore": 0.9, "meteore_tombe": 1.5,
+      "sol_consacre": 1, "bouclier_sacre": 0.9, "marteau_de_lumiere": 0.8, "defi": 0.9, "bouclier_pare": 1, "bouclier_absorbe": 0.8,
+      "bouclier_brise": 1, "soin": 0.5, "parade_parfaite": 1.4, "joueur_touche": 0.95, "joueur_tombe": 1.1, "joueur_meurt": 1.2,
+      "joueur_releve": 1, "consommable": 0.8, "coeur": 0.9, "clic": 0.5, "choix": 0.8, "niveau_sup": 0.9,
+      "debut": 0.9, "victoire": 1.1, "echec": 1
+    }
+  }
+}
