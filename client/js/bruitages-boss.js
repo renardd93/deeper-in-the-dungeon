@@ -231,13 +231,13 @@ function rale(al, duree, hz, ouvert = 0.5) { return tuyau(couches(duree, [voix(a
 // ---------- Centaure : sabots, hennissements, armes et foule de l'arène ----------
 // Peu de sons, à la demande d'Eymeric : l'arène est déjà bruyante. Rien pour les gestes, les filets ni le début des attaques qui se voient bien.
 /**
- * Hennissement : une note haute qui monte puis redescend en tremblant, sans rien de grave. Une voix grave et régulière (ou un râle
- * qui bat vite) fait un bruit de moteur : c'était le défaut de la première version.
+ * Hennissement : une note qui monte puis redescend en tremblant. Garder hz entre 300 et 700 environ : plus bas, la voix fait un bruit
+ * de moteur (première version) ; plus haut, elle est trop aiguë (deuxième version).
  * hz : hauteur au cours du temps ; tremble : force du « hi-hi-hi », de 0 à 1 ; des : moment où il commence (part de la durée)
  */
 function hennir(al, { duree, hz, force, tremble = 1, des = 0.3 }) {
   const j = ondule(al, 70), l = ondule(al, 7), v = ondule(al, 3), ph = new Float64Array(11);
-  const gueule = f => Math.exp(-(((f - 1500) / 900) ** 2)) + 0.7 * Math.exp(-(((f - 3300) / 900) ** 2)) + 0.25 * Math.exp(-(((f - 5600) / 1500) ** 2)) + 0.05;
+  const gueule = f => Math.exp(-(((f - 720) / 420) ** 2)) + 0.45 * Math.exp(-(((f - 1500) / 500) ** 2)) + 0.12 * Math.exp(-(((f - 2700) / 700) ** 2)) + 0.02;
   let t0 = 0;
   const g = new Float64Array(11), note = onde(duree, (t, i) => {
     const q = Math.min(1, Math.max(0, t / duree - des) * 4) * tremble; t0 += (11.5 - 3 * t / duree) * (1 + 0.15 * v()) / 44100;
@@ -245,10 +245,10 @@ function hennir(al, { duree, hz, force, tremble = 1, des = 0.3 }) {
     if (!(i & 31)) for (let h = 1; h <= 9; h++) g[h] = f * h < 11000 ? gueule(f * h) / Math.pow(h, 0.35) : 0;
     let y = 0; for (let h = 1; h <= 9; h++) { ph[h] += f * h / 44100; ph[h] -= ph[h] | 0; y += Math.sin(TOUR * ph[h]) * g[h]; }
     ph[10] += f * 2.43 / 44100; ph[10] -= ph[10] | 0;      // second sifflement, à côté des harmoniques : il donne le côté éraillé
-    return (y + 0.16 * Math.sin(TOUR * ph[10])) * force(t) * (1 - 0.72 * q * (0.5 - 0.5 * bat));
+    return (y + 0.09 * Math.sin(TOUR * ph[10])) * force(t) * (1 - 0.72 * q * (0.5 - 0.5 * bat));
   });
-  const air = gagner(filtrer(bruit(al, duree), 'bande', t => 1400 + 1.6 * hz(t), 0.9), force);
-  return filtrer(couches(duree, [caler(note), 0, 1], [caler(air), 0, 0.3]), 'haut', 330);
+  const air = gagner(filtrer(bruit(al, duree), 'bande', t => 500 + 1.5 * hz(t), 0.9), force);
+  return filtrer(filtrer(couches(duree, [caler(note), 0, 1], [caler(air), 0, 0.3]), 'haut', 220), 'bas', 3800);
 }
 /** Naseaux : souffle qui claque des lèvres */
 const renacler = (al, duree, bat = 26) => { const v = ondule(al, bat * 1.6), c = chute(0.03, duree * 0.3); let p = 0; return caler(gagner(filtrer(filtrer(bruit(al, duree, 'rose'), 'bas', courbe([0, 2600], [duree, 900])), 'haut', 160), t => { p += bat * (1 - 0.4 * t / duree) * (1 + 0.3 * v()) / 44100; return c(t) * Math.pow(0.5 + 0.5 * Math.sin(TOUR * p), 1.6); })); };
@@ -279,8 +279,7 @@ function foule(al, { duree, force, sens = 1, claps = 0, n = 40 }) {
 const hampe = al => resonne(al, { hz: 520, tenue: 0.018, dur: 0.4, modes: 4, rapports: [1, 2.76, 5.4, 8.9], duree: 0.12 });
 
 const centaure = {
-  porte_ouvre: s(BO, 1, al => couches(2.2, [semer(vide(1.6), 15, k => 1.45 * k + entre(al, 0, 0.07), () => couches(0.3, [resonne(al, { hz: entre(al, 760, 1500), tenue: entre(al, 0.03, 0.07), dur: 0.7, modes: 7, duree: 0.28 }), 0, 1], [resonne(al, { hz: entre(al, 1700, 2600), tenue: 0.02, dur: 0.6, modes: 5, duree: 0.12 }), entre(al, 0.02, 0.05), 0.5]), () => entre(al, 0.35, 1)), 0, 0.55], [caler(gagner(filtrer(bruit(al, 1.6), 'bande', courbe([0, 1100], [1.6, 2100]), 1), courbe([0, 0], [0.4, 0.7], [1.45, 1], [1.6, 0]))), 0, 0.22], [coup(al, { de: 190, a: 58, tenue: 0.12, claque: 1, clair: 2200 }), 1.55, 1], [resonne(al, { hz: 310, tenue: 0.16, dur: 0.7, modes: 9 }), 1.55, 0.5])),      // chaînes et grille qui se lève
-  centaure_entre: s(BO, 1, al => hennir(al, { duree: 1.7, hz: courbe([0, 620], [0.22, 1180], [0.6, 1240], [1.1, 940], [1.7, 520]), force: courbe([0, 0], [0.08, 1], [1.1, 0.8], [1.7, 0]) }), FORT),
+  centaure_entre: s(BO, 1, al => hennir(al, { duree: 1.7, hz: courbe([0, 340], [0.22, 560], [0.6, 590], [1.1, 470], [1.7, 310]), force: courbe([0, 0], [0.08, 1], [1.1, 0.8], [1.7, 0]) }), FORT),
   sabot: s(BO, 6, sabotSable),
   centaure_renacle: s(BO, 3, al => renacler(al, 0.55)),
   centaure_souffle: s(BO, 3, al => couches(0.75, [souffle(al, { duree: 0.28, hz: courbe([0, 700], [0.28, 1300]), q: 1, couleur: 'rose' }), 0, 0.6], [renacler(al, 0.45, 19), 0.27, 1])),      // il est essoufflé : c'est le moment de le frapper
@@ -306,10 +305,9 @@ const centaure = {
   corde_coup: s(EN, 3, al => couches(0.2, [grince(al, { duree: 0.12, rythme: 240, caisse: [700, 1500, 2800], q: 10, forme: chute(0.002, 0.04) }), 0, 1], [coup(al, { de: 240, a: 130, tenue: 0.02 }), 0, 0.5])),
   corde_casse: s(EN, 1, al => couches(0.6, [corde(al, { hz: 150, duree: 0.35, tenue: 0.06, brillance: 0.8 }), 0, 0.8], [gagner(filtrer(bruit(al, 0.2), 'haut', 1200), chute(0.001, 0.03)), 0, 1], [souffle(al, { duree: 0.3, hz: courbe([0, 2600], [0.3, 900]), q: 1.6 }), 0.03, 0.6])),
   sable_souleve: s(BO, 1, al => boucler(couches(3.4, [gagner(filtrer(bruit(al, 3.4, 'rose'), 'bande', t => 900 + 380 * Math.sin(TOUR * 0.625 * t), 0.9), balance(al, 4)), 0, 1], [sable(al, 3.4, () => 1, 5200), 0, 0.35]), 0.4), BOUCLE),
-  centaure_furie: s(BO, 1, al => couches(2.8, [hennir(al, { duree: 2.1, hz: courbe([0, 700], [0.25, 1480], [0.9, 1560], [1.5, 1180], [2.1, 600]), force: courbe([0, 0], [0.07, 1], [1.5, 0.9], [2.1, 0]), des: 0.4 }), 0, 1], ...[1.75, 1.87].flatMap(t => [[coup(al, { de: 230, a: 56, tenue: 0.11, claque: 1, clair: 2400 }), t, 0.9], [sable(al, 0.6, chute(0.01, 0.14), 4200), t, 0.4]])), FORT),      // il se cabre, puis ses sabots retombent
+  centaure_furie: s(BO, 1, al => couches(2.8, [hennir(al, { duree: 2.1, hz: courbe([0, 360], [0.25, 650], [0.9, 690], [1.5, 540], [2.1, 330]), force: courbe([0, 0], [0.07, 1], [1.5, 0.9], [2.1, 0]), des: 0.4 }), 0, 1], ...[1.75, 1.87].flatMap(t => [[coup(al, { de: 230, a: 56, tenue: 0.11, claque: 1, clair: 2400 }), t, 0.9], [sable(al, 0.6, chute(0.01, 0.14), 4200), t, 0.4]])), FORT),      // il se cabre, puis ses sabots retombent
   centaure_touche: s(BO, 4, al => couches(0.32, [chair(al, 1.15), 0, 1], [cliquetis(al, 0.12, 2, 1700), 0, 0.25])),
-  centaure_douleur: s(BO, 3, (al, i) => hennir(al, { duree: 0.42, hz: courbe([0, 820 + i * 90], [0.07, 1290 + i * 110], [0.42, 760 + i * 50]), force: courbe([0, 0.2], [0.03, 1], [0.42, 0]), tremble: 0.5, des: 0.35 })),
-  centaure_mort: s(BO, 1, al => couches(3.6, [hennir(al, { duree: 1.9, hz: courbe([0, 1240], [0.15, 1420], [0.8, 1050], [1.9, 430]), force: courbe([0, 0.4], [0.05, 1], [1, 0.8], [1.9, 0]), des: 0.2 }), 0, 1], [sabotSable(al), 1.35, 0.6], [sabotSable(al), 1.52, 0.6], [coup(al, { de: 190, a: 46, tenue: 0.17, claque: 1, clair: 1800, sec: 0.03 }), 1.85, 1], [sable(al, 1, chute(0.02, 0.24)), 1.86, 0.5], [epee(al, 900, 0.16), 2, 0.25], [souffle(al, { duree: 0.9, hz: courbe([0, 1300], [0.9, 500]), q: 0.8, couleur: 'rose', forme: cloche(0.9, 0.25, 1.2) }), 2.6, 0.35]), FORT),
+  centaure_mort: s(BO, 1, al => couches(3.6, [hennir(al, { duree: 1.9, hz: courbe([0, 560], [0.15, 620], [0.8, 480], [1.9, 300]), force: courbe([0, 0.4], [0.05, 1], [1, 0.8], [1.9, 0]), des: 0.2 }), 0, 1], [sabotSable(al), 1.35, 0.6], [sabotSable(al), 1.52, 0.6], [coup(al, { de: 190, a: 46, tenue: 0.17, claque: 1, clair: 1800, sec: 0.03 }), 1.85, 1], [sable(al, 1, chute(0.02, 0.24)), 1.86, 0.5], [epee(al, 900, 0.16), 2, 0.25], [souffle(al, { duree: 0.9, hz: courbe([0, 1300], [0.9, 500]), q: 0.8, couleur: 'rose', forme: cloche(0.9, 0.25, 1.2) }), 2.6, 0.35]), FORT),
   colonne_brise: s(BO, 1, al => couches(2.8, [ecrasement(al, 0.9, 0.7), 0, 0.8], [gravats(al, 0.7, 26, 1.4), 0.02, 0.5], [grince(al, { duree: 0.55, rythme: courbe([0, 30], [0.55, 90]), caisse: [150, 340, 800], q: 5, forme: courbe([0, 0.3], [0.5, 1], [0.55, 0]) }), 0.12, 0.6], [ecrasement(al, 1.6, 1.4), 0.62, 1], [gravats(al, 2, 70, 2), 0.65, 0.6]), FORT),
 
   // Gladiateurs

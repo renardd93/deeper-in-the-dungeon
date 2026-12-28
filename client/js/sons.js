@@ -62,7 +62,7 @@ export const EVENEMENTS = {
   // monstres
   spawn: (e, S) => {
     if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort' }[S.lieu]);
-    if (S.lieu === 'centaure') { S.la('porte_ouvre'); S.jouer('foule_acclame', { retard: 0.5 }); } else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit' }[S.lieu]);
+    if (S.lieu === 'centaure') S.jouer('foule_acclame', { retard: 0.5 }); else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit' }[S.lieu]);
   },
   hit: (e, S) => { S.la(S.monstre + '_touche'); if (e.id !== undefined) S.la('coup_porte'); },
   mobdie: (e, S) => { S.la(S.monstre + '_mort'); if (S.lieu === 'centaure') S.jouer('foule_acclame', { vol: 0.45, ecart: 4 }); },
@@ -289,7 +289,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     B.vr = b.vr;
     // Il se plaint quand il a perdu assez de vie d'un coup
     B.perdu += Math.max(0, B.hp - b.hp); B.hp = b.hp; B.plainte -= dt;
-    if (B.perdu > b.hm * 0.045 && B.plainte <= 0) { B.perdu = 0; B.plainte = 3; jouer(b.k + '_douleur', o); }
+    if (B.perdu > b.hm * 0.045 && B.plainte <= 0) { B.perdu = 0; B.plainte = 3; if (b.k !== 'centaure') jouer(b.k + '_douleur', o); }      // le centaure, lui, encaisse en silence : Eymeric a retiré ce son
     if (b.k === 'gardien') { if (!(b.z > 0)) marcher('boss', b, b.st === 'charge' ? 66 : 46, () => jouer('gardien_pas', { ...o, vol: b.st === 'charge' ? 1.5 : 1 })); }
     if (b.k === 'matriarche') {
       if (b.st === 'plafond' || b.st === 'chute') tenir('matriarche_plafond', 'plafond');      // sans position, et jusqu'à l'impact : rien ne dit où ni quand elle tombe

@@ -36,7 +36,7 @@ test('chaque son demandé par le moteur existe', () => {
   const cites = [...source.matchAll(/(?:jouer|tenir|S\.la)\('([a-z_]+)'/g)].map(m => m[1]);
   assert.ok(cites.length > 60);
   for (const nom of [...cites.filter(n => !n.endsWith('_')), ...[ETATS, BOUCLES].flatMap(t => Object.values(t).flatMap(Object.values)), ...Object.values(TENTACULES)]) assert.ok(RECETTES[nom], nom);
-  for (const g of Object.values(ARENES)) for (const n of ['ambiance_' + g, ...['_touche', '_douleur', '_furie', '_mort'].map(s => g + s)]) assert.ok(RECETTES[n] || n === 'gardien_furie', n);
+  for (const g of Object.values(ARENES)) for (const n of ['ambiance_' + g, ...['_touche', '_douleur', '_furie', '_mort'].map(s => g + s)]) assert.ok(RECETTES[n] || ['gardien_furie', 'centaure_douleur'].includes(n), n);
   for (const g of ['squelette', 'araignee', 'noye', 'gladiateur']) for (const s of ['_touche', '_mort']) assert.ok(RECETTES[g + s], g + s);
 });
 
