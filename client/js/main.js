@@ -404,7 +404,7 @@ function etatAffiche(rt) {
   const tr = (s1.tr || []).map(b => { const a = tr0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   const an = (s1.an || []).map(b => { const a = an0.get(b.id); return a && a.f === b.f && a.k <= b.k ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), k: lerp(a.k, b.k, k) } : b; });
   if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
-  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an };
+  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu };
 }
 
 // ---------- HUD ----------
@@ -472,7 +472,7 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.pr ? ' · agrippé' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.pr ? ' · agrippé' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
@@ -495,10 +495,12 @@ function majHud(E, s) {
     const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = autres.find(j => j.e === 'ok' && j.pr);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
+    else if (me.tr) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pris au lasso ! Un allié doit couper la corde pour te libérer.' : 'Pris au lasso ! Martèle Espace pour te libérer.';
     else if (me.pr) aide = 'Agrippé ! Frappe ce qui te tient, ou martèle Espace pour te dégager.';
     else if (me.im && s.ar === 'amphitheatre') aide = 'Pris dans un filet ! Tu peux encore viser et attaquer.';
     else if (me.im) aide = 'Englué ! Tu peux encore viser et attaquer. Esquive la prochaine salve, sinon c\'est le cocon.';
     else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
+    else if (agrippe?.tr) aide = `${nomDe(agrippe.id)} est traîné au lasso ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} la corde.`;
     else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;
     else if (s.ea?.st === 'monte') aide = 'L\'eau monte ! Rejoins un îlot éclairé.';
   }

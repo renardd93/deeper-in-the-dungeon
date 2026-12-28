@@ -10,6 +10,7 @@ const C = { robe: 0x6a3a20, robe2: 0x54301c, ventre: 0x8a5634, crin: 0x1c120e, s
 const OS = { corps: 0, torse: 1, tete: 2, brasG: 3, avantG: 4, brasD: 5, avantD: 6, queue1: 7, queue2: 8, queue3: 9, arc: 10, corde: 11, fleche: 12, arcDos: 13, hacheDos: 14, j0: 15 };      // j0 : 4 jambes de 3 os
 const JAMBES = [[0.86, -0.12, -0.3], [0.86, -0.12, 0.3], [-1.02, -0.06, -0.32], [-1.02, -0.06, 0.32]];
 const ECHELLE = 1.24;
+const BRINS = 16;      // morceaux de la corde du lasso
 let geoCorps = null, geoLame = null, geoManche = null;
 
 // Arc : poignée à l'origine, branches le long de ±X, corde du côté +Y (vers l'archer)
@@ -20,6 +21,11 @@ function arc(f, os, corde) {
   if (corde === undefined) { f.tige([-0.94, 0.42, 0], [0.94, 0.42, 0], 0.012, 0.012, C.corde, { os, cotes: 3 }); return; }
   // Corde tendue : le bout côté main suit l'os « corde »
   for (const s of [-1, 1]) { const lot = f.lots[0], n0 = lot.os.length; f.tige([0.94 * s, 0, 0], [0, 0, 0], 0.013, 0.013, C.corde, { os, cotes: 3 }); for (let i = n0; i < lot.os.length; i++) if (Math.abs(lot.pos[i * 3]) < 0.4) lot.os[i] = corde; else lot.pos[i * 3 + 1] += 0.42; }
+}
+/** La double hache seule, à plat, pour quand il la lance */
+export function creerHache() {
+  const g = new T3.Group(), f = new Forme(graine(84), 0.08); f.tige([-1.25, 0, 0], [0.55, 0, 0], 0.075, 0.075, C.bois, { cotes: 6 }); f.tige([-1.35, 0, 0], [-1.1, 0, 0], 0.11, 0.1, C.bronze, { cotes: 6 }); lame(f, 0.6);
+  const m = new T3.Mesh(f.finir(), new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.4, metalness: 0.15, side: T3.DoubleSide })); m.material.color.setScalar(1.3); m.castShadow = true; m.scale.setScalar(1.25); m.position.x = 0; g.add(m); return g;
 }
 // Double hache : manche le long de +X, fers de part et d'autre (±Z). Le manche a sa propre géométrie, de longueur 1
 function lame(f, x, o = {}) {
@@ -86,8 +92,15 @@ const POSTURES = {
   arc: TIR, tir: TIR,
   elan: { penche: 0.55, bd: -0.5, cd: 1.5, ed: 0.5, bg: -0.5, cg: 1.5, eg: 0.5, tete: 0.25, cabre: 0.05, oeil: 1.6 },
   ruee: { penche: 0.8, bd: -0.9, cd: 0.35, ed: 0.45, bg: -0.9, cg: 0.35, eg: 0.45, tete: 0.55, oeil: 1.8 },
+  poussiere: { penche: 0.62, bd: 0.5, cd: 1.5, ed: 0.35, bg: 0.5, cg: 1.5, eg: 0.35, tete: 0.4, oeil: 1.5 },
+  arme: { penche: -0.2, bd: 2.6, cd: 1.0, ed: 0.5, bg: 1.5, cg: 0.1, eg: 0.2, cabre: 0.06, oeil: 1.6 },      // hache ramenée derrière l'épaule, l'autre bras vise
+  rattrape: { penche: 0.24, bd: 1.35, cd: 0.25, ed: 0.35, bg: 0.4, cg: 1.0, eg: 0.3, oeil: 1.2 },      // main tendue
+  moulinet: { penche: 0.02, bd: 2.95, cd: 0.2, ed: 0.2, bg: 0.6, cg: 1.1, eg: 0.4, oeil: 1.3 },
+  jette: { penche: 0.4, bd: 1.6, cd: 0.05, ed: 0.05, bg: 0.3, cg: 1.0, eg: 0.4, oeil: 1.3 }, traine: { penche: 0.05, bd: 1.35, cd: 0.45, ed: 0, bg: 1.2, cg: 0.75, eg: -0.15, oeil: 1.4 },
+  cri: { penche: -0.25, bd: 2.6, cd: 0.35, ed: 0.75, bg: 2.6, cg: 0.35, eg: 0.75, tete: 0.4, cabre: 0.16, oeil: 2 },
 };
-const VIFS = { tournoie: 26, ruee: 18, tir: 16, elan: 9, hache: 8 };
+const VIFS = { tournoie: 26, ruee: 18, tir: 16, elan: 9, hache: 8, rattrape: 20, jette: 20, traine: 12, moulinet: 10 };
+const VISEE = new Set(['arc', 'tir', 'poussiere', 'arme', 'moulinet', 'jette']);      // le buste suit la direction visée
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const cl = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -111,18 +124,33 @@ export function creerCentaure() {
   const m = new T3.SkinnedMesh(geoCorps, [peau, yeux]); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.add(o.corps); m.bind(new T3.Skeleton(os, os.map(() => new T3.Matrix4())), new T3.Matrix4()); corps.add(m);
   const hache = new T3.Group(), hl = new T3.Mesh(geoLame, fer), hm = new T3.Mesh(geoManche, fer); hache.add(hl, hm); hl.castShadow = hm.castShadow = true; hl.frustumCulled = hm.frustumCulled = false; hl.scale.setScalar(1.15); gp.add(hache); hache.visible = false;
 
+  // Lasso : la corde, en brins mis bout à bout, et son nœud coulant
+  const cordeM = new T3.MeshStandardMaterial({ color: 0xe8d4a0, emissive: 0x4a3818, roughness: 0.9, flatShading: true }), brins = new T3.InstancedMesh(new T3.CylinderGeometry(0.055, 0.055, 1, 5), cordeM, BRINS), noeud = new T3.Mesh(new T3.TorusGeometry(0.62, 0.06, 5, 18), cordeM);
+  brins.frustumCulled = false; brins.castShadow = noeud.castShadow = true; noeud.rotation.x = Math.PI / 2; brins.visible = noeud.visible = false; gp.add(brins, noeud);
+  const p0 = new T3.Vector3(), p1 = new T3.Vector3(), mat4 = new T3.Matrix4(), quat = new T3.Quaternion(), ech = new T3.Vector3(), HAUT = new T3.Vector3(0, 1, 0);
+  // Corde de a à b, qui pend de « mou » en son milieu ; tresse : frémissement quand elle est tendue
+  function tendre(a, b, mou, tresse) {
+    p0.copy(a);
+    for (let i = 1; i <= BRINS; i++) {
+      const k = i / BRINS; p1.copy(a).lerp(b, k); p1.y += -mou * 4 * k * (1 - k) + Math.sin(k * 9 - t * 40) * tresse * k * (1 - k);
+      dir.copy(p1).sub(p0); const l = dir.length() || 0.001; quat.setFromUnitVectors(HAUT, dir.multiplyScalar(1 / l)); brins.setMatrixAt(i - 1, mat4.compose(p0.clone().add(p1).multiplyScalar(0.5), quat, ech.set(1, l * 1.06, 1))); p0.copy(p1);
+    }
+    brins.instanceMatrix.needsUpdate = true;
+  }
+
   const P = { ...REPOS }, main = new T3.Vector3(), dir = new T3.Vector3(), AX = new T3.Vector3(1, 0, 0), bout = new T3.Vector3();
-  let t = 0, w = 0, fAvant = null, virage = 0, dos = 1, arcMain = 0;
+  let t = 0, w = 0, fAvant = null, virage = 0, dos = 1, arcMain = 0, coup = 0, recul = 0;
   /**
-   * @param b boss envoyé par le serveur (st état, v vitesse en pixels/s, vi direction visée à l'arc, ha angle de la hache)
+   * @param b boss envoyé par le serveur (st état, v vitesse en pixels/s, vi direction visée à l'arc, ha angle de la hache, ru : il s'apprête à ruer)
+   * @param lasso bout de la corde (Vector3 : nœud en vol ou joueur traîné), avec tendu : solidité restante de 0 à 1 ; absent s'il ne tient rien
    * @param av avancement de l'état (0 → 1) ; rayon : longueur atteinte par la hache qui tourne, en unités 3D ; chute : 0 → 1 à sa mort
    */
-  function maj(dt, b, x, z, av, rayon, chute = 0) {
+  function maj(dt, b, x, z, av, rayon, chute = 0, lasso = null) {
     t += dt;
     const st = POSTURES[b.st] ? b.st : 'galop', cible = chute > 0 ? { penche: 0.9, bd: 1.6, cd: 0.3, ed: 0.9, bg: 1.2, cg: 0.3, eg: 0.9, tete: -0.5, oeil: 0 } : POSTURES[st], e = 1 - Math.exp(-dt * (VIFS[st] || 7));
     for (const c in REPOS) if (c !== 'tourne') P[c] += ((cible[c] ?? REPOS[c]) - P[c]) * e;
     // Buste : il vise, ou suit sa hache, tout en courant dans une autre direction
-    const vise = st === 'arc' || st === 'tir' ? angle((b.vi ?? b.f) - b.f) : st === 'tournoie' ? angle((b.ha ?? b.f) - b.f) : cible.tourne || 0;
+    const vise = VISEE.has(st) ? angle((b.vi ?? b.f) - b.f) : st === 'traine' && lasso ? cl(angle(Math.atan2(lasso.z - z, lasso.x - x) - b.f), -2.3, 2.3) : st === 'tournoie' ? angle((b.ha ?? b.f) - b.f) : cible.tourne || 0;
     P.tourne = angle(P.tourne + angle(vise - P.tourne) * (st === 'tournoie' ? 1 : e));
     if (fAvant !== null && dt > 0) virage += (cl(angle(b.f - fAvant) / dt, -4, 4) - virage) * Math.min(1, dt * 8);
     fAvant = b.f;
@@ -131,14 +159,19 @@ export function creerCentaure() {
     const v = chute > 0 ? 0 : (b.v ?? 200) / 20, ruee = cl((v - 13) / 10, 0, 1), g = cl((v - 5.5) / 3, 0, 1), marche = Math.min(1, v / 3);
     w = (w + dt * (6 + v * 1.1) * marche) % (Math.PI * 200);
     const amp = (0.42 + g * 0.3 + ruee * 0.2) * marche, phases = [0, 0.5 - g * 0.38, 0.5, g * 0.62].map(p => p * Math.PI * 2);
+    // Ruade : il se ramasse sur ses antérieurs, puis ses deux postérieurs partent d'un coup en arrière
+    coup = Math.max(0, coup - dt / 0.42); recul += ((b.ru && !chute ? 1 : 0) - recul) * Math.min(1, dt * 12);
+    const rue = Math.sin(Math.min(1, (1 - coup) * 2.2) * Math.PI / 2) * Math.min(1, coup * 2.2) * (coup > 0 ? 1 : 0);
     corps.position.set(x, 0, z); corps.rotation.set(0, -b.f, 0);
     o.corps.position.set(0, 1.6 + Math.sin(w * (2 - g)) * (0.05 + g * 0.05) * marche - ruee * 0.12 - chute * 0.98, 0);
-    o.corps.rotation.set(cl(-virage * 0.06, -0.2, 0.2) + chute * 1.35, 0, P.cabre + Math.sin(w + 1.2) * (0.03 + g * 0.09) * marche);
+    o.corps.rotation.set(cl(-virage * 0.06, -0.2, 0.2) + chute * 1.35, 0, P.cabre + Math.sin(w + 1.2) * (0.03 + g * 0.09) * marche - recul * 0.16 - rue * 0.42);
+    o.corps.position.y += rue * 0.3 - recul * 0.1;
     jambes.forEach(([a, c, s], i) => {
       const q = w + phases[i], leve = Math.max(0, Math.cos(q)) * marche, avant = i < 2;
       a.rotation.z = (avant ? 0.04 : 0.22) + Math.sin(q) * amp + (avant ? leve * 0.35 : 0) + (chute ? (avant ? 0.5 : -0.4) * chute : 0);
       c.rotation.z = (avant ? -0.06 : -0.5) - leve * (0.75 + g * 0.55) - chute * 0.6;
       s.rotation.z = (avant ? 0 : 0.28) - leve * 0.5 + Math.max(0, -Math.sin(q)) * -0.2;
+      if (!avant && rue + recul > 0.01) { const q2 = Math.min(1, rue + recul * 0.6); a.rotation.z += ((rue > 0.05 ? -1.35 : 0.75) - a.rotation.z) * q2; c.rotation.z += ((rue > 0.05 ? -0.1 : -1.5) - c.rotation.z) * q2; s.rotation.z += ((rue > 0.05 ? -0.5 : 0.3) - s.rotation.z) * q2; }
       a.rotation.x = chute ? (i % 2 ? 0.25 : -0.1) * chute : 0;
     });
     const fouet = 0.18 + g * 0.35 + ruee * 0.2;
@@ -158,18 +191,29 @@ export function creerCentaure() {
     if (st === 'tir' || st === 'arc') { o.avantD.rotation.z = P.cd - (1 - tension) * 0.75; o.brasD.rotation.x = -P.ed * tension; }
 
     // Double hache : dans le dos, brandie, ou lancée autour de lui à bout de bras
-    const sortie = (st === 'hache' && av > 0.2 || st === 'tournoie') && !chute;
-    dos += ((sortie ? 0 : 1) - dos) * Math.min(1, dt * 16); o.hacheDos.scale.setScalar(Math.max(0.001, dos * 0.72));
+    const sortie = ((st === 'hache' || st === 'arme') && av > 0.2 || st === 'tournoie') && !chute;
+    dos += ((sortie || st === 'rattrape' ? 0 : 1) - dos) * Math.min(1, dt * 16); o.hacheDos.scale.setScalar(Math.max(0.001, dos * 0.72));
     hache.visible = sortie;
     if (sortie) {
       corps.updateMatrixWorld(true); main.set(0, -0.52, 0).applyMatrix4(o.avantD.matrixWorld);
       if (st === 'tournoie') { bout.set(x + Math.cos(b.ha ?? b.f) * (rayon - 0.95), 1.3, z + Math.sin(b.ha ?? b.f) * (rayon - 0.95)); }
+      else if (st === 'arme') { const a = b.f + P.tourne + 2.7; dir.set(Math.cos(a), 0.55 - av * 0.35, Math.sin(a)).normalize(); bout.copy(main).addScaledVector(dir, 2.0); }
       else { const a = b.f + P.tourne - 0.6 + av * 1.2; dir.set(Math.cos(a) * 0.75, 0.75 + 0.3 * Math.sin(av * 3), Math.sin(a) * 0.75).normalize(); bout.copy(main).addScaledVector(dir, 2.0); }
       dir.copy(bout).sub(main); const l = Math.max(1.2, dir.length()); dir.normalize();
       hache.position.copy(main); hache.quaternion.setFromUnitVectors(AX, dir); hl.position.x = l; hm.position.x = -0.5; hm.scale.x = l + 0.5;
       hl.rotation.x = 0;
     }
-    yeux.color.setRGB(1, 0.62, 0.18).multiplyScalar(0.25 + P.oeil * (0.9 + 0.1 * Math.sin(t * 11)));
+    // Lasso : il tournoie au-dessus de sa tête, vole, puis tient sa prise
+    const lace = !chute && (lasso || st === 'moulinet'); brins.visible = noeud.visible = !!lace;
+    if (lace) {
+      corps.updateMatrixWorld(true); main.set(0, -0.54, 0).applyMatrix4(o.avantD.matrixWorld);
+      if (lasso) { bout.copy(lasso); noeud.scale.setScalar(st === 'traine' ? 0.72 : 1.25); }
+      else { const a = t * (7 + av * 9), r = 1.1 + av * 0.7; bout.set(main.x + Math.cos(a) * r, main.y + 0.55 + Math.sin(a * 2) * 0.12, main.z + Math.sin(a) * r); noeud.scale.setScalar(1.1 + av * 0.5); }
+      const tenu = st === 'traine' && lasso; noeud.position.copy(bout); noeud.rotation.set(Math.PI / 2 + (tenu ? 0 : 0.18), 0, t * 12);
+      tendre(main, bout, tenu ? 0.12 : lasso ? 0.7 : 0.1, tenu ? 0.35 : 0.1);
+      const alerte = tenu && lasso.couper ? 0.5 + 0.5 * Math.sin(t * 14) : 0; cordeM.emissive.setRGB(0.07 + alerte * 0.85, 0.04 + alerte * 0.24, 0.01);      // un allié peut la couper : elle rougeoie
+    }
+    yeux.color.setRGB(1, b.fu ? 0.22 : 0.62, b.fu ? 0.08 : 0.18).multiplyScalar(0.25 + P.oeil * (0.9 + 0.1 * Math.sin(t * 11)));
   }
-  return { gp, maj, peau, fer };
+  return { gp, maj, peau, fer, ruer() { coup = 1; } };
 }

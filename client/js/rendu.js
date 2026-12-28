@@ -14,7 +14,7 @@ import { creerCrypte, LUEURS_CRYPTE, solY, eauY } from './crypte.js';
 import { creerPieuvre, creerTentacule } from './pieuvre.js';
 import { creerNoye, majNoye, majNoyeMort } from './noye.js';
 import { creerAmphi, LUEURS_AMPHI } from './amphitheatre.js';
-import { creerCentaure } from './centaure.js';
+import { creerCentaure, creerHache } from './centaure.js';
 import { creerGladiateur, majGladiateur, majGladiateurMort, GLADIATEURS } from './gladiateur.js';
 import { creerBarbare } from './barbare.js';
 import { creerMage } from './mage.js';
@@ -107,7 +107,7 @@ export function creerRendu(scene3d) {
   // ---------- choix de l'arène (envoyée par le serveur) ----------
   // Décors construits en code, chacun à la première visite ; sans entrée ici, c'est la salle du Gardien (fichier .glb)
   // jour : couleur et force de la lumière du ciel et de l'ambiance (nuit de lune par défaut), éclat : reflet du sable clair sur les joueurs ; brume : distances où tout s'estompe
-  const NUIT = { ciel: 0x8fa0d0, force: 0.4, ambiance: 0x2a2238, douce: 0.45 }, JOUR = { ciel: 0xffcf9c, force: 1.2, ambiance: 0x6a5a6a, douce: 0.7, eclat: 0x14110d };
+  const NUIT = { ciel: 0x8fa0d0, force: 0.4, ambiance: 0x2a2238, douce: 0.45 }, JOUR = { ciel: 0xffcf9c, force: 1.2, ambiance: 0x6a5a6a, douce: 0.7, eclat: 0x14110d, soir: 0xe8b0a0 };      // soir : couleur du ciel pendant la phase 2 du centaure
   let jour = NUIT;
   const DECORS = { nid: { creer: creerNid, lueurs: LUEURS, fond: 0x06080b, prechauffer: chaufferNid }, crypte: { creer: creerCrypte, lueurs: LUEURS_CRYPTE, fond: 0x03080b, prechauffer: chaufferCrypte },
     amphitheatre: { creer: creerAmphi, lueurs: LUEURS_AMPHI, fond: 0x1c120c, prechauffer: chaufferAmphi, jour: JOUR, brume: [38, 80] } };
@@ -150,7 +150,8 @@ export function creerRendu(scene3d) {
     if (!centaure) { centaure = creerCentaure(); sc.add(centaure.gp); }
     for (const k of GLADIATEURS) g.add(creerGladiateur(k).gp);
     const c = creerCentaure(); c.maj(0.01, { st: 'tournoie', f: 0, ha: 0, v: 100 }, 0, 0, 1, 5);
-    g.add(c.gp, annonce(), new T3.Mesh(filetGeo(), filetM), sillage(105)); resille({ gp: g, filet: null });
+    c.maj(0.01, { st: 'moulinet', f: 0, vi: 0, v: 100 }, 0, 0, 1, 5);
+    g.add(c.gp, annonce(), new T3.Mesh(filetGeo(), filetM), sillage(105), creerHache(), new T3.Mesh(eclatG, eclatM)); resille({ gp: g, filet: null }); nuage([{ id: 1, x: 0, y: 0, r: 60, t: 1, tt: 2 }], 0, null);
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
   function eclairer() {
@@ -608,6 +609,8 @@ export function creerRendu(scene3d) {
     if (!o) {
       o = new T3.Group();
       if (a.k === 'filet') { const m = new T3.Mesh(filetGeo(), filetM); m.castShadow = true; o.add(m); }
+      else if (a.k === 'hache') o.add(creerHache(), sillage(38));
+      else if (a.k === 'lasso') o.visible = false;      // dessiné avec le centaure, qui en tient la corde
       else { o.add(mesh(traitG[0], traitM), mesh(traitG[1], rustM, 1.05)); for (const q of [0, Math.PI / 2]) { const p = mesh(traitG[2], plumeM, -0.8); p.rotation.x = q; o.add(p); } const s = new T3.Mesh(flammeG, sillageM); s.scale.set(2.2, 0.1, 0.1); s.position.x = -0.6; o.add(s); o.scale.setScalar(1.15); }
       sc.add(o); traits.set(a.id, o);
     }
@@ -622,6 +625,25 @@ export function creerRendu(scene3d) {
     return new T3.Mesh(g, sillageLameM);
   }
   let centaure = null, trace = null;
+  // Nuage de sable : grosses volutes opaques qui cachent les flèches et les visées, mais s'écartent autour du joueur local
+  const VOLUTES = 6, NUAGES = 64, voluteM = new T3.MeshLambertMaterial({ color: couleur(0xc89a62), emissive: couleur(0x3a2614), transparent: true, opacity: 0.88 });
+  const eclatG = new T3.BufferGeometry(), eclatM = new T3.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, blending: T3.AdditiveBlending, depthTest: false, depthWrite: false, fog: false, side: T3.DoubleSide });
+  { const v = []; for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2, c = Math.cos(a), s = Math.sin(a); v.push(c, 0, s, -s * 0.09, 0, c * 0.09, s * 0.09, 0, -c * 0.09); } eclatG.setAttribute('position', new T3.Float32BufferAttribute(v, 3)); }
+  const voluteG = new T3.IcosahedronGeometry(1, 1); voluteG.computeVertexNormals();      // à facettes, comme le reste
+  let volutes = null, eclat = null;
+  function nuage(l, t, me) {
+    if (!volutes) { if (!l.length) return; volutes = new T3.InstancedMesh(voluteG, voluteM, VOLUTES * NUAGES); volutes.frustumCulled = false; volutes.renderOrder = 3; sc.add(volutes); }
+    let n = 0; const M = new T3.Matrix4(), Q = new T3.Quaternion(), E3 = new T3.Euler(), V = new T3.Vector3(), S = new T3.Vector3();
+    for (const z of l.slice(-NUAGES)) {
+      const g = graine(z.id * 7 + 3), age = z.tt - z.t, vie = Math.min(1, age / 0.35) * Math.min(1, z.t / 1.4), R = z.r / U;
+      for (let i = 0; i < VOLUTES; i++) {
+        const a = g() * 6.283, d = Math.sqrt(g()) * R * 0.85, r = g.entre(0.75, 1.35), x = tx(z.x) + Math.cos(a) * d * (1 + age * 0.03), za = tz(z.y) + Math.sin(a) * d * (1 + age * 0.03), y = g.entre(0.35, 1.5) + Math.sin(t * 0.9 + i) * 0.12 + age * 0.06;
+        const loin = me ? Math.min(1, Math.max(0.12, (Math.hypot(x - tx(me.x), za - tz(me.y)) - 2) / 2.5)) : 1, k = r * vie * loin;
+        volutes.setMatrixAt(n++, M.compose(V.set(x, y * (0.4 + 0.6 * loin), za), Q.setFromEuler(E3.set(a + t * 0.25, a * 2 + t * 0.2, i)), S.set(k, k * 0.85, k)));
+      }
+    }
+    volutes.count = n; volutes.visible = n > 0; volutes.instanceMatrix.needsUpdate = true;
+  }
   const sable = (x, z, n, force) => { for (let i = 0; i < n; i++) part('sable', x + rnd(-0.7, 0.7), 0.1, z + rnd(-0.7, 0.7), rnd(-1, 1) * force, rnd(0.6, 2.6) * force, rnd(-1, 1) * force, rnd(0.35, 0.75), rnd(0.6, 1.5), -7); };
   function tracerAnnonce(o, T, av) {
     const u = o.userData, frappe = T.k === 'frappe' && (T.st === 'leve' || T.st === 'abat'), balaye = T.k === 'balaye' && T.st !== 'rentre', remous = T.k === 'etreinte' && T.st === 'remous';
@@ -811,9 +833,10 @@ export function creerRendu(scene3d) {
       case 'libere': burst('soie', e.x, e.y, 1.2, 50, 2, 7, 1, 6, 0.4, 0.9, 0.7, 1.4, -12); ring(e.x, e.y, 45, 0xffe080); break;
       // Niveau 3
       case 'maree': if (e.st === 'monte') secousse = Math.max(secousse, 6); break;
-      case 'agrippe': burst('eau', e.x, e.y, 0.8, 22, 1, 4, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 34, 0xff7a50); if (e.id === moi) secousse = Math.max(secousse, 8); break;
-      case 'degage': burst('eau', e.x, e.y, 0.9, 7, 1, 3, 0.5, 3, 0.2, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
-      case 'lache': burst('eau', e.x, e.y, 0.9, 26, 2, 6, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 36, 0xffe080); break;
+      case 'agrippe': if (areneId === 'amphitheatre') { burst('corde', e.x, e.y, 1, 16, 1, 3, 0.5, 3, 0.3, 0.6, 0.5, 0.9, -8); sable(tx(e.x), tz(e.y), 18, 1.6); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
+        burst('eau', e.x, e.y, 0.8, 22, 1, 4, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 34, 0xff7a50); if (e.id === moi) secousse = Math.max(secousse, 8); break;
+      case 'degage': burst(areneId === 'amphitheatre' ? 'corde' : 'eau', e.x, e.y, 0.9, 7, 1, 3, 0.5, 3, 0.2, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
+      case 'lache': burst(areneId === 'amphitheatre' ? 'sable' : 'eau', e.x, e.y, 0.9, 26, 2, 6, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 36, 0xffe080); break;
       case 'gerbe': for (let i = 0; i < 40; i++) { const a = rnd(0, 6.283), d = rnd(2.4, e.r / U); part('eau', tx(e.x) + Math.cos(a) * d, 0.1, tz(e.y) + Math.sin(a) * d, Math.cos(a) * 2, rnd(4, 9), Math.sin(a) * 2, rnd(0.6, 1.1), rnd(0.8, 1.8), -15); }
         burst('eau', e.x, e.y, 0.4, 90, 2, 9, 4, 13, 0.7, 1.4, 0.8, 2, -16); burst('stone', e.x, e.y, 0.3, 14, 2, 8, 3, 8, 0.6, 1.1, 0.8, 1.8, -18); ring(e.x, e.y, e.r, 0xbfeee6); ring(e.x, e.y, e.r * 0.6, 0xbfeee6); secousse = Math.max(secousse, 15); break;
       case 'sort': burst('eau', e.x, e.y, 0, 18, 0.5, 2.5, 2, 7, 0.4, 0.9, 0.6, 1.3, -14); ring(e.x, e.y, 34, 0x9fe0da); break;
@@ -824,7 +847,7 @@ export function creerRendu(scene3d) {
         flashes.push({ x: e.x + dx * 0.6, y: e.y + dy * 0.6, l: 0.12 }); secousse = Math.max(secousse, 12); break;
       }
       case 'tranche': burst('sang', e.x, e.y, 0.8, 60, 1, 7, 2, 8, 0.5, 1.2, 0.8, 1.7, -15); burst('eau', e.x, e.y, 0.3, 20, 1, 5, 1, 5, 0.4, 0.8, 0.6, 1.2, -14); ring(e.x, e.y, 60, 0x6a90ff); secousse = Math.max(secousse, 9); break;
-      case 'entaille': burst('sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
+      case 'entaille': burst(e.q || 'sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
       case 'encre': burst('encre', e.x, e.y, 1.1, 30, 1, 6, 0, 4, 0.3, 0.7, 0.8, 1.7, -9); break;
       case 'tache': burst('encre', e.x, e.y, 0.8, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.7, 1.4, -12);
         lueur3d(flaqueG, flaqueM, tx(e.x), 0.03, tz(e.y), 2.4, (m, k) => { const q = 0.9 * (1 - Math.pow(k, 8) * 0.7); m.scale.set(q, 1, q * 0.8); }); break;
@@ -834,10 +857,15 @@ export function creerRendu(scene3d) {
       case 'lance': if (e.q === 'filet') burst('corde', e.x, e.y, 1.6, 6, 0.5, 2, 0, 2, 0.2, 0.4, 0.4, 0.7, -6); else burst('spark', e.x, e.y, 1.7, 5, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); break;
       case 'tombe': if (e.q === 'filet') { burst('corde', e.x, e.y, 0.6, 14, 0.5, 3, 0.5, 2.5, 0.3, 0.6, 0.4, 0.9, -8); sable(tx(e.x), tz(e.y), 6, 0.8); } else { burst('spark', e.x, e.y, 1, 6, 1, 3, 0, 2, 0.1, 0.3, 0.4, 0.7, -8); sable(tx(e.x), tz(e.y), 4, 0.8); } break;
       case 'filet': burst('corde', e.x, e.y, 1.5, 18, 0.5, 2.5, 0.5, 2.5, 0.3, 0.7, 0.5, 1, -8); ring(e.x, e.y, 30, 0xe8d8a8); { const a = archers.get(e.id); if (a) a.choc = 1; } if (e.id === moi) secousse = Math.max(secousse, 6); break;
+      case 'ruade': centaure?.ruer(); for (let i = 0; i < 34; i++) { const q = e.ang + rnd(-0.75, 0.75), v = rnd(3, 10); part('sable', tx(e.x) + Math.cos(e.ang) * 1.6, rnd(0.2, 1.2), tz(e.y) + Math.sin(e.ang) * 1.6, Math.cos(q) * v, rnd(1, 5), Math.sin(q) * v, rnd(0.35, 0.8), rnd(0.8, 1.8), -10); } secousse = Math.max(secousse, 11); break;
+      case 'corde': burst('corde', e.x, e.y, 1.6, 30, 1, 5, 1, 5, 0.4, 0.9, 0.6, 1.1, -10); ring(e.x, e.y, 40, 0xffe080); break;
+      case 'ricoche': burst('spark', e.x, e.y, 1.3, 22, 2, 7, 0, 4, 0.2, 0.5, 0.5, 1, -9); burst('stone', e.x, e.y, 1.2, 14, 1, 4, 1, 4, 0.5, 0.9, 0.7, 1.3, -14); secousse = Math.max(secousse, 7); break;
+      case 'rattrape': burst('spark', e.x, e.y, 2.8, 12, 1, 4, 0, 3, 0.15, 0.35, 0.5, 0.8, -7); break;
       case 'hache': ring(e.x, e.y, e.r, 0xffb060); sable(tx(e.x), tz(e.y), 16, 1.4); secousse = Math.max(secousse, 7); break;
       case 'elance': sable(tx(e.x), tz(e.y), 26, 1.9); ring(e.x, e.y, 44, 0xffd090); secousse = Math.max(secousse, 8); break;
       case 'derape': for (let i = 0; i < 28; i++) { const q = e.ang + rnd(-0.7, 0.7), v = rnd(2, 8); part('sable', tx(e.x) + rnd(-0.8, 0.8), 0.15, tz(e.y) + rnd(-0.8, 0.8), Math.cos(q) * v, rnd(1, 4), Math.sin(q) * v, rnd(0.4, 0.8), rnd(0.8, 1.8), -9); } secousse = Math.max(secousse, 6); break;
-      case 'furie': if (areneId === 'crypte') burst('eau', e.x, e.y, 0.4, 70, 2, 9, 3, 11, 0.6, 1.3, 0.8, 1.8, -15);
+      case 'furie': if (areneId === 'amphitheatre') { decors.amphitheatre.acclamer(2.5); sable(tx(e.x), tz(e.y), 50, 2.4); }
+        if (areneId === 'crypte') burst('eau', e.x, e.y, 0.4, 70, 2, 9, 3, 11, 0.6, 1.3, 0.8, 1.8, -15);
         burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
       case 'bond': burst('stone', e.x, e.y, 0.2, 30, 2, 7, 1, 6, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 60, 0xc0b8d0); secousse = Math.max(secousse, 8); break;
       case 'crache': burst(e.q === 'poison' ? 'poison' : 'soie', e.x + Math.cos(e.ang) * 40, e.y + Math.sin(e.ang) * 40, 2.2, 16, 1, 4, 1, 4, 0.3, 0.6, 0.6, 1.1, -8); break;
@@ -873,11 +901,11 @@ export function creerRendu(scene3d) {
 
   // ---------- image ----------
   let cx = 0, cz = 0, premier = true, swPrev = '', furie = 0, penche = 0, recul = 0;
-  const ROUGE = new T3.Color(0xff2010);
+  const ROUGE = new T3.Color(0xff2010), soirC = new T3.Color();
   const rc = new T3.Raycaster(), v2 = new T3.Vector2(), plan = new T3.Plane(new T3.Vector3(0, 1, 0), -1.1), pt = new T3.Vector3(), proj = new T3.Vector3();
 
   /**
-   * @param E  état interpolé {ar, j:[], m:[], b, f:[], z:[], o:[], p:[], n:[], ea, te:[], en:[], tr:[], an:[]} (le joueur local a déjà sa position prédite)
+   * @param E  état interpolé {ar, j:[], m:[], b, f:[], z:[], o:[], p:[], n:[], ea, te:[], en:[], tr:[], an:[], nu:[]} (le joueur local a déjà sa position prédite)
    * @param moi id du joueur local
    */
   function image(t, dt, E, moi, ordre) {
@@ -906,7 +934,8 @@ export function creerRendu(scene3d) {
     // Seconde phase du boss : le nid ou la crypte s'assombrit et rougeoie. Les lanternes des joueurs, elles, ne faiblissent pas
     furie += ((D && E.b && E.b.fu && !(E.b.d > 0) ? 1 : 0) - furie) * Math.min(1, dt * 1.8);
     if (furie < 0.001) furie = 0;
-    lune.intensity = jour.force * (1 - 0.6 * furie); ambiante.intensity = jour.douce * (1 - 0.35 * furie);
+    lune.intensity = jour.force * (1 - (jour.soir ? 0.4 : 0.6) * furie); ambiante.intensity = jour.douce * (1 - 0.35 * furie);
+    if (jour.soir) { lune.color.setHex(jour.ciel); if (furie) lune.color.lerp(soirC.setHex(jour.soir), furie); }
     // Dans la crypte, les bougies des îlots restent dorées : elles montrent où se mettre à l'abri de l'eau
     const lueur = (L, i, v) => { const g = D.lueurs[i], f = areneId === 'crypte' && i < 3 ? furie * 0.25 : furie; L.intensity = g[4] * (1 + v * (0.16 + furie * 0.2)) * (1 - 0.5 * f); L.color.setHex(g[3]).lerp(ROUGE, f * 0.85); };
     if (D) { torches.forEach((q, i) => lueur(q.L, i, Math.sin(t * (1.3 + (furie > 0.5 ? 2 : 0)) + i * 2))); decors[areneId].maj(t, furie, eau); }
@@ -940,10 +969,12 @@ export function creerRendu(scene3d) {
       if (j.au && !j.ra && j.e === 'ok' && Math.random() < dt * 5) part('lumiere', px + rnd(-0.5, 0.5), 0.2, pz + rnd(-0.5, 0.5), 0, rnd(0.8, 1.4), 0, 0.7, 0.35, 0);      // protégé par l'aura d'un paladin
       a.anneau.material.opacity = j.e === 'ok' ? 0.75 : 0.25;
       // Anneau autour de lui : relèvement en cours, ou solidité restante du cocon ou de la prise qui le tient
-      const tenu = j.e === 'ok' ? j.co || j.pr || 0 : 0;
+      const tenu = j.e === 'ok' ? j.co || (j.tr && E.b?.lx ? Math.min(j.pr, E.b.lx.p) : j.pr) || 0 : 0;
       a.relev.visible = j.e === 'aterre' || tenu > 0; a.relev.material.color.setHex(j.co > 0 ? 0xf4f0ff : tenu ? 0xff7a50 : 0xffe080);
       if (a.relev.visible) { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(tenu ? 1.05 : 0.8, tenu ? 1.22 : 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (tenu || (j.rv || 0) / 2.5) * Math.PI * 2)); }
-      if (j.pr) { a.choc = Math.max(0, a.choc - dt * 4); a.corps.rotation.z = Math.sin(t * 38) * (0.05 + 0.12 * a.choc); a.relev.position.y = 0.06 - ys; } else if (a.corps.rotation.z) { a.corps.rotation.z = 0; a.relev.position.y = 0.06; }
+      if (j.tr && E.b?.lx) trainer(a, j, E.b, ang, px, pz, t, dt);
+      else if (a.traine) { a.traine = false; a.corps.rotation.set(0, -ang + a.toupie, 0); a.corps.position.set(0, 0, 0); a.relev.position.y = 0.06; }
+      else if (j.pr) { a.choc = Math.max(0, a.choc - dt * 4); a.corps.rotation.z = Math.sin(t * 38) * (0.05 + 0.12 * a.choc); a.relev.position.y = 0.06 - ys; } else if (a.corps.rotation.z) { a.corps.rotation.z = 0; a.relev.position.y = 0.06; }
       if (j.en > 0 && j.e === 'ok' && Math.random() < dt * 16) part('encre', px + rnd(-0.35, 0.35), rnd(1.4, 2), pz + rnd(-0.35, 0.35), 0, -0.5, 0, 0.5, rnd(0.5, 0.9), -6);      // aveuglé par l'encre
       if (areneId === 'crypte' && j.mv && surface - ys > 0.08 && Math.random() < dt * 14) part('eau', px + rnd(-0.4, 0.4), surface + 0.05, pz + rnd(-0.4, 0.4), rnd(-0.8, 0.8), rnd(0.8, 2.2), rnd(-0.8, 0.8), 0.35, rnd(0.4, 0.7), -9);
       if (a.mixer) {
@@ -1085,7 +1116,9 @@ export function creerRendu(scene3d) {
     if (estP) tele = imagePieuvre(t, dt, E.b, surface);
     if (centaure) centaure.gp.visible = false;
     if (trace) trace.visible = false;
-    if (estC) imageCentaure(t, dt, E.b);
+    if (eclat) eclat.visible = false;
+    if (estC) imageCentaure(t, dt, E.b, E, moi);
+    nuage(E.nu || [], t, me);
     imageTentacules(t, dt, E, surface);
     imageTraits(t, dt, E);
     if (tele) { const s = tele.r / U, col = tele.col || 0xff2a1a; tRing.material.color.setHex(tele.col || 0xff3a2a); tFill.material.color.setHex(col); tL.color.setHex(col); tRing.visible = tFill.visible = true; tRing.position.set(tx(tele.x), 0.05, tz(tele.y)); tRing.scale.setScalar(s); tFill.position.set(tx(tele.x), 0.04, tz(tele.y)); tFill.scale.setScalar(Math.max(0.01, s * tele.k)); tL.position.set(tx(tele.x), 1.5, tz(tele.y)); tL.intensity = 1 + tele.k * 2; }
@@ -1214,20 +1247,37 @@ export function creerRendu(scene3d) {
     return { x: b.tx, y: b.ty, r: b.ar, k: av, col: b.st === 'poison' ? VERT_POISON : 0xa8a6c4 };
   }
 
+  // Au bout du lasso : à plat ventre, la tête vers le centaure, dans une gerbe de sable
+  const axeT = new T3.Vector3(), quatT = new T3.Quaternion();
+  function trainer(a, j, b, ang, px, pz, t, dt) {
+    const dx = tx(b.x) - px, dz = tz(b.y) - pz, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; a.traine = true; a.choc = Math.max(0, a.choc - dt * 4);
+    a.corps.rotation.set(0, -ang, 0); a.corps.quaternion.premultiply(quatT.setFromAxisAngle(axeT.set(uz, 0, -ux), 1.12 + Math.sin(t * 23) * 0.06 - a.choc * 0.25));
+    a.corps.position.set(-ux * 0.9, 0.22 + Math.abs(Math.sin(t * 17)) * 0.12, -uz * 0.9);
+    if (Math.random() < dt * 60) part('sable', px - ux * rnd(0, 1.2) + rnd(-0.4, 0.4), 0.15, pz - uz * rnd(0, 1.2) + rnd(-0.4, 0.4), -uz * rnd(-2, 2) - ux, rnd(1, 3), ux * rnd(-2, 2) - uz, rnd(0.35, 0.7), rnd(0.7, 1.5), -8);
+  }
   // Centaure : posture, poussière des sabots, traînée de la hache. Ses zones au sol arrivent toutes prêtes (tracerZone)
-  function imageCentaure(t, dt, b) {
+  const boutL = new T3.Vector3();
+  function imageCentaure(t, dt, b, E, moi) {
     if (!centaure) { centaure = creerCentaure(); sc.add(centaure.gp); }
     const K = centaure, mort = b.d > 0, x = tx(b.x), z = tz(b.y), v = b.v || 0;
     K.gp.visible = !mort || b.d > 0.15; K.gp.position.y = mort && b.d < 1 ? -(1 - b.d) * 3 : 0;
     const zone = b.st === 'tournoie' && annonces.get('b'), rayon = zone ? zone.userData.anneau.scale.x : 5.25;      // rayon annoncé par le serveur
     chute = mort ? Math.min(1, chute + dt / 0.6) : 0;
-    K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))), rayon, chute * chute);
+    // Bout de sa corde : le nœud en vol, ou le joueur qu'il traîne
+    let lasso = null; const vol = (E.tr || []).find(a => a.k === 'lasso'), pris = b.lx && E.j.find(j => j.id === b.lx.j);
+    if (!mort && (vol || pris)) { lasso = pris ? boutL.set(tx(pris.x), 0.75, tz(pris.y)) : boutL.set(tx(vol.x), 1.5, tz(vol.y)); lasso.couper = !!pris && pris.id !== moi; }
+    K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))), rayon, chute * chute, lasso);
     K.peau.emissive.setHex(b.hu ? 0x603028 : b.ra && !mort ? 0x4a2a80 : b.le ? 0x203860 : 0);
     bL.position.set(x, 5, z); bL.intensity = mort ? 0 : 0.7; bL.color.setHex(0xffb070);
     if (mort) return;
     if (Math.random() < dt * v * 0.13) part('sable', x - Math.cos(b.f) * rnd(-1, 1.6) + rnd(-0.4, 0.4), 0.1, z - Math.sin(b.f) * rnd(-1, 1.6) + rnd(-0.4, 0.4), -Math.cos(b.f) * v * 0.012 + rnd(-0.6, 0.6), rnd(0.6, 2.2), -Math.sin(b.f) * v * 0.012 + rnd(-0.6, 0.6), rnd(0.3, 0.7), rnd(0.6, 1.4), -5);
     if (b.st === 'ruee') { secousse = Math.max(secousse, 4); sable(x - Math.cos(b.f) * 1.4, z - Math.sin(b.f) * 1.4, Math.random() < dt * 60 ? 3 : 1, 1.3); }
     if (b.st === 'trot' && Math.random() < dt * 5) part('spark', x + Math.cos(b.f) * 1.9, 3.9, z + Math.sin(b.f) * 1.9, Math.cos(b.f) * 1.2, 0.3, Math.sin(b.f) * 1.2, 0.4, 0.4, 0.5);      // il souffle
+    // Dans son nuage, seul un éclat sur la pointe trahit la flèche qui va partir
+    if (b.st === 'tir' && b.vo && b.vr) {
+      if (!eclat) { eclat = new T3.Mesh(eclatG, eclatM); eclat.renderOrder = 9; sc.add(eclat); }
+      eclat.visible = true; eclat.position.set(x + Math.cos(b.vi) * 1.9, 3.3, z + Math.sin(b.vi) * 1.9); eclat.quaternion.copy(cam.quaternion); eclat.rotateX(Math.PI / 2); eclat.rotateY(t * 5); eclat.scale.setScalar(2.1 + Math.sin(t * 50) * 0.35);
+    }
     if (b.st === 'tournoie' && b.ha !== undefined) {
       if (!trace) { trace = sillage(105); sc.add(trace); }
       trace.visible = true; trace.position.set(x, 1.1, z); trace.scale.set(rayon / 5.25, 1, rayon / 5.25); trace.rotation.y = -b.ha;
@@ -1242,6 +1292,8 @@ export function creerRendu(scene3d) {
     for (const [id, o] of annonces) if (!vz.has(id)) oterZone(id, o);
     for (const a of E.tr || []) {
       va.add(a.id); const o = trait(a); o.rotation.y = -a.a;
+      if (a.k === 'lasso') continue;
+      if (a.k === 'hache') { o.position.set(tx(a.x), 1.35, tz(a.y)); o.rotation.y = -t * 21; if (Math.random() < dt * 50) sable(o.position.x, o.position.z, 1, 1); continue; }
       if (a.k === 'filet') { o.position.set(tx(a.x), 1.5, tz(a.y)); o.userData.t = (o.userData.t || 0) + dt; o.children[0].rotation.y = t * 9; o.scale.setScalar(Math.min(1.15, 0.35 + o.userData.t * 2.6)); }
       else { o.position.set(tx(a.x), 1.35, tz(a.y)); if (Math.random() < dt * 40) part('spark', o.position.x, 1.35, o.position.z, rnd(-0.4, 0.4), rnd(-0.2, 0.6), rnd(-0.4, 0.4), 0.25, 0.5, -2); }
     }

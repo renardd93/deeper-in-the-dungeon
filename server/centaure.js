@@ -8,6 +8,13 @@
 //   hache → tournoie   il dégaine sa double hache, qui fait ensuite plusieurs tours autour de lui pendant qu'il poursuit sa cible
 //   arc → tir          il tourne à distance en tirant des flèches, une sur deux anticipe la course de sa cible
 //   elan → ruee        accélérations : couloir annoncé, direction verrouillée, puis il fonce ; plusieurs de suite
+//   arme → rattrape    il lance sa hache à travers l'arène, puis galope à mains nues jusqu'à ce qu'elle lui revienne
+//   moulinet → jette → traine   lasso : il attrape un joueur et le traîne dans le sable (corde à couper, voir « lasso »)
+//   poussiere → tir    il galope autour de sa cible en soulevant un nuage de sable, puis tire à travers : ni ligne de visée ni flèche visibles dedans
+//   cri                phase 2, à mi-vie : les grilles s'ouvrent, des gladiateurs entrent ; ensuite l'arc et les ruées s'enchaînent
+//
+// La ruade n'est pas un état : quoi qu'il soit en train de faire (états marqués « arriere »), un joueur resté derrière lui est
+// projeté au loin, sans qu'il ralentisse.
 //
 // Pour ajouter une attaque :
 //   1. ses valeurs dans data/episodes.json, sous « centaure », avec un « poids » (nombre d'exemplaires dans le sac) ;
@@ -17,6 +24,7 @@
 import { hyp, cl, collision, distanceLibre } from '../shared/arene.js';
 import { tourner } from './partie.js';
 import { lancerTrait, norme } from './gladiateurs.js';
+import { saisir } from './crypte.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -34,30 +42,41 @@ function etat(b, st, duree) { b.st = st; b.tm = b.td = duree; b.vr = 0; }
 export function creerCentaure(P, c, pv) {
   const g = conf(P), x = P.arene.centre.x, y = P.arene.murs.y0 + g.rayon + 2;      // sous la grande porte
   P.boss = { k: 'centaure', x, y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'entree', tm: g.entree, td: g.entree, tx: x, ty: y, ar: 0, face: Math.PI / 2,
-    hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult, sac: [], derniere: '', reste: 0, iCible: 0, vr: 0,
-    v: g.galop, vise: Math.PI / 2, lame: 0, sens: 1, cote: 1, passe: 0, attente: 0, age: 0, touches: new Set(), coupes: new Map() };
+    hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult, sac: [], derniere: '', iCible: 0, vr: 0,
+    v: g.galop, vise: Math.PI / 2, lame: 0, sens: 1, cote: 1, passe: 0, attente: 0, age: 0, touches: new Set(), coupes: new Map(),
+    furie: 0, fleches: 0, ruees: 0, premiere: false, volee: 0, voile: 0, trace: 0, bouffee: false, corde: null, dos: 0, ruade: 0, ruadeCd: 0 };      // voile : il tire depuis son nuage ; trace : distance depuis la dernière bouffée ; dos : temps passé par un joueur derrière lui
   P.phase = 'boss'; P.phaseT = 0; P.spawnT = c.boss.renforts ? c.boss.renforts.intervalle : 0;
   P.ev.push({ k: 'spawn', x: r1(x), y: r1(y), big: 1 }, { k: 'phase', phase: 'boss' });
 }
 
 // ---------- attaques ----------
-// debut(P, b, g, p) : passe dans le premier état de l'attaque
+// debut(P, b, g, p) : passe dans le premier état de l'attaque ; possible(P, b, g, p) : absent, elle l'est toujours
 const ATTAQUES = {
   hache: { debut: (P, b, g) => etat(b, 'hache', g.hache.preparation) },
   arc: {
     debut(P, b, g, p) {
-      b.reste = g.arc.nombre + g.arc.parJoueurEnPlus * (Math.max(1, P.joueurs.size) - 1);
-      b.iCible = Math.max(0, P.joueursActifs().indexOf(p));
+      viserTous(P, b, p, g.arc);
+      b.ruees = b.furie ? 1 : 0; b.premiere = false;      // phase 2 : ses flèches finissent par une ruée
       etat(b, 'arc', g.arc.preparation);
     },
   },
-  ruee: { debut(P, b, g) { b.reste = g.ruee.nombre; b.attente = 0; b.recule = false; etat(b, 'elan', g.ruee.preparation); } },
+  ruee: { debut(P, b, g) { b.ruees = b.furie ? g.furie.ruees : g.ruee.nombre; b.premiere = true; elancer(b, g.ruee.preparation); } },
+  jet: { debut: (P, b, g) => etat(b, 'arme', g.jet.preparation) },
+  lasso: { possible: (P, b, g, p) => !p.prise && p.repit <= 0 && p.imm <= 0, debut(P, b, g) { b.corde = null; etat(b, 'moulinet', g.lasso.preparation); } },
+  sable: { debut(P, b, g, p) { viserTous(P, b, p, g.sable.tir); b.ruees = 0; b.voile = 1; b.trace = 1e9; etat(b, 'poussiere', g.sable.duree); } },
 };
+// Une flèche par joueur à tour de rôle, en commençant par sa cible
+function viserTous(P, b, p, c) {
+  b.fleches = c.nombre + c.parJoueurEnPlus * (Math.max(1, P.joueurs.size) - 1);
+  b.volee = 0; b.iCible = Math.max(0, P.joueursActifs().indexOf(p));
+}
+function elancer(b, duree) { b.attente = 0; b.recule = false; etat(b, 'elan', duree); }
 
 // Tirage « au sac », comme les autres boss : chaque attaque passe avant qu'une revienne, jamais deux fois la même de suite
-function choisirAttaque(P, b, g) {
+function choisirAttaque(P, b, g, p) {
+  const possible = a => a !== b.derniere && (!ATTAQUES[a].possible || ATTAQUES[a].possible(P, b, g, p));
   for (let essai = 0; essai < 2; essai++) {
-    const ok = b.sac.filter(a => a !== b.derniere);
+    const ok = b.sac.filter(possible);
     if (ok.length) {
       const a = ok[Math.floor(P.alea() * ok.length)];
       b.sac.splice(b.sac.indexOf(a), 1);
@@ -65,31 +84,40 @@ function choisirAttaque(P, b, g) {
     }
     b.sac = Object.keys(ATTAQUES).flatMap(a => Array(g[a].poids).fill(a));
   }
-  return Object.keys(ATTAQUES).find(a => a !== b.derniere);
+  return Object.keys(ATTAQUES).find(possible);
 }
 
 // Fin d'une attaque : il repasse au trot et reprend son souffle
 function souffler(P, b, g) {
-  etat(b, 'trot', g.souffle);
+  etat(b, 'trot', b.furie ? g.furie.souffle : g.souffle);
+  b.voile = 0;
   const actifs = P.joueursActifs();
   if (actifs.length > 1 && P.alea() < AUTRES) b.cible = actifs[Math.floor(P.alea() * actifs.length)].id;
 }
 
+// Il vise jusqu'au dernier moment. Lancé au galop, il vise depuis l'endroit d'où le tir partira. avance : part de la course de sa cible qu'il anticipe
+function viser(b, q, vitesse, avance, pas) {
+  const t = hyp(q.x - b.x, q.y - b.y) / vitesse * avance, l = b.v * Math.max(0, b.tm), depart = { x: b.x + Math.cos(b.face) * l, y: b.y + Math.sin(b.face) * l };
+  b.vise = norme(tourner(b.vise, vers(depart, { x: q.x + q.vx * t, y: q.y + q.vy * t }), pas));
+}
+
 // ---------- états ----------
-// vitesse : allure visée ; virage : multiplie sa vitesse de rotation ; conduite : voir CONDUITES ; contact : il piétine ceux qu'il touche
+// vitesse : allure visée ; virage : multiplie sa vitesse de rotation ; conduite : voir CONDUITES ; contact : il piétine ceux qu'il touche ;
+// arriere : il rue si un joueur reste derrière lui
 // pas(P, b, g, p, dt, fini) : p, sa cible, peut manquer (tout le monde à terre) ; fini : la durée de l'état est écoulée
 const ETATS = {
   entree: { vitesse: g => g.galop, conduite: 'devant', pas(P, b, g, p, dt, fini) { if (fini) etat(b, 'galop', 0.8); } },
   galop: {
-    vitesse: g => g.galop, conduite: 'passe', contact: true,
+    vitesse: g => g.galop, conduite: 'passe', contact: true, arriere: true,
     pas(P, b, g, p, dt, fini) {
       if (!p) { b.tm = Math.max(b.tm, 0.3); return; }
       if (!fini) return;
-      const a = b.derniere = choisirAttaque(P, b, g);
+      const a = b.derniere = choisirAttaque(P, b, g, p);
       ATTAQUES[a].debut(P, b, g, p);
     },
   },
-  trot: { vitesse: g => g.trot, conduite: 'large', pas(P, b, g, p, dt, fini) { if (fini) etat(b, 'galop', P.rnd(...g.pause)); } },
+  trot: { vitesse: g => g.trot, conduite: 'large', arriere: true, pas(P, b, g, p, dt, fini) { if (fini) etat(b, 'galop', P.rnd(...(b.furie ? g.furie.pause : g.pause))); } },
+  cri: { vitesse: g => g.galop, conduite: 'tour', pas(P, b, g, p, dt, fini) { if (fini) etat(b, 'galop', 0.4); } },
 
   // ---------- double hache ----------
   hache: {
@@ -108,26 +136,76 @@ const ETATS = {
 
   // ---------- arc ----------
   arc: {
-    vitesse: g => g.arc.vitesse, conduite: 'large', contact: true,
+    vitesse: g => g.arc.vitesse, conduite: 'large', contact: true, arriere: true,
     pas(P, b, g, p, dt, fini) {
       if (p) b.vise = norme(tourner(b.vise, vers(b, p), dt * 7));
       if (fini) etat(b, 'tir', g.arc.intervalle * 0.6);
     },
   },
   tir: {
-    vitesse: g => g.arc.vitesse, conduite: 'large', contact: true,
+    vitesse: g => g.arc.vitesse, conduite: 'large', contact: true, arriere: true,
     pas(P, b, g, p, dt, fini) {
-      const c = g.arc, actifs = P.joueursActifs(), q = actifs[b.iCible % actifs.length];
+      const c = b.voile ? g.sable.tir : g.arc, actifs = P.joueursActifs(), q = actifs[b.iCible % actifs.length];
       if (!q) return souffler(P, b, g);
-      // Il vise jusqu'au dernier moment, puis sa flèche part tout droit. Lancé au galop, il vise depuis l'endroit d'où elle partira
-      if (b.tm > c.verrou) {
-        const avance = b.reste % 2 ? 0 : hyp(q.x - b.x, q.y - b.y) / c.trait.vitesse, l = b.v * b.tm, depart = { x: b.x + Math.cos(b.face) * l, y: b.y + Math.sin(b.face) * l };
-        b.vise = norme(tourner(b.vise, vers(depart, { x: q.x + q.vx * avance, y: q.y + q.vy * avance }), dt * 14));
-      } else b.vr = 1;
+      if (b.voile) soulever(P, b, g);
+      if (b.tm > c.verrou) viser(b, q, g.arc.trait.vitesse, b.fleches % 2 ? 0 : 1, dt * 14); else b.vr = 1;
       if (!fini) return;
-      lancerTrait(P, 'fleche', b, b.vise, b.r, c.trait, b.mult);
+      lancerTrait(P, 'fleche', b, b.vise, b.r, g.arc.trait, b.mult);
       b.iCible++;
-      if (--b.reste > 0) etat(b, 'tir', c.intervalle); else souffler(P, b, g);
+      if (--b.fleches > 0) etat(b, 'tir', b.volee ? g.furie.intervalle : c.intervalle);
+      else if (b.ruees > 0) elancer(b, g.ruee.relance);
+      else souffler(P, b, g);
+    },
+  },
+
+  // ---------- nuage de sable ----------
+  poussiere: {
+    vitesse: g => g.sable.vitesse, virage: 1.4, conduite: 'large', contact: true, arriere: true,
+    pas(P, b, g, p, dt, fini) {
+      soulever(P, b, g);
+      if (p) b.vise = norme(tourner(b.vise, vers(b, p), dt * 7));
+      if (fini) etat(b, 'tir', g.sable.tir.intervalle);
+    },
+  },
+
+  // ---------- hache lancée ----------
+  arme: {
+    vitesse: g => g.jet.vitesse, conduite: 'large',
+    pas(P, b, g, p, dt, fini) {
+      const c = g.jet;
+      if (b.tm <= c.verrou) b.vr = 1; else if (p) viser(b, p, c.trait.vitesse, 0.5, dt * 9);
+      if (!fini) return;
+      const l = distanceLibre(b.x, b.y, b.vise, 0, P.arene);      // jusqu'au mur ou à la première colonne
+      lancerTrait(P, 'hache', b, b.vise, b.r, c.trait, b.mult, { pas: volerHache, touches: new Set(), retour: 0, bx: b.x + Math.cos(b.vise) * (l - 10), by: b.y + Math.sin(b.vise) * (l - 10) });
+      etat(b, 'rattrape', 0);
+    },
+  },
+  rattrape: { vitesse: g => g.arc.vitesse, conduite: 'large', contact: true, arriere: true, pas(P, b, g) { if (!P.traits.some(a => a.k === 'hache')) souffler(P, b, g); } },
+
+  // ---------- lasso ----------
+  moulinet: {
+    vitesse: g => g.lasso.vitesse, conduite: 'large',
+    pas(P, b, g, p, dt, fini) {
+      const c = g.lasso;
+      if (b.tm <= c.verrou) b.vr = 1; else if (p) viser(b, p, c.trait.vitesse, 1, dt * 9);
+      if (!fini) return;
+      lancerTrait(P, 'lasso', b, b.vise, b.r, c.trait, b.mult, { effet: attraper });
+      etat(b, 'jette', 0);
+    },
+  },
+  jette: { vitesse: g => g.lasso.vitesse, conduite: 'large', pas(P, b, g) { if (b.corde) etat(b, 'traine', g.lasso.duree); else if (!P.traits.some(a => a.k === 'lasso')) souffler(P, b, g); } },
+  traine: {
+    vitesse: g => g.lasso.allure, conduite: 'tour',
+    pas(P, b, g, p, dt) {
+      const c = b.corde, j = c && c.j;
+      if (!c || c.hp <= 0 || P.joueurs.get(j.id) !== j || !j.prise || j.prise.o !== c) { b.corde = null; return souffler(P, b, g); }      // libéré, ou tombé
+      c.l = Math.max(g.lasso.longueur, c.l - g.lasso.tire * dt);      // il ramène d'abord sa prise vers lui
+      const d = hyp(j.x - b.x, j.y - b.y);
+      if (d <= c.l) return;
+      const k = c.l / d;
+      j.x = b.x + (j.x - b.x) * k; j.y = b.y + (j.y - b.y) * k; j.kx = j.ky = 0;
+      collision(j, P.arene);
+      if (hyp(j.x - b.x, j.y - b.y) > c.l + 60) couperCorde(P, 1e9);      // coincé derrière une colonne : la corde casse
     },
   },
 
@@ -142,7 +220,7 @@ const ETATS = {
         if (l < COURSE || ecart(b.face, vers(b, p)) > 0.3) {      // mal placé : il manœuvre encore un peu, ou renonce
           b.tm = c.verrou; b.attente += dt;
           if (p && b.attente <= 2.2) return;
-          if (p && b.reste === c.nombre) ATTAQUES.arc.debut(P, b, g, p); else souffler(P, b, g);      // cible à l'abri derrière une colonne : il sort son arc
+          if (p && b.premiere) ATTAQUES.arc.debut(P, b, g, p); else souffler(P, b, g);      // cible à l'abri derrière une colonne : il sort son arc
           return;
         }
         b.vr = 1;      // direction verrouillée : c'est le moment de s'écarter
@@ -156,16 +234,109 @@ const ETATS = {
   },
   ruee: {
     vitesse: g => g.ruee.vitesse, conduite: 'couloir',
-    pas(P, b, g) {
+    pas(P, b, g, p) {
       P.percuter(b, g.ruee.degats * b.mult);
       if ((b.tx - b.x) * Math.cos(b.face) + (b.ty - b.y) * Math.sin(b.face) > 0) return;      // pas encore au bout du couloir
       b.v = Math.min(b.v, g.galop * 1.4);
       P.ev.push({ k: 'derape', x: r1(b.x), y: r1(b.y), ang: r2(b.face) });
-      b.attente = 0;
-      if (--b.reste > 0) etat(b, 'elan', g.ruee.relance); else souffler(P, b, g);
+      b.premiere = false;
+      if (--b.ruees <= 0) return souffler(P, b, g);
+      if (!b.furie) return elancer(b, g.ruee.relance);
+      b.fleches = g.furie.fleches; b.volee = 1; b.iCible = Math.max(0, P.joueursActifs().indexOf(p));      // phase 2 : quelques flèches avant de repartir
+      etat(b, 'tir', g.furie.intervalle);
     },
   },
 };
+
+// La hache part jusqu'au mur, puis revient vers lui, où qu'il soit : elle peut toucher chacun une fois à l'aller et une fois au
+// retour. À l'aller, une colonne ou le bouclier levé d'un paladin la renvoie. @returns vrai quand il l'a rattrapée
+function volerHache(P, a, dt) {
+  const b = a.de, c = a.c, bx = a.retour ? b.x : a.bx, by = a.retour ? b.y : a.by, d = hyp(bx - a.x, by - a.y), l = (a.retour ? c.retour : c.vitesse) * dt;
+  if (a.retour && d < b.r + l) { P.ev.push({ k: 'rattrape', x: r1(b.x), y: r1(b.y) }); return true; }
+  a.ang = vers(a, { x: bx, y: by }); a.vx = Math.cos(a.ang) * l / dt; a.vy = Math.sin(a.ang) * l / dt;
+  a.x += Math.cos(a.ang) * Math.min(l, d); a.y += Math.sin(a.ang) * Math.min(l, d);
+  const pare = !a.retour && P.parer(a, a.r);
+  const touche = o => hyp(o.x - a.x, o.y - a.y) < a.r + JOUEUR;
+  for (const j of P.joueurs.values()) if (!a.touches.has(j) && (P.parfaite(j, b, touche) || !pare && j.etat === 'ok' && touche(j) && P.blesserJoueur(j, a.degats, a.x, a.y))) a.touches.add(j);
+  for (const m of P.mobs) if (!a.touches.has(m) && hyp(m.x - a.x, m.y - a.y) < a.r + m.r) { a.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
+  if (a.retour || !pare && d > l) return false;
+  a.retour = 1; a.touches = new Set(pare ? P.joueurs.values() : []);      // parée, elle repart sans frapper de nouveau ceux qui l'entourent
+  P.ev.push({ k: 'ricoche', x: r1(a.x), y: r1(a.y) });
+  return false;
+}
+
+// ---------- lasso ----------
+// La corde a ses propres PV : les alliés du joueur traîné la coupent en la frappant ou en tirant dessus. Seul, il se libère en
+// martelant la touche de roulade (voir seDegager dans crypte.js).
+function attraper(P, j, a) {
+  j.kx = j.ky = 0;
+  const b = a.de, c = conf(P).lasso;
+  if (j.etat !== 'ok' || j.prise || j.repit > 0 || b !== P.boss) return;
+  b.corde = { j, hp: c.corde, max: c.corde, l: hyp(j.x - b.x, j.y - b.y) };
+  saisir(P, j, 'corde', b.corde, c, b.mult);
+}
+/** Point de la corde tendue le plus proche de (x, y), avec son rayon ; null s'il n'y en a pas, ou pour celui (de) qu'elle tient */
+export function pointCorde(P, x, y, de) {
+  const b = P.boss, c = b && b.corde;
+  if (!c || b.dead > 0 || c.hp <= 0 || c.j.id === de) return null;
+  const dx = c.j.x - b.x, dy = c.j.y - b.y, k = cl(((x - b.x) * dx + (y - b.y) * dy) / (dx * dx + dy * dy || 1), 0.3, 0.92);
+  return { x: b.x + dx * k, y: b.y + dy * k, r: conf(P).lasso.epaisseur };
+}
+export function couperCorde(P, d) {
+  const c = P.boss.corde;
+  if (c.hp <= 0) return;
+  c.hp -= d;
+  if (c.hp <= 0) P.ev.push({ k: 'corde', x: r1((P.boss.x + c.j.x) / 2), y: r1((P.boss.y + c.j.y) / 2), id: c.j.id });
+}
+
+// ---------- nuage de sable ----------
+// Une bouffée tous les quelques pas, un peu devant lui et une fois sur deux rabattue vers sa cible : il court dans le nuage, qui
+// se referme autour d'elle. Elle ne gêne pas la marche : elle cache ce qu'il y a dedans (dessinée par le navigateur)
+function soulever(P, b, g) {
+  const c = g.sable, p = P.joueurs.get(b.cible);
+  if (b.trace < c.ecart) return;
+  b.trace = 0; b.bouffee = !b.bouffee;
+  let x = b.x + Math.cos(b.face) * c.devant, y = b.y + Math.sin(b.face) * c.devant;
+  if (p && b.bouffee) { const d = Math.min(c.rabat, hyp(p.x - x, p.y - y)), a = Math.atan2(p.y - y, p.x - x); x += Math.cos(a) * d; y += Math.sin(a) * d; }
+  P.nuages.push({ id: P.nid++, x, y, r: c.rayon, t: c.tenue, duree: c.tenue });
+}
+export function stepNuages(P, dt) { if (P.nuages.length) { for (const n of P.nuages) n.t -= dt; P.nuages = P.nuages.filter(n => n.t > 0); } }
+
+// ---------- ruade ----------
+function ruer(P, b, g, dt) {
+  const c = g.ruade, dos = b.face + Math.PI;
+  const derriere = o => { const d = hyp(o.x - b.x, o.y - b.y); return d < c.rayon + JOUEUR && ecart(vers(b, o), dos) < c.angle / 2 + Math.asin(Math.min(1, JOUEUR / Math.max(d, 1))); };
+  b.ruadeCd -= dt;
+  if (!ETATS[b.st].arriere) { b.ruade = b.dos = 0; return; }
+  if (!(b.ruade > 0)) {
+    b.dos = b.ruadeCd <= 0 && P.joueursActifs().some(derriere) ? b.dos + dt : Math.max(0, b.dos - dt);
+    if (b.dos >= c.patience) { b.dos = 0; b.ruade = c.preparation; }
+    return;
+  }
+  b.ruade -= dt;
+  if (b.ruade > 0) return;
+  b.ruade = 0; b.ruadeCd = c.recharge;
+  P.ev.push({ k: 'ruade', x: r1(b.x), y: r1(b.y), ang: r2(dos) });
+  for (const j of P.joueurs.values()) {
+    if (P.parfaite(j, b, derriere) || j.etat !== 'ok' || !derriere(j)) continue;
+    const pv = j.hp, a = vers(b, j);
+    if (P.blesserJoueur(j, c.degats * b.mult, b.x, b.y) && j.hp < pv && j.etat === 'ok') { j.kx = Math.cos(a) * c.recul; j.ky = Math.sin(a) * c.recul; }
+  }
+  for (const m of P.mobs) if (derriere(m)) { m.hp -= 40; m.hurt = 0.15; }
+}
+
+// ---------- phase 2 ----------
+function dechainer(P, b, g) {
+  b.furie = 1; b.sac = []; etat(b, 'cri', g.furie.cri);
+  P.ev.push({ k: 'furie', x: r1(b.x), y: r1(b.y) });
+  // Toutes les grilles s'ouvrent, et des gladiateurs entrent par chacune à tour de rôle
+  const c = P.confEpisode(), r = c.boss.renforts, portes = P.arene.portes, n = r.furie.entree + r.furie.parJoueurEnPlus * (Math.max(1, P.joueurs.size) - 1);
+  for (let i = 0; i < Math.max(n, portes.length); i++) {
+    const q = portes[i % portes.length];
+    if (i < n) P.ajouterMob(P.variante(r.monstre), q.x + (i >= portes.length ? 26 : 0), q.y, c.mult);
+    P.ev.push({ k: 'spawn', x: q.x, y: q.y });
+  }
+}
 
 // Bout du couloir de la ruée : plus loin que sa cible, sans atteindre l'obstacle derrière elle. @returns sa longueur
 function viserRuee(P, b, c, p) {
@@ -204,12 +375,9 @@ const CONDUITES = {
     if (d < 100 || b.recule) { b.recule = d < 180; return a + Math.PI; }
     return distanceLibre(b.x, b.y, a, b.r, P.arene) < Math.min(d - 45, COURSE + MARGE) ? CONDUITES.large(P, b, g, p) : a;
   },
-  // Cercle autour de sa cible, à la distance de tir
-  large(P, b, g, p) {
-    const d = hyp(p.x - b.x, p.y - b.y), a = vers(b, p), k = cl((d - g.arc.distance) / 90, -1, 1);
-    const s = Math.sin(b.face - a) >= 0 ? 1 : -1;      // il garde le sens dans lequel il court déjà
-    return a + s * (Math.PI / 2) * (1 - k * 0.8);
-  },
+  // Cercle autour de sa cible, à la distance de tir ; ou autour de l'arène
+  large: (P, b, g, p) => autour(b, p, b.voile ? g.sable.tir.distance : g.arc.distance),
+  tour: (P, b, g) => autour(b, P.arene.centre, g.arc.distance),
   // Passes de cavalier : il frôle sa cible par un côté, file derrière elle, puis fait demi-tour
   passe(P, b, g, p) {
     const d = hyp(p.x - b.x, p.y - b.y), a = vers(b, p);
@@ -218,6 +386,12 @@ const CONDUITES = {
     return a + b.sens * Math.asin(Math.min(1, g.frole / d));
   },
 };
+
+function autour(b, p, distance) {
+  const d = hyp(p.x - b.x, p.y - b.y), a = vers(b, p), k = cl((d - distance) / 90, -1, 1);
+  const s = Math.sin(b.face - a) >= 0 ? 1 : -1;      // il garde le sens dans lequel il court déjà
+  return a + s * (Math.PI / 2) * (1 - k * 0.8);
+}
 
 // Tourne vers cap, ou vers la direction dégagée la plus proche si un mur ou une colonne est trop près
 function diriger(P, b, cap, pas) {
@@ -255,27 +429,40 @@ function avancer(P, b, g, p, dt) {
   if (reste > 0) { b.x += ux * reste; b.y += uy * reste; collision(b, P.arene); }
 }
 
+const VISEE = new Set(['arc', 'tir', 'poussiere', 'arme', 'moulinet', 'jette']);      // états où son buste vise ailleurs que sa course
+
 export function stepCentaure(P, b, dt) {
   const g = conf(P);
   let p = P.joueurs.get(b.cible);
   if (!p || p.etat !== 'ok') { p = P.plusProche(b.x, b.y); b.cible = p ? p.id : null; }
+  // Mi-vie : la phase 2 commence dès qu'il a fini son attaque en cours
+  if (!b.furie && b.hp <= b.max * g.furie.seuil && (b.st === 'galop' || b.st === 'trot')) dechainer(P, b, g);
+  const x = b.x, y = b.y;
   avancer(P, b, g, p, dt);
+  b.trace += hyp(b.x - x, b.y - y);
   if (ETATS[b.st].contact) P.contactBoss(b, g.degatsContact * b.mult);
+  ruer(P, b, g, dt);
   b.tm -= dt * (b.st === 'galop' && b.lent > 0 ? 0.6 : 1);
   ETATS[b.st].pas(P, b, g, p, dt, b.tm <= 0);
-  if (b.st !== 'arc' && b.st !== 'tir') b.vise = b.face;
+  if (!VISEE.has(b.st)) b.vise = b.face;
 }
 
 /** Zones annoncées au sol (format décrit dans gladiateurs.js, traitsVus) */
 export function annoncesCentaure(P) {
   const b = P.boss;
   if (!b || b.k !== 'centaure' || b.dead > 0) return [];
-  const g = conf(P), o = { id: 'b', x: r1(b.x), y: r1(b.y), a: r2(b.face), k: r2(b.td > 0 ? cl(1 - b.tm / b.td, 0, 1) : 1), v: b.vr };
+  const g = conf(P), o = { id: 'b', x: r1(b.x), y: r1(b.y), a: r2(b.face), k: r2(b.td > 0 ? cl(1 - b.tm / b.td, 0, 1) : 1), v: b.vr }, l = [];
+  const visee = (max, w, c) => l.push({ ...o, f: 'l', a: r2(b.vise), l: Math.round(Math.min(max, distanceLibre(b.x, b.y, b.vise, 0, P.arene))), w, c });
   switch (b.st) {
-    case 'hache': return [{ ...o, f: 'c', l: g.hache.rayon }];
-    case 'tournoie': return [{ ...o, f: 'c', l: g.hache.rayon, k: 1, v: 1 }];
-    case 'elan': case 'ruee': return [{ ...o, f: 'l', l: Math.round(hyp(b.tx - b.x, b.ty - b.y) + b.r), w: b.r * 2, k: b.st === 'ruee' ? 1 : o.k }];
-    case 'arc': case 'tir': return [{ ...o, f: 'l', a: r2(b.vise), l: Math.round(distanceLibre(b.x, b.y, b.vise, 0, P.arene)), w: 8, c: 1 }];
+    case 'hache': l.push({ ...o, f: 'c', l: g.hache.rayon }); break;
+    case 'tournoie': l.push({ ...o, f: 'c', l: g.hache.rayon, k: 1, v: 1 }); break;
+    case 'elan': case 'ruee': l.push({ ...o, f: 'l', l: Math.round(hyp(b.tx - b.x, b.ty - b.y) + b.r), w: b.r * 2, k: b.st === 'ruee' ? 1 : o.k }); break;
+    case 'arc': case 'tir': if (!b.voile) visee(1e9, 8, 1); break;      // dans son nuage, rien n'annonce ses flèches qu'un éclat
+    case 'arme': visee(1e9, g.jet.trait.rayon * 2); break;
+    case 'moulinet': visee(g.lasso.trait.portee, g.lasso.trait.rayon * 2); break;
   }
-  return [];
+  // La hache en vol : ce qu'il lui reste à parcourir, jusqu'au mur puis jusqu'à lui
+  for (const a of P.traits) if (a.k === 'hache') { const q = a.retour ? b : { x: a.bx, y: a.by }; l.push({ id: 'h' + a.retour, f: 'l', x: r1(a.x), y: r1(a.y), a: r2(vers(a, q)), l: Math.round(hyp(q.x - a.x, q.y - a.y)), w: a.r * 2, k: 1, v: 1 }); }
+  if (b.ruade > 0) l.push({ id: 'br', f: 's', x: o.x, y: o.y, a: r2(norme(b.face + Math.PI)), l: g.ruade.rayon, o: g.ruade.angle, k: r2(1 - b.ruade / g.ruade.preparation), v: b.ruade < 0.16 ? 1 : 0 });
+  return l;
 }

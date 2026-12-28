@@ -1,7 +1,7 @@
 // Visite guidée du niveau 4 dans Chrome headless : l'amphithéâtre, les trois gladiateurs, puis chaque attaque du centaure,
 // avec une capture par étape (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO, ETAPES (ex. « 05,06 »),
-// PARTIES (« abc » par défaut ; a : arène et gladiateurs, b : galop et double hache, c : arc, ruée, tour de la piste et fin — on peut les lancer en parallèle).
+// PARTIES (« abcd » par défaut ; a : arène et gladiateurs, b : galop et double hache, c : arc, ruée, tour de la piste et fin, d : ruade, lasso, nuage de sable, hache lancée et phase 2 — on peut les lancer en parallèle).
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
@@ -15,9 +15,10 @@ const nav = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr
 const p = await nav.newPage(); await p.setViewport({ width: Number(process.env.LARGEUR || 1280), height: Number(process.env.HAUTEUR || 720) });
 let erreurs = 0;
 p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message); });
-p.on('console', m => { if (m.type() === 'error' || m.type() === 'warn') { erreurs++; console.log(m.type(), m.text()); } });
+let factice = false;      // allié ajouté côté serveur seulement : le salon ne lui a pas donné de couleur
+p.on('console', m => { if (factice && m.text().includes("'color' parameter")) return; if (m.type() === 'error' || m.type() === 'warn') { erreurs++; console.log(m.type(), m.text()); } });
 const pause = ms => new Promise(r => setTimeout(r, ms));
-const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abc').includes(l);
+const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcd').includes(l);
 const photo = async nom => { if (voulues && !voulues.includes(nom.slice(0, 2))) return; await p.screenshot({ path: `${DOSSIER}/n4_${nom}.png` }); console.log('capture', nom); };
 
 await p.evaluateOnNewDocument(perso => localStorage.setItem('deeper-profil', JSON.stringify({ id: 'essai', nom: 'Essai', perso, choix: [], pouvoirs: [], niveau: 1, episode: 4 })), process.env.PERSO || 'archer');
@@ -51,6 +52,20 @@ if (partie('b')) {
 await libre(); for (const n of ['15', '16', '17']) { await photo(n + '_galop'); await pause(170); }
 await attaque('hache', 480, 380); await pause(420); await photo('18_hache_sort'); await pause(330); await photo('19_hache_prete'); while (b.st !== 'tournoie') await pause(3); for (const n of ['20', '21', '22']) { await pause(180); await photo(n + '_tournoie'); }
 while (b.st !== 'trot') await pause(5); await pause(500); await photo('23_souffle'); await pause(180); await photo('24_souffle');
+}
+if (partie('d')) {
+const quand = async f => { while (!f()) await pause(3); };
+// Ruade : le joueur reste collé derrière lui
+await libre(); Object.assign(b, { st: 'trot', tm: 99, td: 99, ruadeCd: 0 }); const suivre = setInterval(() => { Object.assign(j, { x: b.x - Math.cos(b.face) * 66, y: b.y - Math.sin(b.face) * 66 }); }, 8);
+await quand(() => b.ruade > 0); await pause(260); await photo('41_ruade_annonce'); await quand(() => !(b.ruade > 0)); clearInterval(suivre); await pause(130); await photo('42_ruade'); await pause(160); await photo('43_ruade_projete');
+// Lasso, seul puis avec un allié au bout de la corde
+await attaque('lasso', 480, 430); await pause(620); await photo('44_moulinet'); await quand(() => P.traits.length); await pause(120); await photo('45_lasso_vole'); await quand(() => j.prise); await pause(500); await photo('46_traine'); await pause(900); await photo('47_traine');
+factice = true; P.ajouterJoueur('allie', 'Allié', { perso: 'mage', niveau: 1, choix: [] }); const a2 = P.joueurs.get('allie'); a2.lv = { fait: true }; P.placer(a2, 1); a2.etat = 'ok'; a2.hp = a2.st.pvMax; const tenir = setInterval(() => { a2.hp = a2.st.pvMax; }, 20);
+await quand(() => !j.prise); await attaque('lasso', 300, 480); Object.assign(a2, { x: 520, y: 400, repit: 0 }); b.cible = 'allie'; while (!a2.prise) { b.cible = 'allie'; await pause(3); } await pause(700); await photo('48_allie_traine');
+clearInterval(tenir); P.retirerJoueur('allie');
+await attaque('sable', 480, 330); await pause(900); await photo('49_nuage'); await pause(900); await photo('50_nuage'); await quand(() => b.st === 'tir' && b.vr); await pause(140); await photo('51_eclat'); await quand(() => P.traits.length); await pause(60); await photo('52_fleche_voilee'); await pause(170); await photo('53_fleche_sort');
+await attaque('jet', 480, 400); P.nuages = []; await pause(620); await photo('54_hache_armee'); await quand(() => P.traits.length); await pause(170); await photo('55_hache_vole'); await quand(() => P.traits[0]?.retour); await pause(330); await photo('56_hache_revient'); await quand(() => b.st === 'trot'); await photo('57_rattrapee');
+await libre(); b.hp = b.max * 0.5; await quand(() => b.st === 'cri'); await pause(450); await photo('58_phase2'); await pause(700); await photo('59_phase2'); P.spawnT = 99; await attaque('ruee', 700, 280, 250, 280); await quand(() => b.st === 'tir'); await pause(420); await photo('60_combo'); await quand(() => b.st === 'elan' && b.vr); await photo('61_phase2_couloir'); await attaque('hache', 480, 300); await pause(500); await photo('62_phase2_hache');
 }
 if (partie('c')) {
 await attaque('arc', 480, 430); await pause(550); await photo('25_arc'); while (b.st !== 'tir') await pause(3); await pause(200); await photo('26_vise'); await pause(230); await photo('27_vise'); while (!P.traits.length) await pause(3); await pause(110); await photo('28_fleche'); await pause(300); await photo('29_tir');

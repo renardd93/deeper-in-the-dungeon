@@ -51,7 +51,7 @@ export function stepMaree(P, dt) {
 export const noye = (P, x, y) => !!P.eau && dansEau(x, y, P.eau.n, P.arene);
 
 // ---------- prises ----------
-/** @param par 'noye' ou 'tentacule' ; o : le monstre ou la tentacule qui tient ; g : { dps, duree, debat } */
+/** @param par 'noye', 'tentacule' ou 'corde' (lasso du centaure) ; o : le monstre, la tentacule ou la corde qui tient ; g : { dps, duree, debat } */
 export function saisir(P, j, par, o, g, mult) {
   j.prise = { par, o, t: g.duree, force: g.debat, max: g.debat, dps: g.degatsParSeconde * mult, repit: g.repit };
   j.roll = j.charge = j.kx = j.ky = 0;
@@ -67,9 +67,9 @@ export function lacher(P, j) {
   P.ev.push({ k: 'lache', id: j.id, x: r1(j.x), y: r1(j.y) });
 }
 
-// Appui sur la touche de roulade
+// Appui sur la touche de roulade. Contre le lasso du centaure, sans effet tant qu'un allié libre peut venir couper la corde
 export function seDegager(P, j) {
-  if (!j.prise) return;
+  if (!j.prise || j.prise.par === 'corde' && P.joueursActifs().some(a => a !== j && !a.prise)) return;
   P.ev.push({ k: 'degage', id: j.id, x: r1(j.x), y: r1(j.y) });
   if (--j.prise.force <= 0) lacher(P, j);
 }
@@ -79,7 +79,7 @@ export function stepPrises(P, dt) {
     const q = j.prise;
     if (!q) continue;
     const o = q.o;
-    const tenu = q.par === 'noye' ? P.mobs.includes(o) && o.hp > 0 && hyp(o.x - j.x, o.y - j.y) < o.r + j.r + LACHE : P.tentacules.includes(o) && o.hp > 0;
+    const tenu = q.par === 'noye' ? P.mobs.includes(o) && o.hp > 0 && hyp(o.x - j.x, o.y - j.y) < o.r + j.r + LACHE : q.par === 'corde' ? !!P.boss && P.boss.corde === o && o.hp > 0 : P.tentacules.includes(o) && o.hp > 0;
     q.t -= dt;
     if (!tenu || q.t <= 0) { lacher(P, j); continue; }
     j.imm = 0.5;      // tenu : ni marche ni esquive, côté navigateur aussi

@@ -100,10 +100,13 @@ const EFFETS = {
   },
 };
 
-/** de : celui qui tire (monstre ou boss) ; c : { vitesse, portee, rayon, degats… } ; avant : distance entre lui et le départ du tir */
-export function lancerTrait(P, k, de, ang, avant, c, mult) {
+/**
+ * de : celui qui tire (monstre ou boss) ; c : { vitesse, portee, rayon, degats… } ; avant : distance entre lui et le départ du tir.
+ * plus : effet(P, j, a), sur le joueur touché, s'il n'est pas dans EFFETS ; pas(P, a, dt), pour un vol qui n'est pas droit : il fait tout, et rend vrai à la fin
+ */
+export function lancerTrait(P, k, de, ang, avant, c, mult, plus) {
   const C = Math.cos(ang), S = Math.sin(ang);
-  P.traits.push({ id: P.nid++, k, x: de.x + C * avant, y: de.y + S * avant, vx: C * c.vitesse, vy: S * c.vitesse, ang, t: c.portee / c.vitesse, r: c.rayon, degats: c.degats * mult, c, de });
+  P.traits.push({ id: P.nid++, k, x: de.x + C * avant, y: de.y + S * avant, vx: C * c.vitesse, vy: S * c.vitesse, ang, t: c.portee / c.vitesse, r: c.rayon, degats: c.degats * mult, c, de, ...plus });
   P.ev.push({ k: 'lance', q: k, x: r1(de.x + C * avant), y: r1(de.y + S * avant), ang: r2(ang) });
 }
 
@@ -111,6 +114,7 @@ export function stepTraits(P, dt) {
   const ar = P.arene;
   for (let i = P.traits.length - 1; i >= 0; i--) {
     const a = P.traits[i];
+    if (a.pas) { if (a.pas(P, a, dt)) P.traits.splice(i, 1); continue; }
     a.x += a.vx * dt; a.y += a.vy * dt; a.t -= dt;
     let fin = a.t <= 0 || horsMurs(a.x, a.y, ar) || dansPilier(a.x, a.y, ar);
     const de = a.de === P.boss || P.mobs.includes(a.de) ? a.de : null;      // tireur mort entre-temps : plus personne à ralentir
@@ -119,7 +123,7 @@ export function stepTraits(P, dt) {
     fin = fin || P.parer(a, a.r);
     if (!fin) for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= a.r + j.r || !P.blesserJoueur(j, a.degats, a.x - a.vx * 0.05, a.y - a.vy * 0.05)) continue;
-      EFFETS[a.k]?.(P, j, a);
+      (a.effet || EFFETS[a.k])?.(P, j, a);
       fin = true;
       break;
     }
@@ -151,5 +155,6 @@ export function traitsVus(P, annonces) {
   return {
     tr: P.traits.length ? P.traits.map(a => ({ id: a.id, k: a.k, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })) : undefined,
     an: annonces.length ? annonces : undefined,
+    nu: P.nuages.length ? P.nuages.map(n => ({ id: n.id, x: r1(n.x), y: r1(n.y), r: n.r, t: r2(n.t), tt: n.duree })) : undefined,
   };
 }

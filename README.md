@@ -148,6 +148,12 @@ Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui a
 | Double hache | il la dégaine en courant, puis elle fait trois tours autour de lui pendant qu'il poursuit sa cible | sortir du cercle, ou esquiver au passage de la lame |
 | Arc | il tourne à distance et tire quatre flèches (deux de plus par allié), une sur deux anticipe la course de sa cible | changer de direction, ou se cacher derrière une colonne |
 | Accélérations | couloir annoncé, puis il fonce ; deux fois de suite, la seconde préparée plus vite | sortir du couloir quand son bord s'éclaire |
+| Ruade | si un joueur reste derrière lui, il le projette au loin sans ralentir | le frapper de côté, ou s'écarter quand l'arc de cercle apparaît derrière lui |
+| Lasso | il attrape un joueur et le traîne dans le sable | changer de direction, ou se cacher derrière une colonne. Pris : les alliés coupent la corde en la frappant ou en tirant dessus ; sans allié debout, marteler Espace |
+| Nuage de sable | il galope autour de sa cible en soulevant une poussière qui cache ses flèches et leur visée | guetter l'éclat sur sa flèche juste avant le tir, ou sortir du nuage |
+| Hache lancée | elle traverse l'arène, puis revient vers lui où qu'il soit : elle peut frapper deux fois | sortir du couloir, et surveiller celui du retour. Une colonne ou le bouclier d'un paladin la renvoie |
+
+**Phase 2**, à mi-vie : les grilles s'ouvrent, des gladiateurs entrent et les renforts sont plus fréquents. Il souffle moins longtemps, ses flèches se terminent par une ruée, et il fait trois ruées de suite avec des flèches entre elles.
 
 La **parade parfaite** marche contre tous ces coups.
 
