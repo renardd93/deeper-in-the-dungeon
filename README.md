@@ -179,6 +179,7 @@ Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `
 Tous les bruitages sont calculés par le code au chargement de la page : aucun fichier audio, aucune musique. Chaque boss a sa voix, ses préparations d'attaque, ses impacts, sa seconde phase et sa mort ; ses monstres, l'ambiance et l'écho de son arène vont avec.
 Un son vient de la gauche ou de la droite selon sa place à l'écran, et faiblit avec la distance. Un grand coup du boss fait baisser le reste un instant. À terre ou aveuglé par l'encre, tout s'étouffe. Un boss ralenti par une parade parfaite a la voix plus grave.
 Deux attaques restent volontairement sans avertissement sonore : la Matriarche qui retombe du plafond, et le rétiaire qui arme son filet.
+On n'entend que les bruits de son propre personnage (pas, attaques, pouvoirs, coups reçus, chute) : ceux des alliés et des bots sont muets. Les boss, les monstres et le décor s'entendent toujours (`PERSONNAGES` dans `client/js/sons.js`).
 Au niveau 4, les gestes des gladiateurs, les filets, le lasso (sauf quand il tourne) et le début des attaques du centaure sont muets, pour ne pas couvrir le reste (`SILENCES` dans `client/js/sons.js`).
 
 - Les écouter un par un : `http://localhost:3000/?sons` (lien en bas de l'accueil).

@@ -436,7 +436,7 @@ export class Partie {
   exploser(own, x, y, o) {
     const j = this.joueurs.get(own);
     ({ x, y } = borner(x, y, this.arene));
-    this.ev.push({ k: 'boum', x: r1(x), y: r1(y), r: Math.round(o.rayon) });
+    this.ev.push({ k: 'boum', x: r1(x), y: r1(y), r: Math.round(o.rayon), de: own });
     if (j) this.frapper(j, { x, y, portee: o.rayon, degats: o.degats, recul: o.recul, feu: true, souffle: true });
   }
 
@@ -487,7 +487,7 @@ export class Partie {
       if (o.lent) m.lent = o.lent;
       if (o.feu) m.feu = this.flammes(j);
       this.toucheEnnemi(own);
-      this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(a), id: m.id, me: m.melee || undefined });
+      this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(a), id: m.id, me: m.melee || undefined, de: j.id });
     }
     for (const e of this.oeufs) if (e.vol <= 0 && e.hp > 0 && atteint(e, e.id)) { touches++; e.hp -= d; this.toucheEnnemi(own); }
     for (const a of this.joueurs.values()) {
@@ -581,7 +581,7 @@ export class Partie {
       if (f.t <= 0) {
         const x = j.x + Math.cos(j.aim) * p.distance, y = j.y + Math.sin(j.aim) * p.distance;
         j.fracas = null;
-        this.ev.push({ k: 'fracas', x: r1(x), y: r1(y), r: Math.round(p.rayon) });
+        this.ev.push({ k: 'fracas', x: r1(x), y: r1(y), r: Math.round(p.rayon), de: j.id });
         this.frapper(j, { x, y, portee: p.rayon, degats: p.degats, recul: 10, lent: p.lent });
       }
     }
@@ -602,7 +602,7 @@ export class Partie {
     if (!p || j.cds[i] > 0 || j.res < p.cout || j.roll > 0 || j.charge > 0 || j.tourb || j.fracas) return;
     if (p.id === 'charge' && !demarrerCharge(j, j.aim, p.duree, p.vitesse)) return;      // englué : on ne peut pas charger
     const foudre = p.id === 'chaine_eclairs' ? this.viserFoudre(j, p) : null;
-    if (p.id === 'chaine_eclairs' && !foudre) { this.ev.push({ k: 'rate', x: r1(j.x), y: r1(j.y) }); return; }      // rien à portée : le pouvoir reste disponible
+    if (p.id === 'chaine_eclairs' && !foudre) { this.ev.push({ k: 'rate', x: r1(j.x), y: r1(j.y), de: j.id }); return; }      // rien à portée : le pouvoir reste disponible
     j.cds[i] = p.cooldown * j.st.cooldown;
     j.res -= p.cout;
     j.resD = 0.6;
@@ -650,7 +650,7 @@ export class Partie {
         const v = this.pointVise(j, e, Infinity), dist = c => hyp(c.x - v.x, c.y - v.y);
         const c = this.alliesProches(j, p.portee).sort((c1, c2) => dist(c1) - dist(c2))[0] || j;
         c.bouclier = { pv: p.absorbe, max: p.absorbe, t: p.duree };
-        this.ev.push({ k: 'protege', id: c.id, x: r1(c.x), y: r1(c.y) });
+        this.ev.push({ k: 'protege', id: c.id, de: j.id, x: r1(c.x), y: r1(c.y) });
         break;
       }
       case 'marteau_de_lumiere':
@@ -836,8 +836,8 @@ export class Partie {
       a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; a.dist += hyp(a.vx, a.vy) * dt;
       let fin = a.life <= 0;
       const R = a.r || 4, fe = a.feu ? 1 : undefined;      // rayon du projectile ; fe : étincelles de feu à l'écran
-      if (horsMurs(a.x, a.y, ar)) { const q = borner(a.x, a.y, ar); fin = true; this.ev.push({ k: 'spark', x: r1(q.x), y: r1(q.y), fe }); }
-      if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe }); }
+      if (horsMurs(a.x, a.y, ar)) { const q = borner(a.x, a.y, ar); fin = true; this.ev.push({ k: 'spark', x: r1(q.x), y: r1(q.y), fe, de: a.own }); }
+      if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe, de: a.own }); }
       if (!fin && this.parer(a, R)) { this.fleches.splice(i, 1); continue; }      // arrêté par le bouclier du paladin, sans exploser
       if (!fin) for (const m of this.mobs) {
         if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + R || (a.perce && a.perce.has(m.id))) continue;
@@ -854,7 +854,7 @@ export class Partie {
         if (a.lent) m.lent = a.lent;
         m.tueur = a.own; m.melee = null;
         this.toucheEnnemi(a);
-        this.ev.push({ k: 'hit', x: r1(a.x), y: r1(a.y), ang: r2(a.ang), fe });
+        this.ev.push({ k: 'hit', x: r1(a.x), y: r1(a.y), ang: r2(a.ang), fe, de: a.own });
         if (a.perce) a.perce.add(m.id); else { fin = true; break; }
       }
       if (!fin) for (const o of this.oeufs) {
@@ -1237,7 +1237,7 @@ export class Partie {
         vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v), vo: b.voile ? 1 : undefined, ru: b.ruade > 0 ? 1 : undefined, ga: b.garde && gardeVisible(this) ? b.garde : undefined, lx: b.corde ? { j: b.corde.j.id, p: r2(Math.max(0, b.corde.hp / b.corde.max)) } : undefined,      // centaure : direction visée, angle de la hache, vitesse, tir voilé par le sable, ruade, joueur au bout du lasso et solidité de la corde, mirmillon qui le couvre
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
-      z: this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined })),      // k 'm' : météore, 's' : sol consacré (t : temps restant)
+      z: this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })),      // k 'm' : météore, 's' : sol consacré (t : temps restant)
       // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
       o: this.oeufs.map(o => ({ id: o.id, x: r1(o.x), y: r1(o.y), sx: r1(o.sx), sy: r1(o.sy), v: r2(Math.max(0, o.vol)), vt: o.volT, t: r2(o.t) })),
       p: this.jets.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })),

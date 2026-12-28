@@ -20,9 +20,9 @@
       "araignee_touche": 0.7, "araignee_mort": 0.8, "ambiance_matriarche": 0.8
     },
     "pieuvre": {
-      "pieuvre_monte": 0.9, "pieuvre_gerbe": 1, "pieuvre_cri": 1, "pieuvre_gronde": 0.65, "pieuvre_gonfle": 0.75, "pieuvre_crache": 0.85,
-      "pieuvre_plonge": 0.85, "pieuvre_bouillonne": 0.6, "pieuvre_furie": 1.1, "pieuvre_touche": 0.4, "pieuvre_douleur": 0.6, "pieuvre_mort": 1.1,
-      "tentacule_sort": 0.6, "tentacule_verrouille": 0.7, "tentacule_abat": 0.7, "tentacule_claque": 1, "tentacule_balaye": 0.75, "tentacule_jaillit": 0.9,
+      "pieuvre_monte": 0.9, "pieuvre_gerbe": 1, "pieuvre_cri": 1.2, "pieuvre_gronde": 0.65, "pieuvre_gonfle": 0.75, "pieuvre_crache": 0.85,
+      "pieuvre_plonge": 0.85, "pieuvre_bouillonne": 0.6, "pieuvre_furie": 1.7, "pieuvre_touche": 0.4, "pieuvre_mort": 1.3,
+      "tentacule_sort": 0.6, "tentacule_abat": 0.7, "tentacule_claque": 1, "tentacule_balaye": 0.75, "tentacule_jaillit": 0.9,
       "tentacule_touche": 0.45, "tentacule_tranchee": 0.95, "remous": 0.5, "etreinte": 0.9, "encre_tache": 0.8, "noye_sort": 0.7,
       "noye_agrippe": 0.7, "noye_touche": 0.7, "noye_mort": 0.8, "maree_monte": 1.6, "maree_descend": 1.4, "clapotis": 0.45,
       "ambiance_pieuvre": 0.8

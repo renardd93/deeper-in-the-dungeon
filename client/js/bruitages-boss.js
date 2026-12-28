@@ -16,6 +16,12 @@ export const gravats = (al, duree, n, gros = 1) => caler(semer(vide(duree), n, (
   const g = Math.pow(al(), 2) * gros;
   return couches(0.16, [resonne(al, { hz: entre(al, 500, 1900) / (0.5 + g), tenue: 0.012 + 0.02 * g, dur: 0.5, modes: 5, frappe: 0.7, duree: 0.15 }), 0, 0.6], [coup(al, { de: 260 / (0.6 + g), a: 110, tenue: 0.02, claque: 0.8, clair: 2600, duree: 0.12 }), 0, g]);
 }, (i, t) => entre(al, 0.2, 1) * (1 - t / duree * 0.7)));
+/** Claquement de la peau d'un grand tambour : c'est lui qu'on entend sur de petites enceintes */
+const peau = al => resonne(al, { hz: entre(al, 205, 225), tenue: 0.05, dur: 0.5, modes: 6, rapports: [1, 1.59, 2.14, 2.3, 2.65, 2.92], frappe: 0.7, duree: 0.35 });
+/** Coup énorme : tambour, enclume et éclat de cymbale */
+const impact = (al, g = 1) => couches(1.1, [tambour(al, 58, 0.16), 0, 1], [peau(al), 0, 0.8], [saturer(coup(al, { de: 320, a: 82, vite: 0.02, tenue: 0.07, claque: 1.4, clair: 4200, sec: 0.03 }), 3), 0, 0.7], [epee(al, 470, 0.22), 0, 0.35], [caler(gagner(filtrer(bruit(al, 1), 'haut', 2600), chute(0.001, 0.13 + 0.1 * g))), 0, 0.4]);
+/** Glas : grosse cloche, avec son bourdon une octave plus bas */
+const glas = (al, hz) => resonne(al, { hz: hz / 2, tenue: 1.1, dur: 0.85, modes: 9, faux: 0.002, frappe: 0.25, rapports: [1, 2, 2.4, 3, 4, 5, 5.34, 6, 8], duree: 3.4 });
 /** Pièces d'armure qui s'entrechoquent */
 const cliquetis = (al, duree, n, hz = 1300) => caler(semer(vide(duree), n, () => duree * 0.7 * al(), () => resonne(al, { hz: hz * entre(al, 0.7, 1.7), tenue: entre(al, 0.02, 0.06), dur: 0.75, modes: 7, duree: 0.25 }), () => entre(al, 0.3, 1)));
 /** Tremblement de terre */
@@ -176,7 +182,7 @@ function ploc(al) { return couches(0.16, [coup(al, { de: 340, a: 120, vite: 0.02
 function carapace(al, k = 1) { return couches(0.2, [resonne(al, { hz: 420 * k * entre(al, 0.85, 1.2), tenue: 0.016, dur: 0.55, modes: 6, frappe: 1, duree: 0.15 }), 0, 1], [soie(al, 0.06, 90), 0.004, 0.6], [coup(al, { de: 260 * k, a: 100 * k, tenue: 0.03, claque: 0.7 }), 0, 0.7]); }
 function goutte(al) { return couches(0.2, [bulle(al, entre(al, 900, 2100), 0.09, 0.35), 0.004, 1], [crepite(al), 0, 0.3]); }
 
-// ---------- Engloutisseuse : plaintes graves sous l'eau, gerbes et tentacules ----------
+// ---------- Engloutisseuse : rugissements, plaintes graves sous l'eau, gerbes et tentacules ----------
 function mugir(al, { duree, hz, force, ouvre, eau = 0.35, chant = 0.4 }) {
   const f = (a, b) => t => a + (b - a) * ouvre(t), va = ondule(al, 3.2);
   let p = 0;
@@ -185,16 +191,31 @@ function mugir(al, { duree, hz, force, ouvre, eau = 0.35, chant = 0.4 }) {
   const plainte = onde(duree, t => { p += hz(t) * 5.02 * (1 + 0.05 * va() + 0.012 * Math.sin(TOUR * 5.5 * t)) / 44100; return (Math.sin(TOUR * p) + 0.45 * Math.sin(TOUR * 2 * p) + 0.2 * Math.sin(TOUR * 3 * p)) * force(t); });
   return tuyau(couches(duree, [grave, 0, 1], [caler(plainte), 0, chant], [bulles(al, duree, Math.round(26 * duree), [120, 620]), 0, eau]), 15.5, 0.38, 0.6);
 }
+/**
+ * Rugissement de monstre marin : trois gorges désaccordées dont chaque battement tombe au hasard. Rien n'y est régulier, sinon on entend
+ * un moteur (retour d'Eymeric). hz : hauteur ; ouvre : gueule de 0 à 1 ; eau : gargouillis
+ */
+function hurler(al, { duree, hz, force, ouvre, eau = 0.3 }) {
+  const f = (a, b) => t => a + (b - a) * ouvre(t), v = ondule(al, 11), l = [1, 1.41, 2.13].map(k => ({ k, p: al(), j: 1, a: 1 }));
+  const src = onde(duree, t => {
+    let y = 0, g = 0;
+    for (const c of l) { c.p += hz(t) * c.k * c.j / 44100; if (c.p >= 1) { c.p -= 1; c.j = entre(al, 0.6, 1.55); c.a = entre(al, 0.25, 1); } y += (1 - 2 * c.p) * c.a; g += c.a * (1 - c.p); }
+    return (y * 0.6 + (al() * 2 - 1) * g * 0.9) * (0.75 + 0.25 * v());
+  }), x = vide(duree + 0.5);
+  for (const [h, q, g] of [[f(260, 560), 2.6, 1], [f(640, 1250), 3.2, 1], [f(1700, 2700), 3, 0.7]]) ajouter(x, filtrer(src.slice(), 'bande', h, q), 0, g);
+  saturer(gagner(caler(x), t => (t < duree ? force(t) : 0)), 3.2);
+  ajouter(x, bulles(al, duree, Math.round(30 * duree), [180, 900]), 0, eau);
+  return caler(filtrer(tuyau(tuyau(x, 61, 0.38, 0.45), 97, 0.3, 0.5), 'haut', 90));      // l'écho de la caverne
+}
 /** Lanière de chair mouillée qui fend l'air */
 const fouet = (al, duree, haut = 1300) => couches(duree, [souffle(al, { duree, hz: courbe([0, 180], [duree * 0.7, haut], [duree, haut * 0.5]), q: 1, forme: cloche(duree, 0.72, 1.5) }), 0, 1], [bulles(al, duree, Math.round(duree * 24), [500, 1900]), 0, 0.12]);
 
 const pieuvre = {
   pieuvre_monte: s(BO, 1, al => couches(1.75, [seisme(al, 1.7, courbe([0, 0], [1.5, 1], [1.7, 0.2])), 0, 0.8], [bulles(al, 1.7, 130, [110, 900], () => Math.sqrt(al())), 0, 0.8], [mugir(al, { duree: 1.6, hz: courbe([0, 34], [1.6, 58]), force: courbe([0, 0], [1.4, 1], [1.6, 0]), ouvre: () => 0.1 }), 0.05, 0.7])),
   pieuvre_gerbe: s(BO, 2, al => couches(2.1, [eclabousse(al, { duree: 2, taille: 1.7, clair: 6000, forme: chute(0.03, 0.42), gouttes: 150 }), 0, 1], [ecrasement(al, 1.1, 0.8), 0, 0.6], [gagner(filtrer(bruit(al, 1.6), 'haut', 2500), t => cloche(1.6, 0.35, 1.5)(t)), 0.3, 0.14]), FORT),
-  pieuvre_cri: s(BO, 1, al => mugir(al, { duree: 2.5, hz: courbe([0, 44], [0.5, 84], [1.2, 98], [2.5, 40]), force: courbe([0, 0], [0.3, 1], [1.6, 0.8], [2.5, 0]), ouvre: courbe([0, 0], [0.6, 1], [2.5, 0.1]) }), FORT),
+  pieuvre_cri: s(BO, 1, al => couches(3, [hurler(al, { duree: 2.2, hz: courbe([0, 90], [0.3, 175], [1.1, 190], [2.2, 85]), force: courbe([0, 0], [0.07, 1], [1.4, 0.9], [2.2, 0]), ouvre: courbe([0, 0.1], [0.3, 1], [1.4, 0.85], [2.2, 0.1]) }), 0, 1], [impact(al, 0.6), 0, 0.45], [eclabousse(al, { duree: 1.4, taille: 1, clair: 5000 }), 0.05, 0.35]), FORT),
   pieuvre_gronde: s(BO, 3, (al, i) => mugir(al, { duree: 1.5, hz: courbe([0, 46 + i * 6], [0.6, 56 + i * 7], [1.5, 38]), force: cloche(1.5, 0.4, 1), ouvre: cloche(1.5, 0.4, 1), chant: 0.55 })),
   tentacule_sort: s(BO, 3, al => couches(0.8, [eclabousse(al, { duree: 0.75, taille: 0.7, clair: 4600 }), 0, 1], [fouet(al, 0.5, 800), 0.03, 0.6], [glaire(al, 0.4, 9, [150, 700]), 0.05, 0.3])),
-  tentacule_verrouille: s(BO, 2, al => couches(0.4, [grince(al, { duree: 0.34, rythme: courbe([0, 55], [0.34, 150]), caisse: [260, 610, 1300], q: 9, forme: courbe([0, 0.2], [0.28, 1], [0.34, 0]) }), 0, 1], [glaire(al, 0.3, 6, [200, 700]), 0, 0.4])),
   tentacule_abat: s(BO, 3, al => fouet(al, 0.26, 2100)),
   tentacule_claque: s(BO, 3, al => couches(1.1, [coup(al, { de: 230, a: 48, vite: 0.03, tenue: 0.13, claque: 1, clair: 3600, sec: 0.02 }), 0, 1], [gagner(filtrer(bruit(al, 0.2), 'bande', 1500, 0.7), chute(0.001, 0.025)), 0, 0.9], [eclabousse(al, { duree: 0.9, taille: 0.8, clair: 5200 }), 0.02, 0.6], [gravats(al, 0.6, 9, 0.8), 0.06, 0.2]), FORT),
   tentacule_balaye: s(BO, 1, al => boucler(couches(1.7, [gagner(filtrer(bruit(al, 1.7, 'rose'), 'bande', t => 520 + 260 * Math.sin(TOUR * 2.5 * t), 1.1), t => 0.6 + 0.4 * Math.sin(TOUR * 2.5 * t)), 0, 1], [bulles(al, 1.7, 34, [350, 1800]), 0, 0.3], [seisme(al, 1.7, () => 1), 0, 0.35]), 0.3), BOUCLE),
@@ -206,12 +227,27 @@ const pieuvre = {
   encre_tache: s(EN, 3, al => couches(0.4, [ploc(al), 0, 0.9], [glaire(al, 0.33, 9, [200, 1000]), 0.01, 0.9])),
   pieuvre_plonge: s(BO, 1, al => couches(1.3, [eclabousse(al, { duree: 0.9, taille: 1.3, clair: 3600 }), 0, 1], [bulles(al, 1.2, 90, [90, 600], () => al() * al()), 0.1, 0.9], [filtrer(mugir(al, { duree: 1, hz: courbe([0, 80], [1, 34]), force: chute(0.05, 0.35), ouvre: courbe([0, 0.6], [1, 0]) }), 'bas', courbe([0, 1600], [1, 220])), 0, 0.6])),
   pieuvre_bouillonne: s(BO, 1, al => boucler(couches(2.6, [seisme(al, 2.6, () => 1), 0, 0.8], [bulles(al, 2.6, 240, [90, 800]), 0, 1], [gagner(filtrer(bruit(al, 2.6, 'rose'), 'bas', 1500), balance(al, 9)), 0, 0.4]), 0.3), BOUCLE),
-  pieuvre_furie: s(BO, 1, al => couches(3, [mugir(al, { duree: 2.5, hz: courbe([0, 60], [0.35, 118], [1.4, 128], [2.5, 44]), force: courbe([0, 0], [0.12, 1], [1.7, 0.9], [2.5, 0]), ouvre: courbe([0, 0.3], [0.3, 1], [1.7, 1], [2.5, 0.1]), chant: 0.6 }), 0, 1], [seisme(al, 2.8, courbe([0, 0], [0.4, 1], [2.8, 0])), 0, 0.7], [eclabousse(al, { duree: 2, taille: 1.5, clair: 4600, forme: cloche(2, 0.3, 1), gouttes: 90 }), 0.1, 0.4]), FORT),
+  pieuvre_furie: s(BO, 1, al => {      // plus lente et plus lourde que celle du centaure : quatre coups de cuivres saturés, le rugissement, et la vague qui monte
+    const x = vide(4.6), sec = d => courbe([0, 0], [0.008, 1], [d * 0.75, 0.85], [d, 0]), A = [82.4, 123.5, 164.8, 246.9, 329.6], B = [87.3, 130.8, 174.6, 261.6, 349.2], C = [98, 146.8, 196, 293.7, 392];
+    for (const [notes, t, d, g] of [[A, 0, 0.75, 1], [B, 0.95, 0.75, 1], [C, 1.9, 0.6, 1], [[...A, 493.9, 659.3], 2.65, 1.5, 1.15]]) {
+      ajouter(x, fanfare(al, notes, d + 0.05, sec(d), { rage: 4, clair: 4600 }), t, 1.5 * g); ajouter(x, impact(al, g), t, 0.85 * g);
+      ajouter(x, eclabousse(al, { duree: 0.9, taille: 1.4, clair: 5200 }), t, 0.5 * g);
+    }
+    for (const [t, g] of [[0.55, 0.6], [0.75, 0.7], [1.5, 0.6], [1.7, 0.75], [2.25, 0.65], [2.38, 0.75], [2.51, 0.9]]) { ajouter(x, tambour(al, 72, 0.08), t, g * 0.7); ajouter(x, peau(al), t, g * 0.7); }
+    ajouter(x, hurler(al, { duree: 1.6, hz: courbe([0, 110], [0.25, 200], [1.6, 120]), force: courbe([0, 0], [0.06, 1], [1.1, 0.8], [1.6, 0]), ouvre: courbe([0, 0.2], [0.25, 1], [1.6, 0.4]) }), 0.05, 0.9);
+    ajouter(x, hurler(al, { duree: 1.5, hz: courbe([0, 130], [0.2, 215], [1.5, 95]), force: courbe([0, 0], [0.05, 1], [1, 0.8], [1.5, 0]), ouvre: courbe([0, 0.3], [0.2, 1], [1.5, 0.2]) }), 2.7, 0.9);
+    ajouter(x, gagner(filtrer(bruit(al, 2.6), 'bande', courbe([0, 500], [2.6, 3200]), 0.7), courbe([0, 0], [2.5, 1], [2.6, 0])), 0.05, 0.35);      // la vague
+    return saturer(caler(x), 2.8);
+  }, FORT),
   pieuvre_touche: s(BO, 4, al => chair(al, 1)),
-  pieuvre_douleur: s(BO, 3, (al, i) => mugir(al, { duree: 0.6, hz: courbe([0, 88 + i * 9], [0.1, 112 + i * 9], [0.6, 56]), force: cloche(0.6, 0.2, 1), ouvre: cloche(0.6, 0.2, 1) })),
   tentacule_touche: s(BO, 4, al => chair(al, 1.35)),
   tentacule_tranchee: s(BO, 2, al => couches(1.1, [souffle(al, { duree: 0.16, hz: courbe([0, 1500], [0.16, 4200]), q: 1.4 }), 0, 0.6], [chair(al, 0.8), 0.05, 1], [glaire(al, 0.7, 28, [130, 900]), 0.08, 0.8], [mugir(al, { duree: 0.85, hz: courbe([0, 120], [0.12, 142], [0.85, 62]), force: cloche(0.85, 0.2, 1), ouvre: cloche(0.85, 0.2, 1), chant: 0.6 }), 0.08, 0.8]), FORT),
-  pieuvre_mort: s(BO, 1, al => couches(4.6, [mugir(al, { duree: 3.4, hz: courbe([0, 118], [0.5, 126], [1.6, 82], [3.4, 24]), force: courbe([0, 0.4], [0.1, 1], [1.8, 0.8], [3.4, 0]), ouvre: courbe([0, 0.8], [0.5, 1], [3.4, 0]), chant: 0.7 }), 0, 1], [bulles(al, 3.4, 230, [80, 700], () => 0.15 + 0.85 * al()), 0.8, 0.7], [eclabousse(al, { duree: 1.8, taille: 1.6, clair: 4200, gouttes: 100 }), 2.3, 0.8]), FORT),
+  pieuvre_mort: s(BO, 1, al => {      // le coup fatal, un dernier rugissement qui se brise, puis la masse s'effondre dans l'eau et coule
+    const casse = ondule(al, 7), r = hurler(al, { duree: 1.9, hz: courbe([0, 210], [0.3, 180], [1.9, 70]), force: t => courbe([0, 0.5], [0.04, 1], [0.9, 0.85], [1.9, 0])(t) * (t < 0.7 ? 1 : 0.55 + 0.45 * Math.sign(casse())), ouvre: courbe([0, 1], [0.9, 0.7], [1.9, 0]), eau: 0.5 });
+    return couches(5, [impact(al, 1), 0, 0.9], [r, 0, 1.7],
+      [ecrasement(al, 1.4, 1.1), 1.75, 0.7], [eclabousse(al, { duree: 2.2, taille: 1.8, clair: 5600, forme: chute(0.03, 0.5), gouttes: 160 }), 1.78, 1], [impact(al, 1), 1.75, 0.35],
+      [bulles(al, 2.6, 170, [110, 900], k => k * k), 2.2, 0.6], [filtrer(eclabousse(al, { duree: 1.6, taille: 1, clair: 2600 }), 'bas', 1800), 2.7, 0.35], [glas(al, 123.5), 1.8, 0.35]);
+  }, FORT),
 
   maree_monte: s(AM, 1, al => couches(3.6, [gagner(filtrer(bruit(al, 3.5, 'rose'), 'bas', courbe([0, 350], [2.6, 2600], [3.5, 900])), courbe([0, 0], [0.5, 0.5], [2.6, 1], [3.5, 0])), 0, 1], [bulles(al, 3.3, 170, [130, 1100]), 0.1, 0.6], [seisme(al, 3.4, courbe([0, 0], [0.4, 1], [3.4, 0])), 0, 0.6])),
   maree_descend: s(AM, 1, al => couches(2.9, [gagner(filtrer(bruit(al, 2.8, 'rose'), 'bande', courbe([0, 1300], [2.8, 380]), 0.9), courbe([0, 0], [0.4, 1], [2, 0.7], [2.8, 0])), 0, 0.9], [bulles(al, 2.8, 150, [170, 900], k => 0.2 + 0.8 * al()), 0, 0.9], [grince(al, { duree: 1.1, rythme: courbe([0, 24], [1.1, 60]), caisse: [210, 480, 900], q: 7 }), 1.7, 0.35])),
@@ -258,13 +294,6 @@ function foule(al, { duree, force, sens = 1, claps = 0, n = 40 }) {
   return x;
 }
 const hampe = al => resonne(al, { hz: 520, tenue: 0.018, dur: 0.4, modes: 4, rapports: [1, 2.76, 5.4, 8.9], duree: 0.12 });
-
-/** Claquement de la peau d'un grand tambour : c'est lui qu'on entend sur de petites enceintes */
-const peau = al => resonne(al, { hz: entre(al, 205, 225), tenue: 0.05, dur: 0.5, modes: 6, rapports: [1, 1.59, 2.14, 2.3, 2.65, 2.92], frappe: 0.7, duree: 0.35 });
-/** Coup énorme : tambour, enclume et éclat de cymbale */
-const impact = (al, g = 1) => couches(1.1, [tambour(al, 58, 0.16), 0, 1], [peau(al), 0, 0.8], [saturer(coup(al, { de: 320, a: 82, vite: 0.02, tenue: 0.07, claque: 1.4, clair: 4200, sec: 0.03 }), 3), 0, 0.7], [epee(al, 470, 0.22), 0, 0.35], [caler(gagner(filtrer(bruit(al, 1), 'haut', 2600), chute(0.001, 0.13 + 0.1 * g))), 0, 0.4]);
-/** Glas : grosse cloche, avec son bourdon une octave plus bas */
-const glas = (al, hz) => resonne(al, { hz: hz / 2, tenue: 1.1, dur: 0.85, modes: 9, faux: 0.002, frappe: 0.25, rapports: [1, 2, 2.4, 3, 4, 5, 5.34, 6, 8], duree: 3.4 });
 
 const centaure = {
   sabot: s(BO, 6, sabotSable),

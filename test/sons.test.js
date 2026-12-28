@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { hasard, finir, salle } from '../client/js/synthese.js';
 import { BRUITAGES, SALLES } from '../client/js/bruitages.js';
-import { ARENES, ETATS, BOUCLES, TENTACULES, EVENEMENTS, SILENCES } from '../client/js/sons.js';
+import { ARENES, ETATS, BOUCLES, TENTACULES, EVENEMENTS, SILENCES, PERSONNAGES, estMien } from '../client/js/sons.js';
 import { chargerDonnees } from '../server/donnees.js';
 
 const lire = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -36,7 +36,7 @@ test('chaque son demandé par le moteur existe', () => {
   const cites = [...source.matchAll(/(?:jouer|tenir|S\.la)\('([a-z_]+)'/g)].map(m => m[1]);
   assert.ok(cites.length > 60);
   for (const nom of [...cites.filter(n => !n.endsWith('_')), ...[ETATS, BOUCLES].flatMap(t => Object.values(t).flatMap(Object.values)), ...Object.values(TENTACULES)]) assert.ok(RECETTES[nom], nom);
-  for (const g of Object.values(ARENES)) for (const n of ['ambiance_' + g, ...['_touche', '_douleur', '_furie', '_mort'].map(s => g + s)]) assert.ok(RECETTES[n] || ['gardien_furie', 'centaure_douleur'].includes(n), n);
+  for (const g of Object.values(ARENES)) for (const n of ['ambiance_' + g, ...['_touche', '_douleur', '_furie', '_mort'].map(s => g + s)]) assert.ok(RECETTES[n] || ['gardien_furie', 'pieuvre_douleur', 'centaure_douleur'].includes(n), n);
   for (const g of ['squelette', 'araignee', 'noye', 'gladiateur']) for (const s of ['_touche', '_mort']) assert.ok(RECETTES[g + s], g + s);
 });
 
@@ -64,6 +64,15 @@ test('chaque pouvoir s\'entend, et rien n\'annonce les attaques surprises', () =
   for (const p of Object.keys(chargerDonnees().pouvoirs.pouvoirs)) assert.ok(zones[p] ? RECETTES[zones[p]] : demandes({ k: 'pouvoir', p }).length, p);
   assert.equal(ETATS.matriarche.chute, undefined);      // elle retombe du plafond sans prévenir
   assert.equal(ETATS.matriarche.plafond, undefined);
+});
+
+test('on n\'entend que son propre personnage', () => {
+  for (const [k, champs] of Object.entries(PERSONNAGES)) { assert.ok(EVENEMENTS[k], k); for (const c of champs) { assert.ok(estMien({ k, [c]: 'moi' }, 'moi'), k); assert.ok(!estMien({ k, [c]: 'autre' }, 'moi'), k); } }
+  assert.ok(estMien({ k: 'protege', id: 'autre', de: 'moi' }, 'moi'));      // le paladin entend le bouclier qu'il donne
+  assert.ok(!estMien({ k: 'hit', id: 'm1', me: 'autre', de: 'autre' }, 'moi'));
+  // Tout ce que le serveur annonce au sujet d'un joueur dit de qui il s'agit
+  const serveur = readdirSync(new URL('../server', import.meta.url)).map(f => lire('server/' + f)).join('\n');
+  for (const [k, champs] of Object.entries(PERSONNAGES)) { const l = [...serveur.matchAll(new RegExp(`ev\\.push\\(\\{ k: '${k}'[^\\n]*`, 'g'))]; assert.ok(l.length, k); for (const [m] of l) assert.ok(champs.some(c => m.includes(c + ': ')) || m.includes('m.x - o.x'), m); }      // sauf l'explosion d'un squelette, qui n'est à personne
 });
 
 test('chaque arène du jeu a ses sons et son écho', () => {

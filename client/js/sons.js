@@ -26,20 +26,29 @@ export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_
 
 // Événements volontairement muets. Niveau 4 : Eymeric a retiré ces sons, l'arène était trop bruyante
 // (« hache » : la double hache s'entend déjà à chaque passage de la lame)
-export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape'];
+// (« shoot », « coup », « roll », « tp » : les gestes du joueur local s'entendent sans attendre le serveur, voir geste ; ceux des autres sont muets)
+export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp'];
+
+/**
+ * Événements d'un personnage : on n'entend que ceux du sien, à la demande d'Eymeric. Valeur : les champs qui disent à qui il est.
+ * Sans aucun de ces champs, on ne sait pas de qui il vient, et on le joue.
+ */
+export const PERSONNAGES = {
+  spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
+  soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'],
+};
+export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
+// Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
+const PARTAGES = ['hit', 'pdown', 'degage'];
 
 // ---------- événements du serveur ----------
-// Chaque ligne : (e, S) → S.la(nom, options) joue à l'endroit de l'événement ; S.lieu : boss de l'arène ; S.mien : l'événement est au joueur local
+// Chaque ligne : (e, S) → S.la(nom, options) joue à l'endroit de l'événement ; S.lieu : boss de l'arène ; S.mien : il vient du personnage du joueur local (voir PERSONNAGES)
 const POUVOIRS = {
   volee: 'volee', fleche_percante: 'fleche_percante', fleche_glacante: 'fleche_glacante', pluie_de_fleches: 'pluie_de_fleches', tourbillon: 'tourbillon', charge: 'charge', fracas: 'fracas_elan',
   cri_de_guerre: 'cri_de_guerre', boule_de_feu: 'boule_de_feu', sol_consacre: 'sol_consacre', marteau_de_lumiere: 'marteau_de_lumiere', defi: 'defi',
 };      // les autres pouvoirs ont leur propre événement (nova, foudre, protege) ou leur zone au sol (météore)
 export const EVENEMENTS = {
   // joueurs
-  shoot: (e, S) => { if (!S.mien) S.la(S.perso(e.id) === 'mage' ? 'tir_feu' : 'tir_arc'); },
-  coup: (e, S) => { if (!S.mien) S.la(S.perso(e.id) === 'paladin' ? 'coup_marteau' : 'coup_hache'); },
-  roll: (e, S) => { if (!S.mien) S.la(S.perso(e.id) === 'paladin' ? 'charge_bouclier' : 'roulade'); },
-  tp: (e, S) => { if (!S.mien) S.la('teleportation'); },
   spark: (e, S) => S.la(e.fe ? 'feu_mur' : 'fleche_mur'),
   pouvoir: (e, S) => { if (POUVOIRS[e.p]) S.la(POUVOIRS[e.p]); },
   fracas: (e, S) => S.la('fracas'),
@@ -50,7 +59,7 @@ export const EVENEMENTS = {
   parfait: (e, S) => S.la('parade_parfaite', { varie: 0 }),
   phit: (e, S) => S.la('joueur_touche', { ecart: 0.12 }),
   ami: (e, S) => S.la('joueur_touche', { vol: 0.5 }),
-  pdown: (e, S) => { S.la('joueur_tombe'); if (S.lieu === 'centaure') S.jouer('foule_plaint', { ecart: 2 }); },
+  pdown: (e, S) => { if (S.mien) S.la('joueur_tombe'); if (S.lieu === 'centaure') S.jouer('foule_plaint', { ecart: 2 }); },
   pdie: (e, S) => S.la('joueur_meurt'),
   releve: (e, S) => S.la('joueur_releve'),
   soin: (e, S) => S.la('soin', { ecart: 0.6 }),
@@ -64,7 +73,7 @@ export const EVENEMENTS = {
     if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort' }[S.lieu]);
     if (S.lieu === 'centaure') S.jouer('foule_acclame', { retard: 0.5 }); else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit' }[S.lieu]);
   },
-  hit: (e, S) => { S.la(S.monstre + '_touche'); if (e.id !== undefined) S.la('coup_porte'); },
+  hit: (e, S) => { S.la(S.monstre + '_touche'); if (e.id !== undefined && (e.de || e.me) && S.mien) S.la('coup_porte'); },      // sans auteur : l'explosion d'un squelette
   mobdie: (e, S) => { S.la(S.monstre + '_mort'); if (S.lieu === 'centaure') S.jouer('foule_acclame', { vol: 0.45, ecart: 4 }); },
   amorce: (e, S) => S.la('meche'),
   explose: (e, S) => S.la('explosion'),
@@ -100,7 +109,7 @@ export const EVENEMENTS = {
   tache: (e, S) => S.la('encre_tache'),
   maree: (e, S) => { if (e.st === 'monte') S.jouer('maree_monte'); if (e.st === 'descend') S.jouer('maree_descend'); },
   agrippe: (e, S) => S.la(S.lieu === 'centaure' ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
-  degage: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_coup' : 'pas_eau', { vol: 1.5 }),
+  degage: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_coup' : S.mien ? 'pas_eau' : '', { vol: 1.5 }),
   lache: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_casse' : 'tentacule_sort', { vol: 0.8 }),
   // Centaure et gladiateurs (voir aussi SILENCES)
   bloque: (e, S) => S.la('bouclier_bloque'),
@@ -130,7 +139,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
   const banque = new Map(), echos = {}, abonnes = new Set(), joues = {};
   let ctx = null, N = null, atelier = null, demande = '', lieu = '', tempo = 1, numero = 0, panne = false;
   let oreille = { x: 480, y: 320 }, dernierE = null, boss = {};
-  const boucles = new Map(), persos = new Map(), marches = new Map(), suivis = { te: new Map(), z: new Map(), m: new Map() };
+  const boucles = new Map(), marches = new Map(), suivis = { te: new Map(), z: new Map(), m: new Map() };
 
   // ---------- préparation ----------
   function recevoir({ data: m }) {
@@ -241,12 +250,12 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
   const S = {
     jouer, mien: false, get lieu() { return lieu; }, get boss() { return boss; }, get monstre() { return MONSTRES[lieu]; }, ici: null,
     la: (nom, o) => nom && jouer(nom, { x: S.ici.x, y: S.ici.y, ...o }),
-    perso: id => persos.get(id),
     serre: e => (dernierE?.te || []).some(T => T.k === 'etreinte' && hyp(T.x - e.x, T.y - e.y) < 60),      // tenu par un tentacule plutôt que par un noyé
   };
   function evenement(e, moi) {
     if (!actif() || !EVENEMENTS[e.k]) return;
-    S.mien = e.id !== undefined && e.id === moi; S.ici = e;
+    S.mien = estMien(e, moi); S.ici = e;
+    if (!S.mien && !PARTAGES.includes(e.k)) return;
     EVENEMENTS[e.k](e, S);
   }
   /** Attaque ou esquive du joueur local, au moment où il la fait */
@@ -289,7 +298,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     B.vr = b.vr;
     // Il se plaint quand il a perdu assez de vie d'un coup
     B.perdu += Math.max(0, B.hp - b.hp); B.hp = b.hp; B.plainte -= dt;
-    if (B.perdu > b.hm * 0.045 && B.plainte <= 0) { B.perdu = 0; B.plainte = 3; if (b.k !== 'centaure') jouer(b.k + '_douleur', o); }      // le centaure, lui, encaisse en silence : Eymeric a retiré ce son
+    if (B.perdu > b.hm * 0.045 && B.plainte <= 0) { B.perdu = 0; B.plainte = 3; if (b.k === 'gardien' || b.k === 'matriarche') jouer(b.k + '_douleur', o); }      // la pieuvre et le centaure encaissent en silence : Eymeric a retiré ces sons
     if (b.k === 'gardien') { if (!(b.z > 0)) marcher('boss', b, b.st === 'charge' ? 66 : 46, () => jouer('gardien_pas', { ...o, vol: b.st === 'charge' ? 1.5 : 1 })); }
     if (b.k === 'matriarche') {
       if (b.st === 'plafond' || b.st === 'chute') tenir('matriarche_plafond', 'plafond');      // sans position, et jusqu'à l'impact : rien ne dit où ni quand elle tombe
@@ -319,7 +328,6 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     dernierE = E;
     const me = E.j.find(j => j.id === moi), eau = E.ea ? E.ea.n : 0;
     if (me) oreille = { x: me.x, y: me.y };
-    for (const j of E.j) persos.set(j.id, j.p);
     if (!actif()) return;
     // Aveuglé par l'encre ou à terre : tout s'étouffe
     N.monde.frequency.setTargetAtTime(me && me.e !== 'ok' ? 1500 : me?.en > 0 ? 750 : 20000, ctx.currentTime, 0.12);
@@ -329,17 +337,17 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     if (me && me.e === 'ok' && me.hp < me.hm * 0.3) tenir('coeur', 'coeur', { vol: cl(1.25 - me.hp / me.hm * 2.5, 0.5, 1.2), vitesse: cl(1.35 - me.hp / me.hm, 1, 1.3) });
 
     suivreBoss(E.b, E, dt);
-    // Pas des joueurs, selon le sol
-    for (const j of E.j) if (j.mv && j.e === 'ok' && !(j.ro > 0) && !j.pr && !j.co) marcher('j' + j.id, j, 36, () => jouer(lieu === 'centaure' ? 'pas_sable' : eau > 0 && mouille(j.x, j.y, eau) ? 'pas_eau' : 'pas_pierre', { x: j.x, y: j.y, vol: j.id === moi ? 1 : 0.6, max: 6 }));
+    // Pas du joueur local, selon le sol
+    for (const j of E.j) if (j.id === moi && j.mv && j.e === 'ok' && !(j.ro > 0) && !j.pr && !j.co) marcher('j' + j.id, j, 36, () => jouer(lieu === 'centaure' ? 'pas_sable' : eau > 0 && mouille(j.x, j.y, eau) ? 'pas_eau' : 'pas_pierre', { x: j.x, y: j.y, max: 6 }));
     // Coups des monstres (les gladiateurs ont leur événement)
     suivre(suivis.m, E.m, m => (m.at > 0 ? 1 : 0), (m, a) => { if (m.at > 0 && a === 0 && lieu !== 'centaure') jouer({ gardien: 'squelette_frappe', matriarche: 'araignee_frappe', pieuvre: 'noye_agrippe' }[lieu], { x: m.x, y: m.y, vol: lieu === 'pieuvre' ? 0.6 : 1 }); });
     // Zones au sol : météore qui tombe, pluie de flèches
-    suivre(suivis.z, E.z, z => (z.d > 0 ? 1 : 0), z => { if (z.k === 'm' && z.d > 0) jouer('meteore', { x: z.x, y: z.y, varie: 0, vitesse: 0.9 / (z.dt || 0.9) }); if (!z.k && !(z.d > 0)) jouer('pluie_tombe', { x: z.x, y: z.y }); });
+    suivre(suivis.z, E.z, z => (z.d > 0 ? 1 : 0), z => { if (z.de !== undefined && z.de !== moi) return; if (z.k === 'm' && z.d > 0) jouer('meteore', { x: z.x, y: z.y, varie: 0, vitesse: 0.9 / (z.dt || 0.9) }); if (!z.k && !(z.d > 0)) jouer('pluie_tombe', { x: z.x, y: z.y }); });
     // Nappe de poison la plus proche
     let n = null, nd = 1e9; for (const o of E.n || []) if (o.k === 'poison' && !(o.v > 0)) { const d = hyp(o.x - oreille.x, o.y - oreille.y); if (d < nd) { nd = d; n = o; } }
     if (n) tenir('poison', 'poison', { x: n.x, y: n.y, fondu: 0.3 });
     // Tentacules
-    suivre(suivis.te, E.te, T => T.st + (T.v ? '!' : ''), (T, a) => { const q = { x: T.x, y: T.y }; if (T.v && a && !a.endsWith('!')) jouer('tentacule_verrouille', q); if (TENTACULES[T.st] && !(a || '').startsWith(T.st)) jouer(TENTACULES[T.st], q); });
+    suivre(suivis.te, E.te, T => T.st, (T, a) => { const q = { x: T.x, y: T.y }; if (TENTACULES[T.st]) jouer(TENTACULES[T.st], q); });
     for (const T of E.te || []) { if (T.st === 'tourne') tenir('tentacule_balaye', 'te' + T.id, { x: T.x, y: T.y }); if (T.st === 'remous') tenir('remous', 'te' + T.id, { x: T.x, y: T.y }); }
     // Hache en vol, joueur traîné au lasso
     for (const q of E.tr || []) if (q.k === 'hache') tenir('hache_vol', 'hache', { x: q.x, y: q.y, fondu: 0.04 });
