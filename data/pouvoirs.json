@@ -1,4 +1,8 @@
 {
+  "parade": {
+    "fenetre": 0.2, "vitesse": 0.3, "duree": 2, "dureeBoss": 1.5,
+    "ressource": { "archer": 40, "barbare": 40, "mage": 45, "paladin": 40 }
+  },
   "passifs": {
     "oeil_de_faucon": { "nom": "Œil de faucon", "description": "Les flèches qui ont parcouru plus de 300 px infligent 30 % de dégâts en plus.", "distance": 300, "bonus": 0.3 },
     "rage": { "nom": "Rage", "description": "Plus il est blessé, plus il frappe fort : jusqu'à 50 % de dégâts en plus.", "bonus": 0.5 },

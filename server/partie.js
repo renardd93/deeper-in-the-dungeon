@@ -2,6 +2,7 @@
 // Reprend la logique de combat de la maquette (squelettes, Gardien, flèches) en multijoueur.
 // L'archer tire des flèches et le mage des projectiles de feu (stepFleches) ; le barbare et le paladin frappent au corps à corps (frapper).
 // Les protections du paladin (soins, bouclier sacré, aura, parade de face) sont regroupées dans une section à part.
+// La parade parfaite (esquive au dernier moment : ennemi ralenti, ressource rendue) a aussi sa section ; réglages dans data/pouvoirs.json.
 // Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
 
 import { cl, hyp, areneDe, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
@@ -67,6 +68,7 @@ export class Partie {
       boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0, cocon: null, salve: -9, debat: false,
       rollCd: 0, charge: 0, chargeV: 0, chargeP: null, coup: 0, tourb: null, fracas: null,      // corps à corps (barbare)
       bouclier: null, aura: 0,      // protections reçues d'un paladin
+      parade: null,      // esquive qui vient de partir : { t (temps restant pour qu'elle soit parfaite), x, y (point de départ), gain }
     };
     this.joueurs.set(id, j);
     this.recalculer(j);
@@ -98,8 +100,8 @@ export class Partie {
     this.recalculer(j);
   }
 
-  // Coupe les attaques en cours du barbare (à terre, emballé, nouvel épisode)
-  interrompre(j) { j.charge = j.coup = 0; j.chargeP = j.tourb = j.fracas = null; }
+  // Coupe les attaques en cours du barbare et la parade (à terre, emballé, nouvel épisode)
+  interrompre(j) { j.charge = j.coup = 0; j.chargeP = j.tourb = j.fracas = j.parade = null; }
 
   entree(id, e) {
     const j = this.joueurs.get(id);
@@ -243,6 +245,45 @@ export class Partie {
   // Part des dégâts qui passe l'armure, celle de l'aura d'un paladin comprise
   armure(j) { return 100 / (100 + Math.max(0, j.st.armure + j.aura)); }
 
+  // ---------- parade parfaite ----------
+  /**
+   * À appeler quand un coup ennemi porte. Si le joueur a lancé son esquive juste avant, et que le coup l'aurait touché là où
+   * il se tenait (ou, avec corps, le traverse pendant l'esquive), l'ennemi est ralenti. La ressource n'est rendue qu'une fois par esquive.
+   * @param c       ennemi à ralentir (monstre ou boss)
+   * @param touche  dit si le coup atteint un point { x, y }
+   * @returns vrai si le coup est paré
+   */
+  parfaite(j, c, touche, corps = true) {
+    const q = j.parade, R = this.d.pouvoirs.parade;
+    if (!q || j.etat !== 'ok' || (j.inv > 0 && !q.gain) || !(touche(q) || corps && touche(j))) return false;      // déjà intouchable : il ne risquait rien
+    if (c) c.fige = Math.max(c.fige, c === this.boss ? R.dureeBoss : R.duree);
+    if (q.gain) return true;
+    q.gain = true;
+    const avant = j.res;
+    j.res = Math.min(j.st.ressourceMax, j.res + R.ressource[j.profil.perso || 'archer']);
+    j.rollCd = 0;      // barbare : sa roulade est prête à resservir
+    if (j.st.garde) j.inv = Math.max(j.inv, j.roll);      // paladin : sa charge le protège alors de tous les côtés, jusqu'au bout
+    this.ev.push({ k: 'parfait', me: j.id, id: j.id, x: r1(j.x), y: r1(j.y), g: Math.round(j.res - avant), ex: c ? r1(c.x) : undefined, ey: c ? r1(c.y) : undefined });
+    return true;
+  }
+
+  // Coup d'un monstre prêt à frapper, dans le vide laissé par un joueur qui vient d'esquiver (p : sa cible, à la distance d)
+  coupEsquive(m, s, p, d, defi) {
+    for (const j of this.joueurs.values()) {
+      const q = j.parade;
+      if (!q || defi && defi !== j || j !== p && hyp(q.x - m.x, q.y - m.y) > d) continue;      // il visait quelqu'un d'autre
+      if (this.parfaite(j, m, o => hyp(o.x - m.x, o.y - m.y) < m.r + j.r + s.portee, false)) { m.cd = s.cadence; m.atk = 0.25; }
+    }
+  }
+
+  // Contact avec un boss qui marche
+  contactBoss(b, degats) {
+    for (const j of this.joueurs.values()) {
+      const touche = o => hyp(o.x - b.x, o.y - b.y) < b.r + j.r + 6;
+      if (!this.parfaite(j, b, touche, false) && j.etat === 'ok' && touche(j)) this.blesserJoueur(j, degats, b.x, b.y);
+    }
+  }
+
   // ---------- protections du paladin ----------
   alliesProches(j, rayon) { return this.joueursActifs().filter(a => a !== j && hyp(a.x - j.x, a.y - j.y) <= rayon); }
 
@@ -309,7 +350,10 @@ export class Partie {
 
   impact(x, y, r, d) {
     this.ev.push({ k: 'slam', x: r1(x), y: r1(y), r });
-    for (const j of this.joueurs.values()) if (hyp(j.x - x, j.y - y) < r + j.r) { this.blesserJoueur(j, d, x, y); ouvrirCocon(this, j); }     // le choc éventre un cocon
+    for (const j of this.joueurs.values()) {
+      const dedans = o => hyp(o.x - x, o.y - y) < r + j.r;
+      if (!this.parfaite(j, this.boss, dedans) && dedans(j)) { this.blesserJoueur(j, d, x, y); ouvrirCocon(this, j); }     // le choc éventre un cocon
+    }
     for (const m of this.mobs) if (hyp(m.x - x, m.y - y) < r + m.r) { m.hp -= 40; m.hurt = 0.15; }
   }
 
@@ -625,6 +669,7 @@ export class Partie {
     this.stepAura();
     for (const j of this.joueurs.values()) {
       if (j.bouclier && (j.bouclier.t -= dt) <= 0) j.bouclier = null;
+      if (j.parade && (j.parade.t -= dt) < 1e-6) j.parade = null;
       for (const [k, b] of Object.entries(j.boosts)) {
         if (b.t > 0) { b.t -= dt; if (b.t <= 0) { delete j.boosts[k]; this.recalculer(j); } }
       }
@@ -677,6 +722,7 @@ export class Partie {
         if (j.cocon) { j.relDemande = false; if (appui) seDebattre(this, j); continue; }      // ni tir, ni pouvoir, ni objet
         if (j.evRoll) {
           j.evRoll = 0;
+          j.parade = { t: this.d.pouvoirs.parade.fenetre, x: px, y: py, gain: false };
           if (j.st.teleport) { x0 += j.x - px; y0 += j.y - py; this.ev.push({ k: 'tp', id: j.id, x0: r1(px), y0: r1(py), x: r1(j.x), y: r1(j.y) }); }      // un saut n'est pas de la vitesse
           else this.ev.push({ k: 'roll', id: j.id, x: r1(j.x), y: r1(j.y) });
         }
@@ -828,7 +874,7 @@ export class Partie {
 
   ajouterMob(type, x, y, mult = 1) {
     const s = this.d.episodes.monstres[type], pv = s.pv * mult;
-    const m = { id: this.nid++, k: type, x, y, r: s.rayon, hp: pv, max: pv, cd: 0.8, atk: 0, hurt: 0, face: 0, lent: 0, sacre: 0, defi: null, ph: this.rnd(0, 6.28) };
+    const m = { id: this.nid++, k: type, x, y, r: s.rayon, hp: pv, max: pv, cd: 0.8, atk: 0, hurt: 0, face: 0, lent: 0, fige: 0, sacre: 0, defi: null, ph: this.rnd(0, 6.28) };
     this.mobs.push(m);
     return m;
   }
@@ -838,7 +884,7 @@ export class Partie {
     if (c.boss.id === 'matriarche') return creerMatriarche(this, c, pv);
     const g = this.d.episodes.monstres.gardien, CENTRE = this.arene.centre;
     this.boss = { k: 'gardien', x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
-      hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult };
+      hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult };
     this.phase = 'boss'; this.phaseT = 0; this.spawnT = c.boss.renforts.intervalle;
     this.ev.push({ k: 'spawn', x: CENTRE.x, y: CENTRE.y, big: 1 }, { k: 'phase', phase: 'boss' });
     // Un joueur qui se trouve au centre à ce moment-là a le temps de s'écarter
@@ -871,24 +917,30 @@ export class Partie {
         if (s.nuage && this.phase !== 'victoire') this.nuage(m.x, m.y, s.nuage, mult);
         continue;
       }
-      m.cd -= dt; m.atk -= dt; m.hurt -= dt; m.lent -= dt; m.sacre -= dt;
-      const p = this.defiePar(m, dt) || this.plusProche(m.x, m.y);
+      m.hurt -= dt; m.lent -= dt; m.fige -= dt; m.sacre -= dt;
+      const pas = dt * this.rythme(m);      // après une parade parfaite, le temps ralentit pour lui : marche et coups
+      m.cd -= pas; m.atk -= pas;
+      const defi = this.defiePar(m, dt), p = defi || this.plusProche(m.x, m.y);
       if (!p) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
       m.face = Math.atan2(dy, dx);
       const v = s.vitesse * (m.lent > 0 ? 0.45 : 1);
       // Les araignées courent en zigzag tant qu'elles sont loin (plus dures à viser)
       if (s.zigzag && d > 70) m.face += Math.sin(this.temps * 5 + m.ph) * s.zigzag;
-      if (d > m.r + p.r + 4 && m.hurt <= 0) { m.x += Math.cos(m.face) * v * dt; m.y += Math.sin(m.face) * v * dt; }
+      if (d > m.r + p.r + 4 && m.hurt <= 0) { m.x += Math.cos(m.face) * v * pas; m.y += Math.sin(m.face) * v * pas; }
       const ecart = s.rayon * 2 + 2;
       for (const o of this.mobs) if (o !== m) {
         const ex = m.x - o.x, ey = m.y - o.y, e = hyp(ex, ey);
         if (e < ecart && e > 0) { m.x += ex / e * (ecart - e) * 0.5; m.y += ey / e * (ecart - e) * 0.5; }
       }
       collision(m, ar);
+      if (m.cd <= 0) this.coupEsquive(m, s, p, d, defi);
       if (d < m.r + p.r + s.portee && m.cd <= 0) { m.cd = s.cadence; m.atk = 0.25; this.blesserJoueur(p, s.degats * mult, m.x, m.y); }
     }
   }
+
+  // Vitesse à laquelle le temps passe pour un ennemi : réduite après une parade parfaite
+  rythme(c) { return c.fige > 0 ? this.d.pouvoirs.parade.vitesse : 1; }
 
   // Défi du paladin : tant qu'il dure et que le paladin est debout, le monstre ou le boss ne vise que lui
   defiePar(c, dt) {
@@ -903,11 +955,12 @@ export class Partie {
   stepBoss(dt) {
     const b = this.boss;
     if (!b) return;
-    b.hurt -= dt; b.lent -= dt; b.sacre -= dt;
+    b.hurt -= dt; b.lent -= dt; b.fige -= dt; b.sacre -= dt;
     if (b.dead > 0) { b.dead = Math.max(0.01, b.dead - dt); return; }      // un boss vaincu le reste jusqu'à l'épisode suivant
     if (b.z < 30) { this.bruler(b, dt); if (b.hp <= 0) return this.tuerBoss(); }
     const defi = this.defiePar(b, dt);
     if (defi) b.cible = defi.id;
+    dt *= this.rythme(b);      // après une parade parfaite : marche, préparations et récupération durent plus longtemps
     if (b.k === 'matriarche') return stepMatriarche(this, b, dt);
     const g = this.d.episodes.monstres.gardien;
     const lent = b.lent > 0 ? 0.6 : 1;
@@ -920,7 +973,7 @@ export class Partie {
         if (!p) break;
         b.face = tourner(b.face, Math.atan2(dy, dx), dt * 3);
         if (d > b.r + p.r + 6) { b.x += Math.cos(b.face) * g.vitesse * lent * dt; b.y += Math.sin(b.face) * g.vitesse * lent * dt; }
-        for (const j of this.joueurs.values()) if (j.etat === 'ok' && hyp(j.x - b.x, j.y - b.y) < b.r + j.r + 6) this.blesserJoueur(j, g.degatsContact * b.mult, b.x, b.y);
+        this.contactBoss(b, g.degatsContact * b.mult);
         b.tm -= dt * lent;
         if (b.tm <= 0) {
           const proche = this.plusProche(b.x, b.y), dp = proche ? hyp(proche.x - b.x, proche.y - b.y) : 1e9;
@@ -972,9 +1025,9 @@ export class Partie {
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura
         bo: j.bouclier ? Math.max(1, Math.ceil(j.bouclier.pv)) : 0, au: j.aura ? 1 : 0, ra: this.passif(j) === 'aura_sacree' ? this.d.pouvoirs.passifs.aura_sacree.rayon : 0,
       })),
-      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0 })),
+      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined })),      // ra : ralenti par une parade parfaite (rythme)
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
-        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0 },
+        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined })),      // k 'm' : météore, 's' : sol consacré (t : temps restant)
       // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison

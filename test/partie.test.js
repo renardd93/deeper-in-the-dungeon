@@ -667,7 +667,7 @@ test('paladin : la charge arrête de face jets, flèches et boules de feu ; aill
   const c = d.personnages.paladin.roulade;
   const essai = (ang, quoi) => {
     const { P, j, a } = paladins(2); Object.assign(j, { x: 480, y: 280 }); Object.assign(a, { x: 850, y: 450 });
-    agir(P, 1, { roll: true, mx: 1 }); assert.ok(j.roll > 0 && j.res <= 100 - c.cout);
+    agir(P, 1, { roll: true, mx: 1 }); assert.ok(j.roll > 0 && j.res <= 100 - c.cout); j.parade = null;      // hors parade parfaite, testée à part
     const x = j.x + Math.cos(ang) * 60, y = j.y + Math.sin(ang) * 60, cote = Math.abs(ang) > 1 ? c.vitesse : 0, v = { x, y, vx: cote - Math.cos(ang) * 580, vy: -Math.sin(ang) * 580, ang: ang + Math.PI };      // de côté : le tir suit sa course
     if (quoi === 'jet') P.jets.push({ id: 1, ...v, mult: 1, salve: 1 });
     else P.fleches.push({ id: 1, ...v, life: 1, dist: 0, r: 4, own: 'j1', dmg: 12, k: 'n', perce: null, boum: quoi === 'boum' ? { rayon: 65, degats: 2, recul: 10 } : null });
@@ -787,4 +787,91 @@ test('nid : plus haut que la salle du Gardien, et on peut marcher et tirer jusqu
     P.step(DT); assert.equal(P.fleches.length, 1); for (let i = 0; i < 4; i++) P.step(DT); assert.equal(P.fleches.length, 0);
   }
   for (const z of ARENES.nid.toiles) assert.ok(z.y - z.r > M.y0 - 30 && z.y + z.r < M.y1 + 40);
+});
+
+// ---------- parade parfaite ----------
+const PAR = d.pouvoirs.parade, PERSOS = Object.keys(d.personnages);
+function duel(perso, opts = {}, n = 1) {
+  const P = new Partie(d, { alea: () => 0.5, ...opts });
+  for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : perso, niveau: 1, choix: [] });
+  for (const j of P.joueurs.values()) j.lv.fait = true;
+  P.step(DT); P.aSpawner = 99; P.spawnT = 1e9;
+  for (const j of P.joueurs.values()) j.inv = 0;
+  const j = P.joueurs.get('j0'); Object.assign(j, { x: 400, y: 300, res: 50 });
+  return { P, j, a: P.joueurs.get('j1') };
+}
+const parfaites = P => P.ev.filter(e => e.k === 'parfait');
+const ticks = s => Math.round(s * 30);
+
+test('parade parfaite : esquiver juste avant le coup ralentit le monstre et rend de la ressource, pour chaque personnage', () => {
+  for (const perso of PERSOS) for (const k of ['squelette', 'araignee', 'venimeuse']) {
+    const { P, j } = duel(perso), s = d.episodes.monstres[k], hp = j.hp; j.st.regenRessource = 0;
+    const m = P.ajouterMob(k, 400 - s.rayon - j.r - 5, 300); m.cd = 0.1;
+    agir(P, 1, { roll: true, mx: 1 }); agir(P, 5);
+    const [e] = parfaites(P); assert.ok(e, `${perso} contre ${k}`); assert.equal(parfaites(P).length, 1);
+    assert.equal(j.hp, hp); assert.ok(m.fige > PAR.dureeBoss); assert.ok(m.cd > s.cadence * 0.8, 'le coup est parti dans le vide');
+    presque(j.res, Math.min(j.st.ressourceMax, 50 - j.st.rouladeCout + PAR.ressource[perso])); assert.equal(e.g, PAR.ressource[perso]);
+    assert.equal(j.rollCd, 0, 'roulade rechargée'); assert.equal(P.instantane().m[0].ra, PAR.vitesse);
+  }
+});
+
+test('parade parfaite : trop tôt, trop tard, déjà intouchable ou hors de portée, l\'esquive reste une simple esquive', () => {
+  const essai = (cd, avant = () => {}, x = 372) => { const { P, j } = duel('archer'); const m = P.ajouterMob('squelette', x, 300); m.cd = cd; avant(j, P); agir(P, 1, { roll: true, mx: 1 }); agir(P, 12); return { n: parfaites(P).length, m, j }; };
+  assert.equal(essai(0.1).n, 1);
+  assert.equal(essai(PAR.fenetre + 0.1).n, 0, 'trop tôt'); assert.equal(essai(0.1).m.fige > 0, true);
+  assert.equal(essai(0.1, j => { j.inv = 0.6; }).n, 0, 'déjà intouchable');
+  assert.equal(essai(0, () => {}, 330).n, 0, 'trop loin');
+  const { P, j } = duel('archer'); P.ajouterMob('squelette', 372, 300).cd = 0; agir(P, 1); assert.ok(j.hp < 100); agir(P, 1, { roll: true, mx: 1 }); agir(P, 8);
+  assert.equal(parfaites(P).length, 0, 'trop tard : le coup a porté');
+});
+
+test('parade parfaite : le temps passe au ralenti pour l\'ennemi seul, puis reprend', () => {
+  const { P, j } = duel('archer'); j.inv = 1e9; const [m, o] = [270, 330].map(y => P.ajouterMob('squelette', 600, y));
+  m.fige = 1; m.cd = o.cd = 5; Object.assign(j, { x: 100, y: 300 });
+  agir(P, 15); presque((600 - m.x) / (600 - o.x), PAR.vitesse); presque((5 - m.cd) / (5 - o.cd), PAR.vitesse);
+  agir(P, 16); const x = m.x, xo = o.x; agir(P, 10); assert.ok(Math.abs((x - m.x) - (xo - o.x)) < 0.5, 'vitesse retrouvée');
+});
+
+test('parade parfaite : saut, tourbillon et contact du Gardien, chute de la Matriarche ; le boss est ralenti', () => {
+  for (const perso of PERSOS) {
+    for (const st of ['leap', 'swind', 'contact', 'chute']) {
+      const ep = st === 'chute' ? 2 : 1, { P, j } = duel(perso, { episode: ep }), hp = j.hp;
+      P.creerBoss(P.confEpisode(), 1); P.spawnT = 1e9; j.inv = 0; const b = P.boss;
+      if (st === 'contact') Object.assign(b, { x: 400 - b.r - j.r - 10, y: 300, st: 'walk', tm: 9, face: 0 });
+      else Object.assign(b, { x: 380, y: 300, z: 0, st, tm: 0.1, td: 0.3, sx: 380, sy: 300, tx: 380, ty: 300, ar: 95 });
+      agir(P, 1, { roll: true, mx: 1 }); agir(P, 5);
+      assert.equal(parfaites(P).length, 1, `${perso}, ${st}`); assert.equal(j.hp, hp, `${perso}, ${st}`);
+      assert.ok(b.fige > 1); assert.equal(P.instantane().b.ra, PAR.vitesse);
+      if (st !== 'contact') { const tm = b.tm; assert.equal(b.st, 'rec'); agir(P, 3); presque(tm - b.tm, 0.1 * PAR.vitesse); }
+    }
+  }
+});
+
+test('parade parfaite : jets de toile, de face comme de dos ; toile et nuage si l\'esquive en fait sortir', () => {
+  for (const perso of PERSOS) for (const sens of [1, -1]) {
+    const { P, j } = duel(perso, { episode: 2 }), hp = j.hp; Object.assign(j, { x: 440, y: 470 });
+    P.creerBoss(P.confEpisode(), 1); Object.assign(P.boss, { x: 800, y: 100, z: 0, st: 'rec', tm: 9 });
+    P.jets.push({ id: 1, x: 440 - 70, y: 470, vx: 580, vy: 0, ang: 0, mult: 1, salve: 1 });
+    agir(P, 1, { roll: true, mx: sens }); agir(P, 20);
+    assert.equal(parfaites(P).length, 1, `${perso} ${sens}`); assert.equal(j.hp, hp); assert.ok(j.imm <= 0); assert.ok(P.boss.fige > 0); assert.equal(P.jets.length, 0, 'le jet est défait');
+  }
+  for (const k of ['toile', 'poison']) for (const [dx, n] of [[-60, 1], [0, 0]]) {      // parti du bord : dehors ; parti du milieu : encore dedans
+    const { P, j } = duel('archer', { episode: 2 }); Object.assign(j, { x: 440, y: 470 });
+    P.creerBoss(P.confEpisode(), 1); Object.assign(P.boss, { x: 800, y: 100, z: 0, st: 'rec', tm: 9 });
+    P.nappes.push({ id: 1, k, x: 440 + dx, y: 470, sx: 0, sy: 0, r: 130, vol: 0.1, volT: 0.5, t: 7, duree: 7, ralenti: 0, dps: 0 });
+    agir(P, 1, { roll: true, mx: 1 }); agir(P, 5); assert.equal(parfaites(P).length, n, k + dx);
+  }
+});
+
+test('parade parfaite : une seule récompense par esquive, tous les attaquants ralentis, rien contre le tir ami', () => {
+  const { P, j, a } = duel('archer', {}, 2); Object.assign(a, { x: 850, y: 100 });
+  const l = [[372, 300], [400, 272], [400, 328]].map(([x, y]) => { const m = P.ajouterMob('squelette', x, y); m.cd = 0.05; return m; });
+  agir(P, 1, { roll: true, mx: 1 }); agir(P, 5);
+  assert.equal(parfaites(P).length, 1); assert.ok(l.every(m => m.fige > 0)); presque(j.res, 50 - 25 + PAR.ressource.archer);
+  // Un monstre qui frappe l'allié d'à côté n'est pas détourné par l'esquive
+  P.mobs = []; P.ev = []; agir(P, 30); Object.assign(j, { x: 400, y: 300, res: 100, inv: 0 }); Object.assign(a, { x: 400, y: 345, inv: 0 });
+  P.ajouterMob('squelette', 400, 326).cd = 0.05; const hp = a.hp; agir(P, 1, { roll: true, mx: 1 }); agir(P, 5); assert.ok(a.hp < hp); assert.equal(parfaites(P).length, 0);
+  P.mobs = []; agir(P, 30); Object.assign(j, { x: 400, y: 300, res: 100, inv: 0 });
+  P.fleches.push({ id: 9, x: 340, y: 300, vx: 600, vy: 0, ang: 0, life: 1, dist: 0, r: 4, own: 'j1', dmg: 12, k: 'n', perce: null });
+  agir(P, 1, { roll: true, mx: 1 }); agir(P, 5); assert.equal(parfaites(P).length, 0);
 });

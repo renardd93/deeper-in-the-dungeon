@@ -563,6 +563,9 @@ export function creerRendu(scene3d) {
   function burst(type, wx, wy, h, n, v0, v1, u0, u1, l0, l1, s0, s1, gv) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(v0, v1); part(type, tx(wx), h, tz(wy), Math.cos(a) * v, rnd(u0, u1), Math.sin(a) * v, rnd(l0, l1), rnd(s0, s1), gv); } }
   const rings = [];
   function ring(wx, wy, rr, col = 0xffa060) { const m = new T3.Mesh(new T3.RingGeometry(0.85, 1, 48), new T3.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(tx(wx), 0.08, tz(wy)); m.userData = { r: rr / U, l: 0.45, m: 0.45 }; sc.add(m); rings.push(m); }
+  const VIOLET = 0xa070ff;      // parade parfaite, et ennemi qu'elle a ralenti
+  // Éclats qui flottent autour d'un ennemi ralenti par une parade parfaite
+  const fige = (o, dt, n, large, haut) => { if (o.ra && Math.random() < dt * n) part('magic', tx(o.x) + rnd(-large, large), rnd(0.2, haut), tz(o.y) + rnd(-large, large), 0, rnd(0.1, 0.4), 0, rnd(0.5, 0.9), rnd(0.5, 0.9), 0); };
   const flashes = [];
   const fL = new T3.PointLight(0xffb070, 0, 20, 2); fL.position.y = 2; sc.add(fL);
   let secousse = 0;
@@ -600,6 +603,9 @@ export function creerRendu(scene3d) {
         burst('magic', e.x, e.y, 0.2, e.big ? 60 : 24, 0.2, 1.6, 1, 4, 0.6, 1.2, 0.6, 1.1, 1.5);
         if (arene && !e.big) { let best = null, bd = 1e9; for (const h of arene.herses) { const d = Math.hypot(h.g.x - e.x, h.g.y - e.y); if (d < bd) { bd = d; best = h; } } if (best) best.up = 1.6; }
         break;
+      case 'parfait': burst('lumiere', e.x, e.y, 1.1, 14, 2, 6, 0.5, 4, 0.2, 0.5, 0.6, 1.1, -6); burst('magic', e.x, e.y, 0.8, 16, 2, 5, 0.5, 3, 0.3, 0.6, 0.6, 1.1, -3);
+        ring(e.x, e.y, 48, 0xe2ccff); ring(e.x, e.y, 26, VIOLET); flashes.push({ x: e.x, y: e.y, l: 0.2 }); if (e.id === moi) secousse = Math.max(secousse, 4);
+        if (e.ex !== undefined) { burst('magic', e.ex, e.ey, 1.3, 18, 0.5, 2, 0.5, 2.5, 0.4, 0.8, 0.6, 1.1, 0); ring(e.ex, e.ey, 34, VIOLET); } break;
       case 'roll': burst('stone', e.x, e.y, 0.1, 5, 0.5, 1.5, 0.5, 1.5, 0.3, 0.5, 0.4, 0.7, -12); break;
       case 'phit': burst('blood', e.x, e.y, 1, 12, 1.5, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14); if (e.id === moi) secousse = Math.max(secousse, 7);
         { const a = archers.get(e.id); if (a && a.mixer && !occupe(a, 'h')) arJouer(a, 'h', 'Hit', { once: true, fade: 0.04 }); } break;
@@ -748,11 +754,12 @@ export function creerRendu(scene3d) {
       if (m.fe && Math.random() < dt * 16) part(Math.random() < 0.7 ? 'feu' : 'spark', tx(m.x) + rnd(-0.35, 0.35), rnd(0.3, PETITES[m.k] ? 0.7 : 1.7), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
       if (m.sa && Math.random() < dt * 14) part('lumiere', tx(m.x) + rnd(-0.35, 0.35), rnd(0.2, PETITES[m.k] ? 0.6 : 1.5), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
       if (m.df && Math.random() < dt * 7) part('red', tx(m.x) + rnd(-0.15, 0.15), PETITES[m.k] ? 1.1 : 2.3, tz(m.y), 0, 0.6, 0, 0.35, 0.6, 0);      // défié par un paladin
+      fige(m, dt, 16, 0.5, PETITES[m.k] ? 0.9 : 1.9);
       if (PETITES[m.k]) {
         let o = petites.get(m.id);
         if (!o) { o = creerAraignee(m.k, PETITES[m.k]); sc.add(o.gp); petites.set(m.id, o); }
         if (m.k === 'venimeuse' && Math.random() < dt * 9) part('poison', tx(m.x) + rnd(-0.3, 0.3), 0.7, tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.5, 1.2), 0, rnd(0.4, 0.8), 0.5, 0.4);
-        majPetite(o, dt, m, tx(m.x), tz(m.y)); o.peau.emissive.setHex(m.hu ? 0x808080 : m.le ? 0x204060 : 0);
+        majPetite(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); o.peau.emissive.setHex(m.hu ? 0x808080 : m.ra ? 0x4a2a80 : m.le ? 0x204060 : 0);
         continue;
       }
       let o = squelettes.get(m.id);
@@ -760,14 +767,14 @@ export function creerRendu(scene3d) {
       o.position.set(tx(m.x), 0, tz(m.y)); o.rotation.y = -m.f;
       const G = o.userData.G;
       o.userData.eclat = (o.userData.eclat || 0) - dt;
-      if (o.userData.bm) o.userData.bm.emissive.setHex(m.hu || o.userData.eclat > 0 ? 0x808080 : m.le ? 0x204060 : 0);
+      if (o.userData.bm) o.userData.bm.emissive.setHex(m.hu || o.userData.eclat > 0 ? 0x808080 : m.ra ? 0x4a2a80 : m.le ? 0x204060 : 0);
       if (G) {
         const mv = G.px !== null && Math.hypot(m.x - G.px, m.y - G.py) > dt * 20; G.px = m.x; G.py = m.y;
         const busy = G.lock && G.lock.isRunning();
         if (m.at > 0.2 && G.atk <= 0.2) mixJouer(G, 'Attack', { once: true, t0: 0.3, ts: 1.35, fade: 0.05 });
         else if (m.hu && !busy) mixJouer(G, 'Hit', { once: true, fade: 0.04 });
         else if (!busy) mixJouer(G, mv ? 'Walk' : 'Idle', { ts: mv ? 1.5 : 1, fade: 0.2 });
-        G.atk = m.at; G.mixer.update(dt);
+        G.atk = m.at; G.mixer.update(dt * (m.ra || 1));
       }
     }
     for (const id of [...squelettes.keys()]) if (!vm.has(id)) faireTomber(id);
@@ -785,6 +792,7 @@ export function creerRendu(scene3d) {
     // Boss
     if (E.b && E.b.fe && !(E.b.d > 0) && E.b.z < 30 && Math.random() < dt * 30) part('feu', tx(E.b.x) + rnd(-1.4, 1.4), rnd(0.8, 3.4), tz(E.b.y) + rnd(-1.4, 1.4), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     if (E.b && E.b.sa && !(E.b.d > 0) && Math.random() < dt * 26) part('lumiere', tx(E.b.x) + rnd(-1.5, 1.5), rnd(0.3, 2.6), tz(E.b.y) + rnd(-1.5, 1.5), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
+    if (E.b && !(E.b.d > 0) && E.b.z < 30) fige(E.b, dt, 40, 1.8, 3.4);
     const estM = !!E.b && E.b.k === 'matriarche';
     const b = estM ? null : E.b;
     Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
@@ -816,8 +824,8 @@ export function creerRendu(scene3d) {
         if (st === 'walk' && !(G.lock && G.lock.isRunning() && G.cur === 'Roar')) { const mv = Math.hypot(b.x - G.px, b.y - G.py) > dt * 15; mixJouer(G, mv ? 'Walk' : 'Idle', { fade: 0.25, ts: mv ? 1.7 : 1.1 }); }
         G.px = b.x; G.py = b.y;
         if (b.d > 0) Bg.position.y = b.d > 1.3 ? 0 : -(1 - b.d / 1.3) * 5;
-        if (G.mats.Armure) G.mats.Armure.emissive.setHex(b.hu ? 0x603030 : b.le ? 0x203860 : 0);
-        G.mixer.update(dt);
+        if (G.mats.Armure) G.mats.Armure.emissive.setHex(b.hu ? 0x603030 : b.ra ? 0x4a2a80 : b.le ? 0x203860 : 0);
+        G.mixer.update(dt * (b.d > 0 ? 1 : b.ra || 1));
       }
       bL.position.set(tx(b.x), 4.5 + b.z / U, tz(b.y)); bL.intensity = b.d > 0 ? 0 : 1.6; bL.color.setHex(0xff2a1a);
     } else { bL.intensity = 0; if (GD) GD.prev = ''; }
@@ -936,9 +944,9 @@ export function creerRendu(scene3d) {
     const av = Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1)));
     if (!mort && b.st === 'plafond') { bL.intensity = 0; majMatriarche(M, dt, b, x, y, z, av, t); return null; }
     M.gp.visible = !mort || b.d > 0.15;
-    majMatriarche(M, dt, b, x, y, z, av, t);
+    majMatriarche(M, dt * (mort ? 1 : b.ra || 1), b, x, y, z, av, t);
     if (mort && b.d < 1.3) M.gp.position.y = -(1 - b.d / 1.3) * 4;
-    M.peau.emissive.setHex(b.hu ? 0x583028 : b.le ? 0x203860 : 0);
+    M.peau.emissive.setHex(b.hu ? 0x583028 : b.ra && !mort ? 0x4a2a80 : b.le ? 0x203860 : 0);
     if (!mort && !b.hu && furie > 0) M.peau.emissive.r += furie * (0.05 + 0.04 * Math.sin(t * 6));
     M.yeux.color.setHex(mort ? 0x301010 : 0xff3a20);
     bL.position.set(x, 4.8 + y, z); bL.intensity = mort ? 0 : 1.1 * Math.max(0, 1 - y / 12); bL.color.setHex(b.st === 'poison' ? VERT_POISON : 0xff8a5a); if (b.st !== 'poison') { bL.color.lerp(ROUGE, furie * 0.7); bL.intensity *= 1 + furie * 0.7; }

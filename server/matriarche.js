@@ -26,7 +26,7 @@ function etat(b, st, duree) { b.st = st; b.tm = b.td = duree; }
 export function creerMatriarche(P, c, pv) {
   const g = conf(P), { x, y } = P.arene.centre;
   P.boss = { k: 'matriarche', x, y, z: HAUT, r: g.rayon, hp: pv, max: pv, st: 'entree', tm: g.entree, td: g.entree, tx: x, ty: y, sx: x, sy: y, ar: 0, face: Math.PI,
-    hurt: 0, dead: 0, lent: 0, cible: null, mult: c.mult, sac: [], derniere: '', reste: 0, iCible: 0, salve: 0, furie: 0, suite: 0 };
+    hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult, sac: [], derniere: '', reste: 0, iCible: 0, salve: 0, furie: 0, suite: 0 };
   P.phase = 'boss'; P.phaseT = 0;
   P.ev.push({ k: 'phase', phase: 'boss' });
 }
@@ -95,7 +95,7 @@ export function stepMatriarche(P, b, dt) {
       if (!p) { b.tm = Math.max(b.tm, 0.3); break; }
       b.face = tourner(b.face, versCible, dt * 3.5);
       if (hyp(p.x - b.x, p.y - b.y) > b.r + p.r + 6) { b.x += Math.cos(b.face) * g.vitesse * lent * dt; b.y += Math.sin(b.face) * g.vitesse * lent * dt; }
-      for (const j of P.joueurs.values()) if (j.etat === 'ok' && hyp(j.x - b.x, j.y - b.y) < b.r + j.r + 6) P.blesserJoueur(j, g.degatsContact * b.mult, b.x, b.y);
+      P.contactBoss(b, g.degatsContact * b.mult);
       if (!fini) break;
       b.suite = b.furie ? g.furie.attaques - 1 : 0;
       lancer(P, b, g, p);
@@ -228,7 +228,10 @@ export function stepJets(P, dt) {
   for (let i = P.jets.length - 1; i >= 0; i--) {
     const a = P.jets[i];
     a.x += a.vx * dt; a.y += a.vy * dt;
-    let fin = a.x < ar.murs.x0 || a.x > ar.murs.x1 || a.y < ar.murs.y0 || a.y > ar.murs.y1 || dansPilier(a.x, a.y, ar) || P.parer(a, g.rayon);      // le paladin en charge arrête les jets de face
+    let fin = a.x < ar.murs.x0 || a.x > ar.murs.x1 || a.y < ar.murs.y0 || a.y > ar.murs.y1 || dansPilier(a.x, a.y, ar);
+    // Un jet paré se défait sur place : sinon il rattraperait celui qui a esquivé dans son sens
+    if (!fin) for (const j of P.joueurs.values()) fin = P.parfaite(j, P.boss, o => hyp(a.x - o.x, a.y - o.y) < g.rayon + j.r + (j.st.garde ? j.st.garde.largeur : 0)) || fin;
+    fin = fin || P.parer(a, g.rayon);      // le paladin en charge arrête les jets de face
     if (!fin) for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= g.rayon + j.r) continue;
       if (j.cocon) { fin = true; break; }                // le cocon arrête les jets
@@ -276,6 +279,15 @@ export function seDebattre(P, j) {
   frapperCocon(P, j, conf(P).cocon.debat);
 }
 
+// La grande toile ou le nuage s'étale : parade parfaite pour qui vient de partir de là, si son esquive l'emmène dehors
+function sortir(P, z) {
+  const dans = (x, y) => hyp(x - z.x, y - z.y) < z.r;
+  for (const j of P.joueurs.values()) {
+    const reste = j.st.teleport ? 0 : Math.max(0, j.roll) * j.st.rouladeVitesse;      // chemin que l'esquive va encore parcourir
+    if (!dans(j.x + j.rx * reste, j.y + j.ry * reste)) P.parfaite(j, P.boss, o => dans(o.x, o.y), false);
+  }
+}
+
 // ---------- nappes au sol : toile (ralentit) et poison (dégâts continus) ----------
 export function stepNappes(P, dt) {
   // Toiles fixes du nid : présentes pendant tout le niveau, même réglage que la grande toile (toile.ralenti)
@@ -284,7 +296,7 @@ export function stepNappes(P, dt) {
   }
   for (let i = P.nappes.length - 1; i >= 0; i--) {
     const z = P.nappes[i];
-    if (z.vol > 0) { z.vol -= dt; if (z.vol <= 0) P.ev.push({ k: 'etale', q: z.k, x: r1(z.x), y: r1(z.y), r: z.r }); continue; }
+    if (z.vol > 0) { z.vol -= dt; if (z.vol <= 0) { P.ev.push({ k: 'etale', q: z.k, x: r1(z.x), y: r1(z.y), r: z.r }); sortir(P, z); } continue; }
     z.t -= dt;
     if (z.t <= 0) { P.nappes.splice(i, 1); continue; }
     for (const j of P.joueurs.values()) {

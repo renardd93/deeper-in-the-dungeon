@@ -82,6 +82,13 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 #noms { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
 #noms span { position: absolute; transform: translate(-50%, -100%); font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 2px #000; white-space: nowrap; }
 
+/* Parade parfaite */
+#parfait { position: fixed; z-index: 6; pointer-events: none; opacity: 0; transform: translate(-50%, -100%); white-space: nowrap; color: #e2ccff; font-size: 21px; letter-spacing: .04em; text-shadow: 0 0 10px #9050ff, 0 2px 4px #000; }
+#parfait.vu { animation: parfait .95s ease-out; }
+@keyframes parfait { 0% { opacity: 0; transform: translate(-50%, -70%) scale(.7); } 15% { opacity: 1; transform: translate(-50%, -100%) scale(1.1); } 65% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -190%); } }
+#moi.parfait .barre.res { animation: parfait-res .7s ease-out; }
+@keyframes parfait-res { 0%, 30% { border-color: #e2ccff; box-shadow: 0 0 14px #b080ff; filter: brightness(1.7); } }
+
 /* Compteur FPS */
 #fps { position: fixed; top: 8px; right: 10px; z-index: 20; pointer-events: none; white-space: pre; text-align: right;
   font: 12px/1.35 ui-monospace, monospace; color: #fff; background: #000a; padding: 4px 8px; border-radius: 4px; }

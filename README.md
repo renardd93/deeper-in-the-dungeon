@@ -45,6 +45,18 @@ La téléportation traverse les monstres et les colonnes, jamais les murs. Un ma
 La charge du paladin arrête les projectiles qui arrivent de face (jets de toile, flèches et boules de feu alliées). Elle ne rend pas invincible : les autres coups sont seulement réduits de moitié.
 Les soins du paladin vont à ses alliés. Il ne se soigne lui-même que si aucun allié n'est proche (220 px), donc toujours en solo.
 
+### Parade parfaite
+
+Lancer son esquive (Espace) dans les 0,2 s qui précèdent un coup ennemi, pour les quatre personnages :
+
+- l'ennemi est ralenti : le temps passe à 30 % de sa vitesse pour lui (marche, préparations, coups), 2 s pour un monstre, 1,5 s pour un boss ;
+- le joueur récupère 40 d'endurance ou de mana (45 pour le mage), une seule fois par esquive ;
+- un jet de toile paré se défait ;
+- la roulade du barbare est aussitôt rechargée ; la charge du paladin, qui ne rend pas invincible, le protège alors de tous les côtés jusqu'au bout.
+
+Le coup compte s'il aurait touché le joueur là où il se tenait. Valable contre les coups des squelettes et des araignées, le contact, le saut et le tourbillon du Gardien, le contact, la chute et les jets de la Matriarche, et l'arrivée de sa grande toile ou de son nuage si l'esquive en fait sortir. Pas contre le tir ami, ni dans une nappe déjà étalée.
+Réglages : `parade` dans `data/pouvoirs.json` (`fenetre`, `vitesse`, `duree`, `dureeBoss`, `ressource` par personnage).
+
 Plusieurs joueurs peuvent prendre le même personnage. Chaque personnage a sa propre progression (niveau, récompenses, épisode atteint).
 Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; sans ce champ, elle est commune. `"pour"` change le nom et la description d'une récompense commune pour un personnage (« Fiole de mana »).
 
@@ -109,6 +121,7 @@ node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2
+node outils/essai-parade.mjs          # parade parfaite : les quatre personnages, les deux boss
 node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)
 node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
 ```

@@ -347,7 +347,7 @@ function instantane(s) {
   for (const e of s.ev) {
     // Nos propres coups de hache s'affichent dès leur arrivée : le geste est déjà à l'écran, contrairement aux flèches
     // (elles sont dessinées avec le retard d'interpolation, leurs effets doivent l'attendre aussi)
-    if (e.me && e.me === etat.moi) { rendu.evenement(e, etat.moi); continue; }
+    if (e.me && e.me === etat.moi) { rendu.evenement(e, etat.moi); if (e.k === 'parfait') montrerParade(e); continue; }
     e.ts = s.h; etat.evs.push(e);
   }
   if (s.moi?.st) {
@@ -398,6 +398,14 @@ function etatAffiche(rt) {
 }
 
 // ---------- HUD ----------
+// Parade parfaite du joueur local : le mot s'élève au-dessus de lui et sa barre de ressource brille
+function rejouer(el, cls) { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); }
+function montrerParade(e) {
+  const el = $('parfait'), q = etat.pred || e, p = rendu.versEcran(q.x, q.y, 3.4);
+  el.textContent = 'Parade parfaite' + (e.g > 0 ? ` +${e.g}` : '');
+  el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+  rejouer(el, 'vu'); rejouer($('moi'), 'parfait');
+}
 const noms = new Map();
 function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);
