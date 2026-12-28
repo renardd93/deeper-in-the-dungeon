@@ -4,7 +4,8 @@
       "numero": 1, "nom": "La salle du Gardien", "arene": "arene_ep1",
       "vague": { "monstre": "squelette", "nombre": 8, "parJoueurEnPlus": 3, "maxEnVie": 5, "intervalle": 1.6, "libelle": "Squelettes restants" },
       "boss": { "id": "gardien", "nom": "Le Gardien", "annonce": "Le Gardien se réveille…", "victoire": "Gardien vaincu !",
-        "pv": 900, "pvParJoueurEnPlus": 0.7, "renforts": { "monstre": "squelette", "intervalle": 3, "maxEnVie": 5 } }
+        "pv": 900, "pvParJoueurEnPlus": 0.7, "renforts": { "monstre": "squelette", "intervalle": 3, "maxEnVie": 5 } },
+      "variante": { "monstre": "explosif", "chance": 0.1 }
     },
     {
       "numero": 2, "nom": "Le nid de la Matriarche", "arene": "nid",
@@ -17,6 +18,8 @@
   "difficulteApresDernier": 1.3,
   "monstres": {
     "squelette": { "pv": 30, "vitesse": 70, "degats": 9, "rayon": 11, "cadence": 1.1, "portee": 10 },
+    "explosif": { "pv": 30, "vitesse": 85, "rayon": 11, "portee": 16,
+      "explosion": { "rayon": 80, "degats": 35, "degatsMonstres": 40, "meche": 0.7, "delaiMort": 0.65 } },
     "araignee": { "pv": 12, "vitesse": 150, "degats": 6, "rayon": 9, "cadence": 0.9, "portee": 9, "zigzag": 0.55 },
     "venimeuse": { "pv": 12, "vitesse": 125, "degats": 6, "rayon": 10, "cadence": 0.9, "portee": 9, "zigzag": 0.4,
       "nuage": { "rayon": 75, "duree": 4, "degatsParSeconde": 12 } },

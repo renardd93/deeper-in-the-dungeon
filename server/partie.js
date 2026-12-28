@@ -36,6 +36,7 @@ export class Partie {
     this.zones = [];
     this.oeufs = [];    // œufs de la Matriarche (en vol puis au sol)
     this.jets = [];     // projectiles de toile
+    this.bombes = [];   // explosions qui se préparent (squelettes explosifs)
     this.nappes = [];   // zones au sol des monstres : toile (ralentit) et poison
     this.boss = null;
     this.ev = [];
@@ -171,7 +172,7 @@ export class Partie {
     const n = Math.max(1, this.joueurs.size);
     let i = 0;
     for (const j of this.joueurs.values()) this.placer(j, i++);
-    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.boss = null;
+    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.boss = null;
     this.attenteBoss = 0;
     this.phase = 'vague';
     this.phaseT = 0;
@@ -656,6 +657,7 @@ export class Partie {
     stepNappes(this, dt);
     if (this.phase === 'vague' || this.phase === 'boss') this.stepApparitions(dt);
     this.stepMobs(dt);
+    this.stepBombes(dt);
     this.stepBoss(dt);
 
     if ((this.phase === 'vague' || this.phase === 'boss') && this.joueurs.size && this.joueursActifs().length === 0) {
@@ -863,13 +865,51 @@ export class Partie {
     this.ev.push({ k: 'spawn', x: g.x, y: g.y });
   }
 
-  // Variante rare de l'épisode (araignée venimeuse), tirée au hasard à la place du monstre normal
+  // Variante rare de l'épisode (squelette explosif, araignée venimeuse), tirée au hasard à la place du monstre normal
   variante(type) { const v = this.confEpisode().variante; return v && this.alea() < v.chance ? v.monstre : type; }
 
   // Petit nuage de poison laissé par une araignée venimeuse
   nuage(x, y, g, mult) {
     this.nappes.push({ id: this.nid++, k: 'poison', mob: 1, x, y, sx: x, sy: y, r: g.rayon, vol: 0, volT: 0, t: g.duree, duree: g.duree, ralenti: 0, dps: g.degatsParSeconde * mult });
     this.ev.push({ k: 'etale', q: 'poison', x: r1(x), y: r1(y), r: g.rayon });
+  }
+
+  // ---------- squelette explosif ----------
+  // Allume une bombe : portée par le squelette m arrivé près d'un joueur, ou laissée là où il est mort (m : null). mid : son numéro
+  amorcer(x, y, e, t, mult, m, mid) {
+    const o = { id: this.nid++, x, y, r: e.rayon, t, duree: t, degats: e.degats * mult, degatsMonstres: e.degatsMonstres, m, mid };
+    this.bombes.push(o);
+    if (m) m.bombe = o;
+    this.ev.push({ k: 'amorce', x: r1(x), y: r1(y) });
+  }
+
+  stepBombes(dt) {
+    for (const o of [...this.bombes]) {
+      if (o.m) { o.x = o.m.x; o.y = o.m.y; }      // un coup a pu repousser le porteur
+      o.t -= dt * (o.m ? this.rythme(o.m) : 1);
+      if (o.t > 0) continue;
+      this.bombes = this.bombes.filter(q => q !== o);
+      this.sauter(o);
+      if (this.phase === 'victoire') return;      // le boss y est resté : plus rien n'explose
+    }
+  }
+
+  // L'explosion touche tout le monde : joueurs, monstres (réactions en chaîne) et boss
+  sauter(o) {
+    const pres = (c, marge) => hyp(c.x - o.x, c.y - o.y) < o.r + marge;
+    if (o.m) this.mobs = this.mobs.filter(m => m !== o.m);
+    this.ev.push({ k: 'explose', x: r1(o.x), y: r1(o.y), r: o.r, id: o.mid });
+    for (const j of this.joueurs.values()) {
+      const touche = q => pres(q, j.r);
+      if (!this.parfaite(j, o.m, touche) && touche(j)) this.blesserJoueur(j, o.degats, o.x, o.y);
+    }
+    for (const m of this.mobs) {
+      if (m.hp <= 0 || !pres(m, m.r)) continue;
+      m.hp -= o.degatsMonstres; m.hurt = 0.2; m.melee = null;
+      this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(Math.atan2(m.y - o.y, m.x - o.x)), id: m.id });
+    }
+    const b = this.boss;
+    if (b && b.dead <= 0 && b.z < 30 && pres(b, b.r)) { b.hp -= o.degatsMonstres; b.hurt = 0.1; if (b.hp <= 0) this.tuerBoss(); }
   }
 
   ajouterMob(type, x, y, mult = 1) {
@@ -896,7 +936,7 @@ export class Partie {
     b.hp = 0; b.dead = 4; b.z = 0;
     this.ev.push({ k: 'bossdie', x: r1(b.x), y: r1(b.y) });
     for (const m of this.mobs) m.hp = 0;
-    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = [];
+    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = [];
     this.phase = 'victoire'; this.phaseT = 0;
     this.ev.push({ k: 'phase', phase: 'victoire' });
     // Les joueurs à terre se relèvent pour la suite
@@ -915,11 +955,14 @@ export class Partie {
       this.bruler(m, dt);
       if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k, me: m.melee || undefined }); this.mobs.splice(i, 1);
         if (s.nuage && this.phase !== 'victoire') this.nuage(m.x, m.y, s.nuage, mult);
+        if (m.bombe) m.bombe.m = null;      // tué mèche allumée : elle finit de brûler au sol
+        else if (s.explosion && this.phase !== 'victoire') this.amorcer(m.x, m.y, s.explosion, s.explosion.delaiMort, mult, null, m.id);
         continue;
       }
       m.hurt -= dt; m.lent -= dt; m.fige -= dt; m.sacre -= dt;
       const pas = dt * this.rythme(m);      // après une parade parfaite, le temps ralentit pour lui : marche et coups
       m.cd -= pas; m.atk -= pas;
+      if (m.bombe) continue;      // mèche allumée : il ne bouge plus
       const defi = this.defiePar(m, dt), p = defi || this.plusProche(m.x, m.y);
       if (!p) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
@@ -934,6 +977,7 @@ export class Partie {
         if (e < ecart && e > 0) { m.x += ex / e * (ecart - e) * 0.5; m.y += ey / e * (ecart - e) * 0.5; }
       }
       collision(m, ar);
+      if (s.explosion) { if (d < m.r + p.r + s.portee && m.cd <= 0) this.amorcer(m.x, m.y, s.explosion, s.explosion.meche, mult, m, m.id); continue; }      // il ne frappe pas : il saute
       if (m.cd <= 0) this.coupEsquive(m, s, p, d, defi);
       if (d < m.r + p.r + s.portee && m.cd <= 0) { m.cd = s.cadence; m.atk = 0.25; this.blesserJoueur(p, s.degats * mult, m.x, m.y); }
     }
@@ -1070,6 +1114,7 @@ export class Partie {
       // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
       o: this.oeufs.map(o => ({ id: o.id, x: r1(o.x), y: r1(o.y), sx: r1(o.sx), sy: r1(o.sy), v: r2(Math.max(0, o.vol)), vt: o.volT, t: r2(o.t) })),
       p: this.jets.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })),
+      bb: this.bombes.map(o => ({ id: o.id, m: o.mid, x: r1(o.x), y: r1(o.y), r: o.r, t: r2(Math.max(0, o.t)), tt: o.duree })),      // bombes des squelettes explosifs (m : le squelette)
       n: this.nappes.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: z.r, sx: r1(z.sx), sy: r1(z.sy), v: r2(Math.max(0, z.vol)), vt: z.volT, t: r2(z.t), tt: z.duree })),
     };
   }

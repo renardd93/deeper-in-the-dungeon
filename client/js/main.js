@@ -394,7 +394,7 @@ function etatAffiche(rt) {
   let b = s1.b;
   // En quittant le plafond, la Matriarche change de place d'un coup : on n'interpole pas ce passage
   if (b && s0.b && s0.b.st !== 'plafond') b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
-  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n };
+  return { ar: s1.ar, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb };
 }
 
 // ---------- HUD ----------

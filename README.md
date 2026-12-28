@@ -54,7 +54,7 @@ Lancer son esquive (Espace) dans les 0,2 s qui précèdent un coup ennemi, pour 
 - un jet de toile paré se défait ;
 - la roulade du barbare est aussitôt rechargée ; la charge du paladin, qui ne rend pas invincible, le protège alors de tous les côtés jusqu'au bout.
 
-Le coup compte s'il aurait touché le joueur là où il se tenait. Valable contre les coups des squelettes et des araignées, le contact, le saut, le tourbillon et la charge du Gardien, le contact, la chute et les jets de la Matriarche, et l'arrivée de sa grande toile ou de son nuage si l'esquive en fait sortir. Pas contre le tir ami, ni dans une nappe déjà étalée.
+Le coup compte s'il aurait touché le joueur là où il se tenait. Valable contre les coups des squelettes et des araignées, l'explosion d'un squelette, le contact, le saut, le tourbillon et la charge du Gardien, le contact, la chute et les jets de la Matriarche, et l'arrivée de sa grande toile ou de son nuage si l'esquive en fait sortir. Pas contre le tir ami, ni dans une nappe déjà étalée.
 Réglages : `parade` dans `data/pouvoirs.json` (`fenetre`, `vitesse`, `duree`, `dureeBoss`, `ressource` par personnage).
 
 Plusieurs joueurs peuvent prendre le même personnage. Chaque personnage a sa propre progression (niveau, récompenses, épisode atteint).
@@ -63,7 +63,7 @@ Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; 
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
-2. **Vague** : des squelettes surgissent des herses (épisode 1), de petites araignées rapides sortent des terriers (épisode 2).
+2. **Vague** : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2).
 3. **Boss** : le Gardien avec des squelettes en renfort, ou la Matriarche (PV adaptés au nombre de joueurs).
 4. **Victoire** → épisode suivant (nouveau level up). **Tout le groupe à terre** → on recommence l'épisode.
 
@@ -81,6 +81,10 @@ Après le dernier épisode, le nid recommence en plus dur (PV et dégâts × 1,3
 
 S'il heurte un mur ou un pilier en chargeant, il reste étourdi un instant : c'est le moment de frapper.
 Réglages : `gardien.charge` dans `data/episodes.json` (`chance` d'être choisie, `degats`, `vitesse`, `preparation` dont `verrou` direction bloquée, `elan` distance au-delà de la cible, `recuperation`, `etourdi`).
+
+**Squelette explosif** (os noircis, braise dans la poitrine) : un squelette sur dix, pendant la vague comme pendant le Gardien. Il court vers un joueur, s'arrête près de lui et saute 0,7 s plus tard. Tué avant, il explose quand même au bout de 0,65 s.
+Le cercle orange au sol montre la zone. L'explosion blesse les joueurs, mais aussi les autres squelettes et le Gardien : à faire sauter au bon endroit.
+Réglages dans `data/episodes.json` : `variante.chance` de l'épisode, et `explosif` dans `monstres` (`explosion` : `rayon`, `degats` aux joueurs, `degatsMonstres`, `meche`, `delaiMort`).
 
 ### Épisode 2 : la Matriarche
 

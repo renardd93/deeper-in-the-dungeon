@@ -363,6 +363,32 @@ export function creerRendu(scene3d) {
   const squelettes = new Map(), cadavres = [];
   // Monstres déjà tombés à l'écran : l'état interpolé peut encore les contenir un instant, on ne les redessine pas
   const tombes = new Set();
+  // Squelette explosif : os noircis, braise dans la cage thoracique. Elle palpite de plus en plus vite quand la mèche brûle
+  function creerExplosif() {
+    const gp = creerSquelette(), u = gp.userData, coeur = new T3.Mesh(boulG, feuM.coeur), halo = new T3.Mesh(boulG, feuM.halo);
+    u.bm.color.setRGB(0.62, 0.3, 0.2); coeur.position.set(0.05, 1.25, 0); halo.position.copy(coeur.position); gp.add(coeur, halo);
+    u.braise = [coeur, halo]; braise(gp, 0, 0);
+    return gp;
+  }
+  function braise(gp, t, k) {
+    const e = 1 + 0.12 * Math.sin(t * 5) + k * (0.9 + 0.5 * Math.sin(t * (18 + 30 * k)));
+    gp.userData.braise[0].scale.setScalar(0.15 * e); gp.userData.braise[1].scale.setScalar(0.3 * e); gp.scale.setScalar(1 + 0.18 * k);
+  }
+  // Emporté par son explosion, debout ou déjà tombé
+  function volatiliser(id) {
+    tombes.add(id);
+    const o = squelettes.get(id), i = cadavres.findIndex(c => c.id === id);
+    if (o) { sc.remove(o); squelettes.delete(id); }
+    if (i >= 0) { sc.remove(cadavres[i].o); cadavres.splice(i, 1); }
+  }
+  // Zone d'une bombe allumée : cercle au sol qui se remplit
+  const bombes = new Map(), bombeG = [new T3.RingGeometry(0.94, 1, 48), new T3.CircleGeometry(1, 40)].map(g => g.rotateX(-Math.PI / 2));
+  const bombeM = [0.95, 0.4].map(opacity => new T3.MeshBasicMaterial({ color: 0xff5a10, transparent: true, opacity, depthWrite: false }));
+  function bombe(id) {
+    let o = bombes.get(id);
+    if (!o) { o = new T3.Group(); bombeG.forEach((g, i) => { const m = new T3.Mesh(g, bombeM[i]); m.position.y = 0.06 - i * 0.01; o.add(m); }); sc.add(o); bombes.set(id, o); }
+    return o;
+  }
   // Fait tomber un monstre. Appelé par l'événement de mort ou dès qu'il manque dans l'état reçu, au premier des deux :
   // attendre l'événement seul laissait le temps d'effacer le corps avant son animation.
   function faireTomber(id) {
@@ -374,7 +400,8 @@ export function creerRendu(scene3d) {
     const G = o.userData.G;
     if (!G) { sc.remove(o); return; }
     o.userData.bm.emissive.setHex(0);
-    mixJouer(G, 'Death', { once: true, fade: 0.05, t0: 0.07, ts: 1.5 }); cadavres.push({ o, G, t: 2.2, ang: o.userData.ang, v: o.userData.ang === undefined ? 0 : 3.5 });
+    if (o.userData.braise) for (const q of o.userData.braise) q.position.y = 0.35;      // la braise tombe avec lui
+    mixJouer(G, 'Death', { once: true, fade: 0.05, t0: 0.07, ts: 1.5 }); cadavres.push({ id, o, G, t: 2.2, ang: o.userData.ang, v: o.userData.ang === undefined ? 0 : 3.5 });
   }
   function creerSquelette() {
     const gp = new T3.Group();
@@ -592,6 +619,8 @@ export function creerRendu(scene3d) {
     switch (e.k) {
       case 'shoot': burst('spark', e.x, e.y, 1.1, 3, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); if (e.id !== moi) gesteTir(archers.get(e.id)); break;
       case 'tp': if (e.id !== moi) teleport(e.x0, e.y0, e.x, e.y); break;      // la nôtre est déjà affichée (main.js)
+      case 'amorce': burst('spark', e.x, e.y, 1.3, 10, 1, 3, 1, 4, 0.2, 0.4, 0.4, 0.7, -6); break;
+      case 'explose': volatiliser(e.id); burst('bone', e.x, e.y, 1, 26, 3, 8, 2, 8, 0.7, 1.3, 0.7, 1.4, -16);   // puis comme les autres explosions
       case 'boum': lueur3d(boulG, souffleM, tx(e.x), 0.8, tz(e.y), 0.3, (m, k) => m.scale.setScalar(e.r / U * (1 - k * k * 0.75)));
         burst('feu', e.x, e.y, 0.8, Math.round(e.r * 0.5), 2, e.r / 11, 1, 7, 0.4, 1, 0.8, 1.7, -7); burst('spark', e.x, e.y, 0.8, 18, 2, 7, 1, 5, 0.2, 0.5, 0.5, 1, -8); burst('stone', e.x, e.y, 0.3, Math.round(e.r * 0.2), 2, 7, 2, 7, 0.6, 1.1, 0.8, 1.8, -18);
         ring(e.x, e.y, e.r, couleur(0xff6a10)); flashes.push({ x: e.x, y: e.y, l: 0.26 }); secousse = Math.max(secousse, e.r > 80 ? 15 : 7); break;
@@ -668,6 +697,7 @@ export function creerRendu(scene3d) {
     for (const m of live) { sc.remove(m); pool.push(m); } live.length = 0;
     for (const o of squelettes.values()) sc.remove(o); squelettes.clear();
     for (const c of cadavres) sc.remove(c.o); cadavres.length = 0; tombes.clear();
+    for (const o of bombes.values()) sc.remove(o); bombes.clear();
     for (const o of fleches.values()) sc.remove(o); fleches.clear();
     for (const o of zones.values()) sc.remove(o); zones.clear();
     for (const [id, o] of meteores) oterMeteore(id, o);
@@ -781,7 +811,8 @@ export function creerRendu(scene3d) {
         continue;
       }
       let o = squelettes.get(m.id);
-      if (!o) { o = creerSquelette(); squelettes.set(m.id, o); }
+      if (!o) { o = m.k === 'explosif' ? creerExplosif() : creerSquelette(); squelettes.set(m.id, o); }
+      if (o.userData.braise) { const b = (E.bb || []).find(b => b.m === m.id); braise(o, t, b ? 1 - b.t / (b.tt || 1) : 0); if (Math.random() < dt * (b ? 60 : 12)) part('ember', tx(m.x) + rnd(-0.25, 0.25), 1.3, tz(m.y) + rnd(-0.25, 0.25), rnd(-0.4, 0.4), rnd(0.8, 2.2), rnd(-0.4, 0.4), rnd(0.4, 0.8), 0.5, 0.4); }
       o.position.set(tx(m.x), 0, tz(m.y)); o.rotation.y = -m.f;
       const G = o.userData.G;
       o.userData.eclat = (o.userData.eclat || 0) - dt;
@@ -799,6 +830,10 @@ export function creerRendu(scene3d) {
     for (let i = cadavres.length - 1; i >= 0; i--) { const c = cadavres[i]; c.t -= dt; c.G.mixer.update(dt);
       if (c.v > 0) { c.o.position.x += Math.cos(c.ang) * c.v * dt; c.o.position.z += Math.sin(c.ang) * c.v * dt; c.v -= dt * 9; }      // projeté dans le sens du coup
       if (c.t < 0.6) c.o.position.y = -(0.6 - c.t) * 0.8; if (c.t <= 0) { sc.remove(c.o); cadavres.splice(i, 1); } }
+
+    const vb = new Set();
+    for (const b of E.bb || []) { vb.add(b.id); const o = bombe(b.id), R = b.r / U; o.position.set(tx(b.x), 0, tz(b.y)); o.children[0].scale.setScalar(R); o.children[1].scale.setScalar(Math.max(0.01, R * (1 - b.t / (b.tt || 1)))); }
+    for (const [id, o] of bombes) if (!vb.has(id)) { sc.remove(o); bombes.delete(id); }
 
     for (const id of [...petites.keys()]) if (!vm.has(id)) faireTomber(id);
     for (let i = mortes.length - 1; i >= 0; i--) {

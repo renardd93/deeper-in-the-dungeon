@@ -404,7 +404,7 @@ test('araignée venimeuse : variante rare du nid, laisse un nuage à sa mort, ma
   let n = 0; const P = nid(1), P1 = partieA(1);
   for (let i = 0; i < 4000; i++) n += P.variante('araignee') === 'venimeuse' ? 1 : 0;
   assert.ok(Math.abs(n / 4000 - d.episodes.episodes[1].variante.chance) < 0.04);
-  assert.equal(P1.variante('squelette'), 'squelette');
+  assert.ok(P1.variante('squelette') !== 'venimeuse', 'pas de venimeuse au niveau 1');
   const j = P.joueurs.get('j0'), g = d.episodes.monstres.venimeuse.nuage; j.st.armure = 0; j.st.regenPV = 0;
   const m = P.ajouterMob('venimeuse', j.x + 30, j.y); m.hp = 0; P.step(DT);
   assert.equal(P.nappes.length, 1);
@@ -845,6 +845,50 @@ test('parade parfaite : saut, tourbillon et contact du Gardien, chute de la Matr
       if (st !== 'contact') { const tm = b.tm; assert.equal(b.st, 'rec'); agir(P, 3); presque(tm - b.tm, 0.1 * PAR.vitesse); }
     }
   }
+});
+
+// ---------- squelette explosif ----------
+const EX = d.episodes.monstres.explosif, BOUM = EX.explosion;
+
+test('squelette explosif : un sur dix au niveau 1, jamais au niveau 2', () => {
+  let n = 0; const P = partieA(1), Q = partieA(1, { episode: 2 });
+  for (let i = 0; i < 6000; i++) { n += P.variante('squelette') === 'explosif' ? 1 : 0; assert.notEqual(Q.variante('araignee'), 'explosif'); }
+  assert.ok(Math.abs(n / 6000 - d.episodes.episodes[0].variante.chance) < 0.025, `${n} sur 6000`);
+});
+
+test('squelette explosif : s\'arrête près du joueur, saute après la mèche, et blesse tout ce qui l\'entoure', () => {
+  const { P, j } = duel('archer'), hp = j.hp;
+  const m = P.ajouterMob('explosif', 300, 300), s = P.ajouterMob('squelette', 300, 360), loin = P.ajouterMob('squelette', 700, 300); m.cd = 0; s.cd = loin.cd = 9;
+  jusqua(P, () => m.bombe); const x = m.x; assert.equal(j.hp, hp, 'il ne frappe pas'); assert.equal(P.instantane().bb[0].m, m.id);
+  agir(P, ticks(BOUM.meche) - 2); assert.equal(j.hp, hp); presque(m.x, x);
+  Object.assign(s, { x: x - 30, y: 330 }); agir(P, 3);
+  presque(hp - j.hp, BOUM.degats); assert.ok(!P.mobs.includes(m) && !P.mobs.includes(s)); assert.ok(P.mobs.includes(loin)); assert.equal(P.bombes.length, 0);
+  assert.equal(P.ev.filter(e => e.k === 'explose').length, 1);
+});
+
+test('squelette explosif : tué, il explose un peu plus tard ; on a le temps de s\'écarter, et les explosions s\'enchaînent', () => {
+  const { P, j } = duel('archer'), hp = j.hp, m = P.ajouterMob('explosif', 440, 300), v = P.ajouterMob('explosif', 470, 340); v.cd = 9; m.hp = 0;
+  agir(P, 1); assert.ok(!P.mobs.includes(m)); assert.equal(P.bombes.length, 1);
+  agir(P, ticks(BOUM.delaiMort) + 2, { mx: -1 }); assert.equal(j.hp, hp, 'écarté en marchant'); assert.ok(!P.mobs.includes(v)); assert.equal(P.bombes.length, 1, 'le voisin saute à son tour');
+  agir(P, ticks(BOUM.delaiMort) + 2, { mx: -1 }); assert.equal(P.ev.filter(e => e.k === 'explose').length, 2); assert.equal(P.bombes.length, 0);
+  // Tué mèche allumée : une seule explosion
+  const Q = duel('archer'), q = Q.P.ajouterMob('explosif', 430, 300); q.cd = 0; agir(Q.P, 2); assert.ok(q.bombe); q.hp = 0; agir(Q.P, 40);
+  assert.equal(Q.P.ev.filter(e => e.k === 'explose').length, 1);
+});
+
+test('squelette explosif : parade parfaite et roulade contre l\'explosion, pour chaque personnage', () => {
+  for (const perso of PERSOS) {
+    const { P, j } = duel(perso), hp = j.hp; P.amorcer(400, 300, BOUM, 0.1, 1, null, 1);
+    agir(P, 1, { roll: true, mx: 1 }); agir(P, 5); assert.equal(parfaites(P).length, 1, perso); assert.equal(j.hp, hp, perso);
+  }
+});
+
+test('squelette explosif : blesse le Gardien, peut l\'achever, et plus rien n\'explose après la victoire', () => {
+  const { P, j } = duel('archer'); Object.assign(j, { x: 150, y: 400 }); P.creerBoss(P.confEpisode(), 1); P.spawnT = 1e9; const b = P.boss, hp = b.hp;
+  const poser = () => P.amorcer(b.x + 40, b.y, BOUM, 0.02, 1, null, 1);
+  poser(); agir(P, 1); presque(hp - b.hp, BOUM.degatsMonstres);
+  b.hp = 1; poser(); poser(); P.ajouterMob('explosif', 600, 300); agir(P, 1); assert.equal(P.phase, 'victoire'); agir(P, 30);
+  assert.equal(P.ev.filter(e => e.k === 'explose').length, 2); assert.deepEqual([P.bombes.length, P.mobs.length], [0, 0]);
 });
 
 // ---------- charge du Gardien ----------
