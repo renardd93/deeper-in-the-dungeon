@@ -618,6 +618,129 @@ test('mage : l\'égide paie 30 % des coups en mana ; la brûlure peut achever un
   assert.equal(j.hp, 50);
 });
 
+// ---------- le paladin ----------
+const PALADIN = ['sol_consacre', 'bouclier_sacre', 'marteau_de_lumiere', 'defi'];
+function paladins(n = 1, opts = {}, choix = [], autre = 'archer') {
+  const P = new Partie(d, opts);
+  for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? autre : 'paladin', niveau: 1, choix: i ? [] : [...choix], pouvoirs: i ? [] : [...PALADIN] });
+  for (const j of P.joueurs.values()) j.lv.fait = true;
+  P.step(DT);
+  P.aSpawner = 99; P.spawnT = 1e9;
+  for (const j of P.joueurs.values()) j.inv = 0;
+  return { P, j: P.joueurs.get('j0'), a: P.joueurs.get('j1'), b: P.joueurs.get('j2'), cible: (x, y, k = 'squelette') => { const m = P.ajouterMob(k, x, y); m.hp = m.max = 1e5; m.cd = 1e9; return m; } };
+}
+const presque = (x, y, m) => assert.ok(Math.abs(x - y) < 0.01, `${m || ''} ${x} ≠ ${y}`);
+
+test('paladin : le marteau qui touche soigne l\'allié blessé le plus proche, ou lui-même s\'il est seul', () => {
+  const at = d.personnages.paladin.attaque, { P, j, a, b, cible } = paladins(3);
+  Object.assign(j, { x: 400, y: 300, hp: 50 }); Object.assign(a, { x: 350, y: 300, hp: 50 }); Object.assign(b, { x: 300, y: 300, hp: 50 });
+  agir(P, 10, { fire: true }); assert.equal(a.hp, 50, 'dans le vide : aucun soin');
+  j.cd = 0; j.res = 100; const m = cible(440, 300), loin = cible(440 + j.st.portee + 40, 300);
+  agir(P, 1, { fire: true }); assert.equal(j.res, 100 - at.cout); assert.equal(m.hp, 1e5, 'le coup est lent'); agir(P, 6);
+  presque(1e5 - m.hp, j.st.degats); assert.equal(loin.hp, 1e5);
+  assert.deepEqual([j.hp, a.hp, b.hp], [50, 50 + at.soin, 50]);
+  // Le plus proche est indemne : c'est le suivant qui est soigné. Tous indemnes : rien, même si le paladin est blessé
+  const coup = () => { j.cd = 0; j.res = 100; Object.assign(m, { x: 440, y: 300 }); agir(P, 7, { fire: true }); };
+  a.hp = a.st.pvMax; coup(); assert.equal(b.hp, 50 + at.soin); b.hp = b.st.pvMax; coup(); assert.equal(j.hp, 50); assert.equal(a.hp, a.st.pvMax);
+  // Personne à portée : il se soigne
+  Object.assign(a, { x: 850, y: 100 }); Object.assign(b, { x: 850, y: 450 }); coup(); assert.equal(j.hp, 50 + at.soin);
+  const s = paladins(1, {}, ['t_benediction']); Object.assign(s.j, { x: 400, y: 300, hp: 50 }); s.cible(440, 300); agir(s.P, 7, { fire: true }); assert.equal(s.j.hp, 52 + at.soin);
+});
+
+test('paladin : la charge arrête de face jets, flèches et boules de feu ; ailleurs les coups passent, réduits', () => {
+  const c = d.personnages.paladin.roulade;
+  const essai = (ang, quoi) => {
+    const { P, j, a } = paladins(2); Object.assign(j, { x: 480, y: 280 }); Object.assign(a, { x: 850, y: 450 });
+    agir(P, 1, { roll: true, mx: 1 }); assert.ok(j.roll > 0 && j.res <= 100 - c.cout);
+    const x = j.x + Math.cos(ang) * 60, y = j.y + Math.sin(ang) * 60, cote = Math.abs(ang) > 1 ? c.vitesse : 0, v = { x, y, vx: cote - Math.cos(ang) * 580, vy: -Math.sin(ang) * 580, ang: ang + Math.PI };      // de côté : le tir suit sa course
+    if (quoi === 'jet') P.jets.push({ id: 1, ...v, mult: 1, salve: 1 });
+    else P.fleches.push({ id: 1, ...v, life: 1, dist: 0, r: 4, own: 'j1', dmg: 12, k: 'n', perce: null, boum: quoi === 'boum' ? { rayon: 65, degats: 2, recul: 10 } : null });
+    const hp = j.hp; for (let i = 0; i < 5; i++) agir(P, 1);
+    return { P, j, perte: hp - j.hp, pare: P.ev.some(e => e.k === 'pare'), reste: P.jets.length + P.fleches.length };
+  };
+  for (const quoi of ['jet', 'fleche', 'boum']) for (const ang of [0, 0.7, -0.7]) { const r = essai(ang, quoi); assert.ok(r.pare && r.perte === 0 && !r.reste && r.j.imm <= 0, quoi + ' de face'); assert.ok(!r.P.ev.some(e => e.k === 'boum')); }
+  for (const quoi of ['jet', 'fleche']) { const r = essai(Math.PI / 2, quoi); assert.ok(!r.pare && r.perte > 0, quoi + ' de côté'); }
+  // Pas invincible au contact, mais les coups sont réduits de moitié (et de l'armure de son aura)
+  const { P, j } = paladins(); Object.assign(j, { x: 480, y: 280 }); agir(P, 1, { roll: true, mx: 1 }); const hp = j.hp;
+  P.blesserJoueur(j, 40, 0, 0); presque(hp - j.hp, 40 * c.degatsRecus / 1.2);
+  // Même distance pour le serveur et la prédiction du navigateur, piliers compris ; englué, il ne charge pas
+  const q = { x: 200, y: 185, r: 12, roll: 0, rollCd: 0, charge: 0, kx: 0, ky: 0, res: 100, resD: 0, lent: 0, imm: 0 }, S = paladins(); Object.assign(S.j, { x: 200, y: 185 });
+  for (let i = 0; i < 15; i++) { bougerJoueur(q, { mx: 1, my: 0, aim: 0, roll: !i }, DT, S.j.st, ARENES.arene_ep1); agir(S.P, 1, { mx: 1, roll: !i }); }
+  presque(q.x, S.j.x); presque(q.y, S.j.y); presque(q.res, S.j.res); assert.ok(q.x > 270);
+  Object.assign(S.j, { x: 480, y: 280, roll: 0, imm: 9 }); agir(S.P, 1, { roll: true, mx: 1 }); assert.equal(S.j.x, 480);
+  assert.equal(paladins(1, {}, ['t_rempart']).j.st.rouladeCout, c.cout - 8);
+});
+
+test('paladin : l\'aura donne de l\'armure de près et accélère la relève', () => {
+  const pa = d.pouvoirs.passifs.aura_sacree, { P, j, a } = paladins(2);
+  Object.assign(j, { x: 300, y: 300 }); Object.assign(a, { x: 400, y: 300 }); agir(P, 1);
+  let hp = a.hp; P.blesserJoueur(a, 24, 0, 0); presque(hp - a.hp, 24 * 100 / (100 + pa.armure)); assert.equal(P.instantane().j[1].au, 1);
+  Object.assign(a, { x: 300 + pa.rayon + 40, inv: 0, kx: 0, ky: 0 }); agir(P, 1); hp = a.hp; P.blesserJoueur(a, 24, 0, 0); presque(hp - a.hp, 24);
+  // Relève : le paladin relève plus vite, et un allié aussi quand le paladin est debout à côté
+  const duree = (choix, aider) => {
+    const s = paladins(3, {}, choix); Object.assign(s.j, { x: 300, y: 300 }); Object.assign(s.a, { x: 320, y: 300 }); Object.assign(s.b, { x: aider ? 340 : 850, y: 300 }); s.P.tomber(s.a);
+    let n = 0; for (; s.a.etat !== 'ok' && n < 200; n++) { if (aider) s.P.entree('j2', { seq: n + 1, rel: true }); agir(s.P, 1, { rel: !aider }); }
+    return n * DT;
+  };
+  const T = d.episodes.regles.tempsRelever;
+  for (const aider of [false, true]) assert.ok(Math.abs(duree([], aider) - T / pa.releve) < 0.1);
+  assert.ok(Math.abs(duree(['t_secours'], false) - T / pa.releve / 2) < 0.1);
+});
+
+test('paladin : sol consacré, il soigne les alliés et brûle les ennemis sans les arrêter', () => {
+  const { P, j, a, cible } = paladins(2), S = j.pv[0];
+  Object.assign(j, { x: 400, y: 300, hp: 50 }); Object.assign(a, { x: 440, y: 300, hp: 50 }); const m = cible(400, 340), loin = cible(400 + S.rayon + 60, 300);
+  agir(P, 1, { pw: pouvoir(0) }); assert.equal(j.res, 100 - S.cout); assert.equal(P.instantane().z[0].k, 's');
+  for (let i = 0; i < 30; i++) { Object.assign(m, { x: 400, y: 340 }); Object.assign(loin, { x: 400 + S.rayon + 60, y: 300 }); agir(P, 1); }
+  assert.ok(Math.abs(a.hp - 50 - S.soin) < 0.3); assert.equal(j.hp, 50, 'pas lui quand un allié est proche');
+  assert.ok(Math.abs(1e5 - m.hp - j.st.degats * S.degats) < 1); assert.ok(m.hurt <= 0); assert.equal(loin.hp, 1e5); assert.equal(P.instantane().m[0].sa, 1);
+  Object.assign(a, { x: 850, y: 100 }); P.mobs = []; const hp = j.hp; agir(P, 30); assert.ok(Math.abs(j.hp - hp - S.soin) < 0.3, 'seul : lui aussi');
+  agir(P, 30 * S.duree); assert.equal(P.zones.length, 0);
+  const T = paladins(1, {}, ['u_sol', 'u_bouclier']); presque(T.j.pv[0].rayon, S.rayon * 1.4); assert.equal(T.j.pv[1].absorbe, j.pv[1].absorbe + 20);
+  // Il peut achever le boss
+  const B = paladins(); B.P.creerBoss(B.P.confEpisode(), 1); Object.assign(B.P.boss, { x: 480, y: 280, hp: 0.1 }); Object.assign(B.j, { x: 430, y: 280 }); agir(B.P, 2, { pw: pouvoir(0) }); assert.equal(B.P.phase, 'victoire');
+});
+
+test('paladin : bouclier sacré sur l\'allié visé, il absorbe coups, poison et tir ami, puis cède', () => {
+  const { P, j, a, b } = paladins(3), B = j.pv[1];
+  Object.assign(j, { x: 400, y: 300 }); Object.assign(a, { x: 300, y: 300 }); Object.assign(b, { x: 500, y: 300 });
+  agir(P, 1, { pw: pouvoir(1), ax: 510, ay: 310 }); assert.ok(b.bouclier && !a.bouclier && !j.bouclier); assert.equal(P.instantane().j[2].bo, B.absorbe);
+  Object.assign(b, { x: 850, y: 450 }); agir(P, 1); const hp = b.hp;      // hors de l'aura, pour des dégâts exacts
+  assert.ok(P.blesserJoueur(b, 10, 0, 0, true)); assert.equal(b.hp, hp); presque(b.bouclier.pv, B.absorbe - 10); assert.equal(b.kx, 0);
+  P.drainer(b, 5); presque(b.bouclier.pv, B.absorbe - 15); assert.equal(b.hp, hp);
+  b.inv = 0; P.blesserJoueur(b, B.absorbe, 0, 0); assert.equal(b.bouclier, null); presque(hp - b.hp, 15, 'le surplus passe'); assert.ok(P.ev.some(e => e.k === 'brise'));
+  // Seul : sur lui-même ; il disparaît avec le temps
+  Object.assign(a, { x: 850, y: 100 }); j.cds.fill(0); j.res = 100; agir(P, 1, { pw: pouvoir(1), ax: 850, ay: 100 }); assert.ok(j.bouclier); agir(P, 30 * B.duree + 1); assert.equal(j.bouclier, null);
+});
+
+test('paladin : marteau de lumière qui soigne au passage, défi qui attire les monstres et le boss', () => {
+  const { P, j, a, cible } = paladins(2), [, , M, D] = j.pv;
+  Object.assign(j, { x: 300, y: 300, hp: 60 }); Object.assign(a, { x: 400, y: 300, hp: 50 }); const l = [cible(350, 300), cible(460, 300)];
+  agir(P, 1, { pw: pouvoir(2) }); for (let i = 0; i < 40 && P.fleches.length; i++) agir(P, 1);
+  assert.equal(a.hp, 50 + M.soin); assert.equal(j.hp, 60); for (const m of l) presque(1e5 - m.hp, j.st.degats * M.degats);
+  Object.assign(a, { x: 850, y: 100 }); j.cds.fill(0); j.res = 100; agir(P, 1, { pw: pouvoir(2) }); assert.equal(j.hp, 60 + M.soin, 'seul : lui-même');
+  // Défi : le squelette collé à l'allié se retourne vers le paladin, puis reprend sa cible
+  P.mobs = []; Object.assign(j, { x: 300, y: 300 }); Object.assign(a, { x: 450, y: 300, inv: 1e9 }); const m = cible(420, 300), dist = () => Math.hypot(m.x - j.x, m.y - j.y);
+  P.creerBoss(P.confEpisode(), 2); Object.assign(P.boss, { x: 400, y: 200, cible: 'j1', tm: 1e9 }); P.spawnT = 1e9; j.inv = 1e9;
+  j.cds.fill(0); j.res = 100; const d0 = dist(); agir(P, 1, { pw: pouvoir(3) }); assert.equal(j.st.armure, D.armureBoost); assert.equal(P.boss.cible, 'j0');
+  agir(P, 30); assert.ok(dist() < d0 - 20); assert.equal(P.instantane().m[0].df, 1);
+  agir(P, 30 * D.duree); assert.equal(m.defi, null); assert.equal(j.st.armure, 0);
+  P.boss.defi = { id: 'j0', t: 9 }; j.inv = 0; P.tomber(j); agir(P, 1); assert.equal(P.boss.cible, 'j1', 'paladin à terre : le défi tombe');
+});
+
+test('paladin au nid : attaque, sol consacré et marteau de lumière cassent les œufs et ouvrent les cocons', () => {
+  for (const i of [-1, 0, 2]) {
+    const { P, j, a } = paladins(2, { episode: 2 });
+    P.creerBoss(P.confEpisode(), 2); Object.assign(P.boss, { x: 800, y: 200, z: 0, st: 'rec', tm: 1e9 });
+    const e = i < 0 ? { fire: true } : { pw: pouvoir(i) };
+    Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 850, y: 420 });
+    P.oeufs = [{ id: 900, x: 465, y: 460, sx: 0, sy: 0, r: 13, hp: 10, vol: 0, volT: 1, t: 99, mult: 1 }];
+    agir(P, 40, e); assert.equal(P.oeufs.length, 0, 'œuf, attaque ' + i);
+    Object.assign(a, { x: 470, y: 460 }); emballer(P, a); a.cocon.pv = 5; const hp = a.hp; j.cds.fill(0); j.res = 100; P.zones = []; Object.assign(j, { x: 420, y: 460 });
+    agir(P, 40, e); assert.equal(a.cocon, null, 'cocon, attaque ' + i); assert.ok(a.hp >= hp);
+  }
+});
+
 test('mort du boss avec plusieurs zones au sol : la partie continue', () => {
   for (const boum of [null, { rayon: 95, degats: 4.5, recul: 30 }]) {
     const { P, j } = mages(); P.creerBoss(P.confEpisode(), 1); Object.assign(P.boss, { x: 480, y: 280, hp: 0.1 }); Object.assign(j, { x: 200, y: 280 });

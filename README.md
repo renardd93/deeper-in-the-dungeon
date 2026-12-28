@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. Trois personnages (archer, barbare et mage), deux épisodes : la salle du Gardien, puis le nid de la Matriarche.
+Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), deux épisodes : la salle du Gardien, puis le nid de la Matriarche.
 
 ## Lancer en local
 
@@ -20,27 +20,30 @@ Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur 
 | --- | --- |
 | Se déplacer | Z Q S D (ou flèches) |
 | Viser / attaquer | souris / clic gauche (on peut attaquer en marchant) |
-| Roulade, ou téléportation du mage (invincible) | Espace |
+| Roulade ou téléportation du mage (invincibles), charge au bouclier du paladin (pare de face) | Espace |
 | Pouvoirs 1 à 4 | clic droit ou A, E, R, C (AZERTY ; touches physiques Q, E, R, C en QWERTY) |
 | Consommables | 1 à 9 (une fois par épisode chacun) |
 | Relever un allié à terre | maintenir F à côté de lui |
 | Menu (reprendre / quitter la partie) | Échap (la partie continue pendant le menu) |
 
-Le tir ami est actif, à la hache et aux sorts aussi (dégâts réduits de moitié). Seule la chaîne d'éclairs épargne les alliés.
+Le tir ami est actif, à la hache, au marteau et aux sorts aussi (dégâts réduits de moitié). Seuls la chaîne d'éclairs, le sol consacré et le marteau de lumière épargnent les alliés.
 
 ## Personnages
 
-| | Archer | Barbare | Mage |
-| --- | --- | --- | --- |
-| Attaque | flèches | hache, tout ce qui est dans un arc de cercle devant lui | petits projectiles enflammés |
-| PV | 100 | 160 | 70 |
-| Ressource | endurance | endurance | mana (120), dépensée aussi par l'attaque et la téléportation |
-| Roulade | 25 d'endurance | gratuite, recharge de 2 s | téléportation instantanée, 30 de mana |
-| Passif | Œil de faucon : +30 % de dégâts de loin | Rage : jusqu'à +50 % de dégâts quand ses PV baissent | Embrasement : ses flammes brûlent 3 s, 30 % de ses dégâts par seconde |
-| Pouvoirs de départ | Volée, Flèche perçante | Tourbillon, Charge | Boule de feu, Nova de givre |
-| Pouvoirs à débloquer | Pluie de flèches, Flèche glaçante | Fracas, Cri de guerre | Chaîne d'éclairs, Météore |
+| | Archer | Barbare | Mage | Paladin |
+| --- | --- | --- | --- | --- |
+| Attaque | flèches | hache, tout ce qui est dans un arc de cercle devant lui | petits projectiles enflammés | marteau, lent et court ; un coup qui touche rend 3 PV à l'allié blessé le plus proche |
+| PV | 100 | 160 | 70 | 130 |
+| Ressource | endurance | endurance | mana (120), dépensée aussi par l'attaque et la téléportation | mana (100), dépensée aussi par l'attaque et la charge |
+| Roulade | 25 d'endurance | gratuite, recharge de 2 s | téléportation instantanée, 30 de mana | charge au bouclier, 25 de mana |
+| Passif | Œil de faucon : +30 % de dégâts de loin | Rage : jusqu'à +50 % de dégâts quand ses PV baissent | Embrasement : ses flammes brûlent 3 s, 30 % de ses dégâts par seconde | Aura sacrée : 20 d'armure pour lui et ses alliés proches, relève 1,5 fois plus rapide |
+| Pouvoirs de départ | Volée, Flèche perçante | Tourbillon, Charge | Boule de feu, Nova de givre | Sol consacré, Bouclier sacré |
+| Pouvoirs à débloquer | Pluie de flèches, Flèche glaçante | Fracas, Cri de guerre | Chaîne d'éclairs, Météore | Marteau de lumière, Défi |
 
 La téléportation traverse les monstres et les colonnes, jamais les murs. Un mage englué ne peut pas se téléporter.
+
+La charge du paladin arrête les projectiles qui arrivent de face (jets de toile, flèches et boules de feu alliées). Elle ne rend pas invincible : les autres coups sont seulement réduits de moitié.
+Les soins du paladin vont à ses alliés. Il ne se soigne lui-même que si aucun allié n'est proche (220 px), donc toujours en solo.
 
 Plusieurs joueurs peuvent prendre le même personnage. Chaque personnage a sa propre progression (niveau, récompenses, épisode atteint).
 Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; sans ce champ, elle est commune. `"pour"` change le nom et la description d'une récompense commune pour un personnage (« Fiole de mana »).
@@ -86,7 +89,7 @@ shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix 
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up
 client/             page, rendu Three.js (r128), prédiction + interpolation, HUD
 client/modeles/     modèles GLB (archer, squelette, gardien, arène 1) générés avec Blender
-client/js/barbare.js, mage.js, ossature.js  modèles et animations du barbare et du mage, construits en code (ossature.js : outils communs)
+client/js/barbare.js, mage.js, paladin.js, ossature.js  modèles et animations du barbare, du mage et du paladin, construits en code (ossature.js : outils communs)
 client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
 ```
 
@@ -103,6 +106,7 @@ node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), 
 node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par attaque de la Matriarche
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
+node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2
 node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)
 node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
 ```

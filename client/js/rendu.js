@@ -1,5 +1,5 @@
 // Rendu Three.js (r128) de l'arène, adapté de la maquette 3D low-poly : caméra inclinée qui suit le joueur,
-// lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène). Le barbare et le mage sont construits en code (barbare.js, mage.js).
+// lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène). Le barbare, le mage et le paladin sont construits en code (barbare.js, mage.js, paladin.js).
 // Le niveau 2 (nid, Matriarche, petites araignées) est construit en code : nid.js et araignee.js.
 
 import * as T3 from 'three';
@@ -11,13 +11,14 @@ import { creerNid, textureToile, LUEURS } from './nid.js';
 import { creerAraignee, majMatriarche, majPetite, majMorte } from './araignee.js';
 import { creerBarbare } from './barbare.js';
 import { creerMage } from './mage.js';
+import { creerPaladin } from './paladin.js';
 
 const U = 20, tx = x => (x - W / 2) / U, tz = y => (y - H / 2) / U;
 const rnd = (a, b) => a + Math.random() * (b - a);
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const COULEURS = [0x5ec46a, 0x4da3ff, 0xffb347, 0xd36bff];
 const BAS = /^(root|hips|thigh|shin|foot)/;
-const EN_CODE = { barbare: creerBarbare, mage: creerMage };      // les autres personnages viennent d'un fichier .glb
+const EN_CODE = { barbare: creerBarbare, mage: creerMage, paladin: creerPaladin };      // les autres personnages viennent d'un fichier .glb
 
 function lerpAngle(a, b, k) { const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI; return a + d * k; }
 
@@ -130,6 +131,9 @@ export function creerRendu(scene3d) {
     });
   }
 
+  const additif = (teinte, opacity, o = {}) => new T3.MeshBasicMaterial({ color: couleur(teinte), opacity, transparent: true, blending: T3.AdditiveBlending, depthWrite: false, fog: false, ...o });
+  const boulG = new T3.IcosahedronGeometry(1, 1), solM = additif(0xffc850, 0.5);
+
   // ---------- animations ----------
   function mixJouer(o, n, op = {}) {
     const a = o.acts[n]; if (!a) return; const once = !!op.once; if (o.cur === n && !once) return; const prev = o.acts[o.cur];
@@ -137,7 +141,7 @@ export function creerRendu(scene3d) {
     if (prev && prev !== a) a.crossFadeFrom(prev, op.fade ?? 0.15, false); o.cur = n; o.lock = once ? a : null;
   }
 
-  // ---------- personnages des joueurs (archer, barbare ou mage, un par joueur) ----------
+  // ---------- personnages des joueurs (archer, barbare, mage ou paladin, un par joueur) ----------
   const archers = new Map();
   const lanternes = [];
   function creerArcher(id, idx, perso) {
@@ -148,7 +152,7 @@ export function creerRendu(scene3d) {
     const relev = new T3.Mesh(new T3.RingGeometry(0.8, 0.95, 48, 1, 0, 0.001), new T3.MeshBasicMaterial({ color: 0xffe080, transparent: true, opacity: 0.9, depthWrite: false, side: T3.DoubleSide }));
     relev.rotation.x = -Math.PI / 2; relev.position.y = 0.06; relev.visible = false; gp.add(relev);
     const corps = new T3.Group(); gp.add(corps);
-    const a = { gp, corps, anneau, relev, idx, perso, toupie: 0, sens: 1, arc: null, cercle: null, soie: null, cocon: null, choc: 0, mixer: null, acts: {}, cur: { h: '', b: '' }, lock: { h: null, b: null }, mt: null, prim: null, etat: 'ok', roll: 0, braise: null, eclat: 0 };
+    const a = { gp, corps, anneau, relev, idx, perso, toupie: 0, sens: 1, arc: null, cercle: null, soie: null, cocon: null, choc: 0, mixer: null, acts: {}, cur: { h: '', b: '' }, lock: { h: null, b: null }, mt: null, prim: null, etat: 'ok', roll: 0, braise: null, eclat: 0, bulle: null, aura: null, pare: null, choque: 0 };
     const fait = EN_CODE[perso]?.();
     if (fait || pret.archer) {
       const m = fait ? fait.modele : SkeletonUtils.clone(pret.archer.scene);
@@ -171,6 +175,7 @@ export function creerRendu(scene3d) {
     const L = new T3.PointLight(0xffd8a8, 1.4, 11, 2); L.shadow.normalBias = 0.05; sc.add(L); a.L = L; lanternes.push(L);
     // Traînée dessinée une première fois, transparente, dès l'arrivée : sinon l'image se fige un instant au premier coup
     if (perso === 'barbare') a.arc = trainee(a, secteur(70, 2.5, 1));
+    if (perso === 'paladin') a.arc = trainee(a, secteur(64, 2, 1));
     chauffe = 3;
     archers.set(id, a); return a;
   }
@@ -226,6 +231,54 @@ export function creerRendu(scene3d) {
     } else { a.toupie = 0; if (a.cercle) a.cercle.visible = false; }
   }
 
+  // ---------- paladin ----------
+  const OR = 0xffc850;
+  const GESTES = { fracas: 'Smash', cri_de_guerre: 'Cry', sol_consacre: 'Smash', bouclier_sacre: 'Bless', marteau_de_lumiere: 'Throw', defi: 'Cry' };
+  // Limite de son aura au sol, et lueur devant le bouclier pendant la charge
+  function majPaladin(a, j, t, dt) {
+    if (!a.aura) {
+      a.aura = new T3.Mesh(new T3.RingGeometry(0.985, 1, 72), new T3.MeshBasicMaterial({ color: couleur(OR), transparent: true, opacity: 0, depthWrite: false }));
+      a.aura.rotation.x = -Math.PI / 2; a.aura.position.y = 0.05; a.gp.add(a.aura);
+      a.pare = trainee(a, secteur(33, 2.4, 1)); a.pare.material.vertexColors = false; a.pare.material.color.copy(couleur(OR)); a.pare.position.y = 0.9;
+    }
+    a.aura.visible = j.e === 'ok' && j.ra > 0; a.aura.scale.setScalar((j.ra || 1) / U); a.aura.material.opacity = 0.2 + 0.05 * Math.sin(t * 2);
+    a.pare.visible = j.ro > 0 && j.e === 'ok'; a.pare.material.opacity = 0.4;
+    if (a.pare.visible) part('lumiere', a.gp.position.x + rnd(-0.5, 0.5), rnd(0.2, 1.4), a.gp.position.z + rnd(-0.5, 0.5), 0, rnd(0.3, 1), 0, 0.35, 0.6, 0);
+  }
+  // Bouclier sacré : bulle dorée autour de celui qui est protégé, plus vive quand elle encaisse un coup
+  const bulleG = new T3.IcosahedronGeometry(1, 2), bulleM = additif(OR, 0.2);
+  function majBulle(a, j, t, dt) {
+    a.choque = Math.max(0, a.choque - dt * 4);
+    if (!j.bo && !a.bulle) return;
+    if (!a.bulle) { a.bulle = new T3.Mesh(bulleG, bulleM.clone()); a.bulle.position.y = 1.2; a.gp.add(a.bulle); }
+    a.bulle.visible = j.bo > 0 && j.e === 'ok';
+    a.bulle.rotation.y = t * 0.7; a.bulle.scale.set(1.15 + a.choque * 0.12, 1.5 + a.choque * 0.12, 1.15 + a.choque * 0.12);
+    a.bulle.material.opacity = 0.13 + 0.03 * Math.sin(t * 4) + a.choque * 0.4;
+  }
+  // Marteau de lumière : il tournoie à plat
+  const marteauG = [new T3.CylinderGeometry(0.05, 0.05, 0.9, 5), new T3.BoxGeometry(0.62, 0.34, 0.34)], marteauM = new T3.MeshBasicMaterial({ color: couleur(0xffe9a8) });
+  function marteauLumiere() {
+    const o = new T3.Group(), c = new T3.Group();
+    const m = new T3.Mesh(marteauG[0], marteauM), t = new T3.Mesh(marteauG[1], marteauM), h = new T3.Mesh(boulG, feuM.sacre);
+    t.position.y = 0.45; h.position.y = 0.3; h.scale.setScalar(0.62); c.add(m, t, h); c.rotation.x = Math.PI / 2;
+    const pivot = new T3.Group(); pivot.add(c); o.add(pivot); o.userData.pivot = pivot; o.scale.setScalar(1.2);
+    return o;
+  }
+  // Sol consacré : disque doré, croix au centre et lueurs qui montent
+  const sols = new Map(), solG = { disque: new T3.CircleGeometry(1, 48), bord: new T3.RingGeometry(0.95, 1, 64), cercle: new T3.RingGeometry(0.6, 0.625, 48), long: new T3.PlaneGeometry(0.09, 1.0), large: new T3.PlaneGeometry(0.62, 0.09) };
+  function solConsacre(z) {
+    let o = sols.get(z.id);
+    if (!o) {
+      o = new T3.Group(); o.position.set(tx(z.x), 0, tz(z.y)); o.userData = { m: [], t: 0 };
+      for (const [k, op, y, dy] of [['disque', 0.16, 0.04, 0], ['bord', 0.8, 0.055, 0], ['cercle', 0.5, 0.055, 0], ['long', 0.55, 0.05, 0], ['large', 0.55, 0.052, -0.16]]) {
+        const m = new T3.Mesh(solG[k], solM.clone()); m.rotation.x = -Math.PI / 2; m.position.set(0, y, dy); m.userData.op = op; o.add(m); o.userData.m.push(m);
+      }
+      sc.add(o); sols.set(z.id, o);
+    }
+    return o;
+  }
+  function oterSol(id, o) { sc.remove(o); for (const m of o.userData.m) m.material.dispose(); sols.delete(id); }
+
   // ---------- mage ----------
   // Geste d'attaque à distance : l'archer décoche, le mage pointe son bâton
   function gesteTir(a) {
@@ -246,8 +299,7 @@ export function creerRendu(scene3d) {
     a.corps.scale.set(1 - 0.75 * k, 1 + 0.6 * k, 1 - 0.75 * k);
   }
   // Lueurs brèves qui s'effacent : colonne d'une téléportation, boule d'une explosion (maj : taille selon le temps restant, 1 → 0)
-  const additif = (teinte, opacity, o = {}) => new T3.MeshBasicMaterial({ color: couleur(teinte), opacity, transparent: true, blending: T3.AdditiveBlending, depthWrite: false, fog: false, ...o });
-  const colonneG = new T3.CylinderGeometry(0.42, 0.55, 3, 10, 1, true), boulG = new T3.IcosahedronGeometry(1, 1), lueurs = [];
+  const colonneG = new T3.CylinderGeometry(0.42, 0.55, 3, 10, 1, true), lueurs = [];
   const colonneM = additif(0x3f86ff, 0.8, { side: T3.DoubleSide }), souffleM = additif(0xff5a12, 0.75);
   function lueur3d(geo, modele, x, y, z, duree, maj) { const m = new T3.Mesh(geo, modele.clone()); m.position.set(x, y, z); maj(m, 1); sc.add(m); lueurs.push({ m, l: duree, d: duree, op: modele.opacity, maj }); }
   function teleport(x0, y0, x, y) {
@@ -281,7 +333,7 @@ export function creerRendu(scene3d) {
   }
 
   // Projectiles de feu : cœur clair, halo et flamme qui traîne derrière. k 'f' : attaque de base, 'b' : boule de feu
-  const feuM = { coeur: new T3.MeshBasicMaterial({ color: couleur(0xffd070) }), halo: additif(0xff7a18, 0.75), queue: additif(0xff4a08, 0.8) };
+  const feuM = { coeur: new T3.MeshBasicMaterial({ color: couleur(0xffd070) }), halo: additif(0xff7a18, 0.75), queue: additif(0xff4a08, 0.8), sacre: additif(0xffb030, 0.55) };
   const flammeG = new T3.ConeGeometry(1, 1, 7, 1, true); flammeG.rotateZ(Math.PI / 2); flammeG.translate(-0.5, 0, 0);
   function flamme(k) {
     const o = new T3.Group(), e = k === 'b' ? 2.3 : 1;
@@ -480,6 +532,7 @@ export function creerRendu(scene3d) {
   function fleche(id, k) {
     let o = fleches.get(id);
     if (!o && (k === 'f' || k === 'b')) { o = flamme(k); sc.add(o); fleches.set(id, o); }
+    if (!o && k === 'l') { o = marteauLumiere(); sc.add(o); fleches.set(id, o); }
     if (!o) { o = new T3.Group(); const c = mesh(arrG, arM[k] || arM.n); o.add(c); o.add(mesh(tipG, rustM, 0.6, 0, 0)); if (k === 'p') o.scale.setScalar(1.5); sc.add(o); fleches.set(id, o); }
     return o;
   }
@@ -495,13 +548,13 @@ export function creerRendu(scene3d) {
   const PG = new T3.TetrahedronGeometry(0.12);
   const PM = { spark: new T3.MeshBasicMaterial({ color: 0xffb050 }), ember: new T3.MeshBasicMaterial({ color: 0xff6a20 }), bone: mat(0xd8cfb4), stone: mat(0x4a4058), blood: mat(0x6a0a14),
     magic: new T3.MeshBasicMaterial({ color: 0xa070ff }), red: new T3.MeshBasicMaterial({ color: 0xff4020 }), ice: new T3.MeshBasicMaterial({ color: 0x9be8ff }), gold: new T3.MeshBasicMaterial({ color: 0xffe080 }),
-    heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }), mana: new T3.MeshBasicMaterial({ color: couleur(0x5a9cff) }), feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
+    heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), lumiere: new T3.MeshBasicMaterial({ color: couleur(0xffd870) }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }), mana: new T3.MeshBasicMaterial({ color: couleur(0x5a9cff) }), feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
   const pool = [], live = [];
   // Un éclat de chaque matière, caché sous le sol et dessiné quelques images à l'arrivée d'un joueur : sa lanterne
   // oblige la carte graphique à recompiler les matières, ce qui figeait l'image au premier coup porté
   const temoins = new T3.Group(); temoins.position.y = -50; sc.add(temoins);
   for (const k in PM) { const m = new T3.Mesh(PG, PM[k]); m.castShadow = true; m.frustumCulled = false; temoins.add(m); }
-  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
+  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
   let chauffe = 3;
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
     if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
@@ -552,13 +605,20 @@ export function creerRendu(scene3d) {
         { const a = archers.get(e.id); if (a && a.mixer && !occupe(a, 'h')) arJouer(a, 'h', 'Hit', { once: true, fade: 0.04 }); } break;
       case 'ami': burst('spark', e.x, e.y, 1.1, 8, 1, 3, 0, 2, 0.2, 0.4, 0.4, 0.7, -6); break;
       case 'pdown': burst('blood', e.x, e.y, 0.8, 20, 1, 4, 1, 4, 0.5, 1, 0.5, 1, -14); break;
+      case 'soin': burst('heal', e.x, e.y, 0.7, 9, 0.2, 0.9, 1, 2.6, 0.5, 0.9, 0.5, 0.8, 0.5); burst('lumiere', e.x, e.y, 0.7, 4, 0.2, 0.8, 1, 2.4, 0.4, 0.8, 0.4, 0.7, 0.5); break;
+      case 'pare': burst('lumiere', e.x, e.y, 1.1, 16, 1.5, 5, 0.5, 4, 0.2, 0.5, 0.6, 1.1, -8); burst('spark', e.x, e.y, 1.1, 8, 2, 5, 0, 3, 0.1, 0.3, 0.4, 0.8, -8); flashes.push({ x: e.x, y: e.y, l: 0.12 }); if (e.id === moi) secousse = Math.max(secousse, 4); break;
+      case 'protege': burst('lumiere', e.x, e.y, 0.3, 26, 0.6, 1.8, 1.5, 4, 0.4, 0.9, 0.5, 1, -1); ring(e.x, e.y, 34, couleur(OR)); { const a = archers.get(e.id); if (a) a.choque = 1; } break;
+      case 'absorbe': burst('lumiere', e.x, e.y, 1.2, 12, 2, 5, 0, 3, 0.2, 0.5, 0.5, 0.9, -6); { const a = archers.get(e.id); if (a) a.choque = 1; } break;
+      case 'brise': burst('lumiere', e.x, e.y, 1.2, 34, 2, 6, 0.5, 5, 0.3, 0.8, 0.7, 1.4, -10); ring(e.x, e.y, 30, couleur(OR)); break;
       case 'releve': burst('gold', e.x, e.y, 0.5, 30, 0.5, 2, 1, 4, 0.6, 1.2, 0.5, 0.9, 1); ring(e.x, e.y, 50, 0xffe080); break;
       case 'conso': burst('heal', e.x, e.y, 0.5, 24, 0.3, 1.5, 1, 3, 0.6, 1.2, 0.5, 0.9, 1); break;
       case 'pouvoir': if (e.p === 'volee') burst('spark', e.x + Math.cos(e.ang) * 20, e.y + Math.sin(e.ang) * 20, 1.1, 10, 1, 4, 0, 2, 0.1, 0.3, 0.4, 0.7, -5);
         if (e.p === 'fleche_glacante') burst('ice', e.x, e.y, 1.1, 10, 0.5, 2, 0, 2, 0.3, 0.6, 0.4, 0.7, -3);
         if (e.p === 'charge') burst('stone', e.x, e.y, 0.2, 16, 1, 5, 0.5, 3, 0.3, 0.7, 0.6, 1.2, -12);
-        { const a = archers.get(e.id); if (a && a.mixer) { if (e.p === 'fracas') arJouer(a, 'h', 'Smash', { once: true, fade: 0.05 }); if (e.p === 'cri_de_guerre') arJouer(a, 'h', 'Cry', { once: true, fade: 0.08 });
+        { const a = archers.get(e.id); if (a && a.mixer) { if (GESTES[e.p]) arJouer(a, 'h', GESTES[e.p], { once: true, fade: 0.06 });
           if (a.braise) { arJouer(a, 'h', e.p === 'nova_de_givre' ? 'Plant' : 'CastBig', { once: true, fade: 0.05 }); a.eclat = 1.6; } } }
+        if (e.p === 'sol_consacre') { ring(e.x, e.y, 60, couleur(OR)); burst('lumiere', e.x, e.y, 0.2, 40, 1, 5, 1, 4, 0.4, 0.9, 0.6, 1.2, -4); secousse = Math.max(secousse, 5); }
+        if (e.p === 'defi') { ring(e.x, e.y, 140, couleur(0xff7a30)); ring(e.x, e.y, 70, couleur(OR)); burst('lumiere', e.x, e.y, 1.6, 26, 2, 6, 0, 3, 0.4, 0.8, 0.5, 1, -2); secousse = Math.max(secousse, 6); }
         if (e.p === 'cri_de_guerre') { ring(e.x, e.y, 150, 0xc06a28); burst('gold', e.x, e.y, 1.6, 34, 2, 7, 0, 3, 0.4, 0.8, 0.5, 0.9, -2); secousse = Math.max(secousse, 6); }
         break;
       case 'ponte': burst('soie', e.x, e.y, 2.5, 26, 1, 5, 2, 6, 0.4, 0.9, 0.6, 1.1, -10); break;
@@ -587,6 +647,7 @@ export function creerRendu(scene3d) {
     for (const o of fleches.values()) sc.remove(o); fleches.clear();
     for (const o of zones.values()) sc.remove(o); zones.clear();
     for (const [id, o] of meteores) oterMeteore(id, o);
+    for (const [id, o] of sols) oterSol(id, o);
     for (const c of eclairs) sc.remove(c.gp); eclairs.length = 0;
     for (const o of petites.values()) { sc.remove(o.gp); o.liberer(); } petites.clear();
     for (const c of mortes) { sc.remove(c.o.gp); c.o.liberer(); } mortes.length = 0;
@@ -640,11 +701,14 @@ export function creerRendu(scene3d) {
       a.gp.visible = j.e !== 'mort' || false;
       a.corps.visible = !j.co && !(j.iv && j.ro <= 0 && !j.ch && !j.tb && j.e === 'ok' && ((t * 24 | 0) & 1));
       const ang = j.ro > 0 && !a.braise || j.ch > 0 ? Math.atan2(j.ry, j.rx) : j.a;
-      if (perso === 'barbare') majMelee(a, j, dt);
+      if (perso === 'barbare' || perso === 'paladin') majMelee(a, j, dt);
+      if (perso === 'paladin') majPaladin(a, j, t, dt);
+      majBulle(a, j, t, dt);
       if (a.braise) majMage(a, j, t, dt);
       a.corps.rotation.y = -ang + a.toupie;
       if (j.ch > 0) part('stone', px, 0.15, pz, rnd(-1, 1), rnd(0.5, 2), rnd(-1, 1), 0.4, rnd(0.6, 1.2), -8);
       if (j.cg && Math.random() < dt * 12) part('gold', px + rnd(-0.5, 0.5), 0.3, pz + rnd(-0.5, 0.5), 0, rnd(1.2, 2.2), 0, 0.7, 0.45, 0);
+      if (j.au && !j.ra && j.e === 'ok' && Math.random() < dt * 5) part('lumiere', px + rnd(-0.5, 0.5), 0.2, pz + rnd(-0.5, 0.5), 0, rnd(0.8, 1.4), 0, 0.7, 0.35, 0);      // protégé par l'aura d'un paladin
       a.anneau.material.opacity = j.e === 'ok' ? 0.75 : 0.25;
       a.relev.visible = j.e === 'aterre' || j.co > 0; a.relev.material.color.setHex(j.co > 0 ? 0xf4f0ff : 0xffe080);
       if (a.relev.visible) { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(j.co > 0 ? 1.05 : 0.8, j.co > 0 ? 1.22 : 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (j.co > 0 ? j.co : (j.rv || 0) / 2.5) * Math.PI * 2)); }
@@ -680,6 +744,8 @@ export function creerRendu(scene3d) {
       if (tombes.has(m.id)) continue;
       vm.add(m.id);
       if (m.fe && Math.random() < dt * 16) part(Math.random() < 0.7 ? 'feu' : 'spark', tx(m.x) + rnd(-0.35, 0.35), rnd(0.3, PETITES[m.k] ? 0.7 : 1.7), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
+      if (m.sa && Math.random() < dt * 14) part('lumiere', tx(m.x) + rnd(-0.35, 0.35), rnd(0.2, PETITES[m.k] ? 0.6 : 1.5), tz(m.y) + rnd(-0.35, 0.35), 0, rnd(1, 2.4), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0.5);
+      if (m.df && Math.random() < dt * 7) part('red', tx(m.x) + rnd(-0.15, 0.15), PETITES[m.k] ? 1.1 : 2.3, tz(m.y), 0, 0.6, 0, 0.35, 0.6, 0);      // défié par un paladin
       if (PETITES[m.k]) {
         let o = petites.get(m.id);
         if (!o) { o = creerAraignee(m.k, PETITES[m.k]); sc.add(o.gp); petites.set(m.id, o); }
@@ -716,6 +782,7 @@ export function creerRendu(scene3d) {
 
     // Boss
     if (E.b && E.b.fe && !(E.b.d > 0) && E.b.z < 30 && Math.random() < dt * 30) part('feu', tx(E.b.x) + rnd(-1.4, 1.4), rnd(0.8, 3.4), tz(E.b.y) + rnd(-1.4, 1.4), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
+    if (E.b && E.b.sa && !(E.b.d > 0) && Math.random() < dt * 26) part('lumiere', tx(E.b.x) + rnd(-1.5, 1.5), rnd(0.3, 2.6), tz(E.b.y) + rnd(-1.5, 1.5), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     const estM = !!E.b && E.b.k === 'matriarche';
     const b = estM ? null : E.b;
     Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
@@ -772,6 +839,7 @@ export function creerRendu(scene3d) {
     // Flèches
     const vf = new Set();
     for (const f of E.f) { vf.add(f.id); const o = fleche(f.id, f.k); o.position.set(tx(f.x), 1.1, tz(f.y)); o.rotation.y = -f.a;
+      if (o.userData.pivot) { o.userData.pivot.rotation.y = t * 17; if (Math.random() < dt * 60) part('lumiere', o.position.x + rnd(-0.4, 0.4), 1.1 + rnd(-0.2, 0.2), o.position.z + rnd(-0.4, 0.4), 0, rnd(0, 0.6), 0, rnd(0.25, 0.5), 0.7, 0); }
       const e = o.userData.feu; if (!e) continue;
       o.children[2].scale.x = 0.75 + 0.2 * Math.sin(t * 47 + f.id); o.children[3].scale.x = 1.2 + 0.35 * Math.sin(t * 38 + f.id);
       if (Math.random() < dt * 45 * e) part('feu', o.position.x + rnd(-0.12, 0.12) * e, 1.1 + rnd(-0.12, 0.12) * e, o.position.z + rnd(-0.12, 0.12) * e, rnd(-0.4, 0.4), rnd(0, 1), rnd(-0.4, 0.4), rnd(0.2, 0.45), 0.4 * e ** 0.5, 0.3);
@@ -781,6 +849,14 @@ export function creerRendu(scene3d) {
     const vz = new Set();
     for (const z of E.z) {
       vz.add(z.id);
+      if (z.k === 's') {
+        const o = solConsacre(z), R = z.r / U, u = o.userData; u.t += dt;
+        const ouvre = Math.min(1, u.t / 0.25), fin = Math.min(1, z.t / 0.6);
+        o.scale.set(R * ouvre, 1, R * ouvre);
+        for (const m of u.m) m.material.opacity = m.userData.op * fin * (0.9 + 0.1 * Math.sin(t * 3));
+        if (Math.random() < dt * 30) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * R; part('lumiere', o.position.x + Math.cos(a) * d, 0.1, o.position.z + Math.sin(a) * d, 0, rnd(0.8, 2), 0, rnd(0.6, 1.2), rnd(0.4, 0.8), 0.2); }
+        continue;
+      }
       if (z.k === 'm') {
         const o = meteore(z), R = z.r / U; o.d = Math.max(0, Math.min(o.d - dt, z.d + 0.05));      // chute continue entre deux états reçus
         const k = Math.min(1, o.d / (z.dt || 1));
@@ -795,6 +871,7 @@ export function creerRendu(scene3d) {
     }
     for (const [id, o] of zones) if (!vz.has(id)) { sc.remove(o); o.geometry.dispose(); zones.delete(id); }
     for (const [id, o] of meteores) if (!vz.has(id)) oterMeteore(id, o);
+    for (const [id, o] of sols) if (!vz.has(id)) oterSol(id, o);
     for (let i = eclairs.length - 1; i >= 0; i--) { const c = eclairs[i]; c.l -= dt; c.gp.visible = c.l > 0.1 || Math.random() < 0.6; if (c.l <= 0) { sc.remove(c.gp); eclairs.splice(i, 1); } }
     for (let i = lueurs.length - 1; i >= 0; i--) { const c = lueurs[i], k = Math.max(0.001, c.l / c.d); c.l -= dt; c.m.material.opacity = c.op * k; c.maj(c.m, k); if (c.l <= 0) { sc.remove(c.m); c.m.material.dispose(); lueurs.splice(i, 1); } }
 

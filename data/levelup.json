@@ -9,7 +9,7 @@
     { "id": "anneau_sang", "type": "equipement", "nom": "Anneau de sang", "description": "+1,5 PV/s", "stats": { "regenPV": 1.5 } },
     { "id": "carquois_runique", "perso": "archer", "type": "equipement", "nom": "Carquois runique", "description": "-10 % de temps de recharge", "stats": { "cooldown": -0.1 } },
     { "id": "potion_soin", "type": "consommable", "nom": "Potion de soin", "description": "Rend 50 % des PV (1 fois par épisode)", "effet": { "soin": 0.5 } },
-    { "id": "fiole_endurance", "type": "consommable", "nom": "Fiole d'endurance", "description": "Endurance pleine et récupération doublée 8 s", "pour": { "mage": { "nom": "Fiole de mana", "description": "Mana pleine et récupération doublée 8 s" } }, "effet": { "ressource": 1, "regenBoost": 2, "duree": 8 } },
+    { "id": "fiole_endurance", "type": "consommable", "nom": "Fiole d'endurance", "description": "Endurance pleine et récupération doublée 8 s", "pour": { "mage": { "nom": "Fiole de mana", "description": "Mana pleine et récupération doublée 8 s" }, "paladin": { "nom": "Fiole de mana", "description": "Mana pleine et récupération doublée 8 s" } }, "effet": { "ressource": 1, "regenBoost": 2, "duree": 8 } },
     { "id": "huile_feu", "type": "consommable", "nom": "Huile de feu", "description": "+50 % de dégâts pendant 10 s", "effet": { "degatsBoost": 0.5, "duree": 10 } },
     { "id": "elixir_robustesse", "type": "consommable", "nom": "Élixir de robustesse", "description": "+40 armure pendant 12 s", "effet": { "armureBoost": 40, "duree": 12 } },
     { "id": "p_pluie", "perso": "archer", "type": "augmentation", "sousType": "pouvoir", "nom": "Pluie de flèches", "description": "Nouveau pouvoir", "pouvoir": "pluie_de_fleches" },
@@ -17,7 +17,7 @@
     { "id": "u_volee", "perso": "archer", "type": "augmentation", "sousType": "upgrade", "nom": "Volée nourrie", "description": "Volée : +2 flèches", "requiert": "volee", "amelioration": { "pouvoir": "volee", "fleches": 2 } },
     { "id": "u_percante", "perso": "archer", "type": "augmentation", "sousType": "upgrade", "nom": "Pointe d'acier", "description": "Flèche perçante : -3 s de recharge", "requiert": "fleche_percante", "amelioration": { "pouvoir": "fleche_percante", "cooldown": -3 } },
     { "id": "u_pluie", "perso": "archer", "type": "augmentation", "sousType": "upgrade", "nom": "Averse", "description": "Pluie de flèches : +40 % de rayon", "requiert": "pluie_de_fleches", "amelioration": { "pouvoir": "pluie_de_fleches", "rayonMult": 0.4 } },
-    { "id": "t_endurant", "type": "augmentation", "sousType": "talent", "nom": "Souffle long", "description": "+30 endurance max, +8 récupération", "pour": { "mage": { "nom": "Esprit vaste", "description": "+30 mana max, +8 récupération" } }, "stats": { "ressourceMax": 30, "regenRessource": 8 } },
+    { "id": "t_endurant", "type": "augmentation", "sousType": "talent", "nom": "Souffle long", "description": "+30 endurance max, +8 récupération", "pour": { "mage": { "nom": "Esprit vaste", "description": "+30 mana max, +8 récupération" }, "paladin": { "nom": "Foi profonde", "description": "+30 mana max, +8 récupération" } }, "stats": { "ressourceMax": 30, "regenRessource": 8 } },
     { "id": "t_vampire", "type": "augmentation", "sousType": "talent", "nom": "Soif de sang", "description": "Chaque ennemi touché par une attaque rend 1 PV", "talent": "vampirisme" },
     { "id": "t_secours", "type": "augmentation", "sousType": "passif", "nom": "Main secourable", "description": "Relève les alliés deux fois plus vite", "talent": "secouriste" },
     { "id": "t_esquive", "perso": "archer", "type": "augmentation", "sousType": "passif", "nom": "Danseur d'ombre", "description": "La roulade coûte 8 endurance de moins", "talent": "danseur" },
@@ -38,6 +38,16 @@
     { "id": "u_eclairs", "perso": "mage", "type": "augmentation", "sousType": "upgrade", "nom": "Orage", "description": "Chaîne d'éclairs : 3 cibles de plus", "requiert": "chaine_eclairs", "amelioration": { "pouvoir": "chaine_eclairs", "rebonds": 3 } },
     { "id": "u_meteore", "perso": "mage", "type": "augmentation", "sousType": "upgrade", "nom": "Pluie d'étoiles", "description": "Météore : -4 s de recharge", "requiert": "meteore", "amelioration": { "pouvoir": "meteore", "cooldown": -4 } },
     { "id": "t_ether", "perso": "mage", "type": "augmentation", "sousType": "passif", "nom": "Pas de l'éther", "description": "La téléportation coûte 10 mana de moins", "talent": "ether" },
-    { "id": "t_egide", "perso": "mage", "type": "augmentation", "sousType": "passif", "nom": "Égide de mana", "description": "30 % des dégâts d'un coup sont retirés à sa mana plutôt qu'à ses PV", "talent": "egide" }
+    { "id": "t_egide", "perso": "mage", "type": "augmentation", "sousType": "passif", "nom": "Égide de mana", "description": "30 % des dégâts d'un coup sont retirés à sa mana plutôt qu'à ses PV", "talent": "egide" },
+    { "id": "marteau_beni", "perso": "paladin", "type": "equipement", "nom": "Marteau béni", "description": "+5 dégâts, +10 portée", "stats": { "degats": 5, "portee": 10 } },
+    { "id": "reliquaire", "perso": "paladin", "type": "equipement", "nom": "Reliquaire ancien", "description": "-10 % de temps de recharge", "stats": { "cooldown": -0.1 } },
+    { "id": "p_marteau", "perso": "paladin", "type": "augmentation", "sousType": "pouvoir", "nom": "Marteau de lumière", "description": "Nouveau pouvoir", "pouvoir": "marteau_de_lumiere" },
+    { "id": "p_defi", "perso": "paladin", "type": "augmentation", "sousType": "pouvoir", "nom": "Défi", "description": "Nouveau pouvoir", "pouvoir": "defi" },
+    { "id": "u_sol", "perso": "paladin", "type": "augmentation", "sousType": "upgrade", "nom": "Terre sainte", "description": "Sol consacré : +40 % de rayon", "requiert": "sol_consacre", "amelioration": { "pouvoir": "sol_consacre", "rayonMult": 0.4 } },
+    { "id": "u_bouclier", "perso": "paladin", "type": "augmentation", "sousType": "upgrade", "nom": "Serment", "description": "Bouclier sacré : absorbe 20 dégâts de plus", "requiert": "bouclier_sacre", "amelioration": { "pouvoir": "bouclier_sacre", "absorbe": 20 } },
+    { "id": "u_marteau", "perso": "paladin", "type": "augmentation", "sousType": "upgrade", "nom": "Ferveur", "description": "Marteau de lumière : -3 s de recharge", "requiert": "marteau_de_lumiere", "amelioration": { "pouvoir": "marteau_de_lumiere", "cooldown": -3 } },
+    { "id": "u_defi", "perso": "paladin", "type": "augmentation", "sousType": "upgrade", "nom": "Inébranlable", "description": "Défi : dure 2 s de plus", "requiert": "defi", "amelioration": { "pouvoir": "defi", "duree": 2 } },
+    { "id": "t_rempart", "perso": "paladin", "type": "augmentation", "sousType": "passif", "nom": "Rempart", "description": "La charge au bouclier coûte 8 mana de moins", "talent": "rempart" },
+    { "id": "t_benediction", "perso": "paladin", "type": "augmentation", "sousType": "passif", "nom": "Bénédiction", "description": "Son marteau rend 2 PV de plus", "talent": "benediction" }
   ]
 }

@@ -12,7 +12,7 @@ const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retar
 const [levelup, pouvoirsJ, episodesJ, PERSOS] = await Promise.all(['levelup', 'pouvoirs', 'episodes', 'personnages'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
 const OBJETS = Object.fromEntries(levelup.objets.map(o => [o.id, o]));
 const POUVOIRS = pouvoirsJ.pouvoirs;
-// Nom et description d'une récompense pour le personnage joué (« Fiole d'endurance » devient « Fiole de mana » pour le mage)
+// Nom et description d'une récompense pour le personnage joué (« Fiole d'endurance » devient « Fiole de mana » pour le mage et le paladin)
 const texteObjet = id => ({ ...OBJETS[id], ...OBJETS[id].pour?.[profil.perso] });
 // Textes de l'épisode en cours, retrouvés par l'arène que le serveur annonce
 const episodeDe = ar => episodesJ.episodes.find(e => e.arene === ar) || episodesJ.episodes[0];
@@ -403,7 +403,8 @@ function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);
   const P = etat.perso;
   if (me) {
-    $('pv').style.width = (me.hp / me.hm * 100) + '%'; $('pv-t').textContent = `${me.hp} / ${me.hm}`;
+    $('pv').style.width = (me.hp / me.hm * 100) + '%'; $('pv-t').textContent = `${me.hp} / ${me.hm}${me.bo ? ` (+${me.bo})` : ''}`;
+    $('moi').classList.toggle('protege', me.bo > 0);
     const res = etat.pred && me.e === 'ok' ? etat.pred.res : me.re;
     $('res').style.width = (res / me.rm * 100) + '%';
     $('moi').classList.toggle('mana', PERSOS[me.p]?.ressource === 'mana');
@@ -452,7 +453,7 @@ function majHud(E, s) {
   const couleur = id => '#' + COULEURS[Math.max(0, etat.ordre.indexOf(id)) % 4].toString(16).padStart(6, '0');
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
-    const d = al.children[i]; d.className = 'allie ' + j.e; d.style.setProperty('--c', couleur(j.id));
+    const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
     d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });

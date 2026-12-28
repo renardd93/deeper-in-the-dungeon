@@ -40,5 +40,19 @@
     "passif": "embrasement",
     "pouvoirs": ["boule_de_feu", "nova_de_givre"],
     "maxPouvoirs": 4
+  },
+  "paladin": {
+    "nom": "Paladin",
+    "description": "Protège le groupe : son marteau, lent et court, soigne l'allié le plus proche quand il touche. Il charge derrière son bouclier au lieu de rouler. Seul, il se soigne lui-même.",
+    "ressource": "mana",
+    "stats": {
+      "degats": 18, "portee": 64, "vitesse": 165, "pvMax": 130, "armure": 0, "regenPV": 0,
+      "ressourceMax": 100, "regenRessource": 28, "regenImmobile": 1.3, "cooldown": 1
+    },
+    "attaque": { "type": "melee", "cadence": 0.75, "cout": 8, "angle": 2, "delai": 0.14, "recul": 18, "soin": 3, "porteeSoin": 220 },
+    "roulade": { "type": "bouclier", "duree": 0.34, "vitesse": 420, "cout": 25, "angle": 2.4, "largeur": 8, "degatsRecus": 0.5 },
+    "passif": "aura_sacree",
+    "pouvoirs": ["sol_consacre", "bouclier_sacre"],
+    "maxPouvoirs": 4
   }
 }

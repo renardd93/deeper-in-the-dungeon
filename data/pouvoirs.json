@@ -2,7 +2,8 @@
   "passifs": {
     "oeil_de_faucon": { "nom": "Œil de faucon", "description": "Les flèches qui ont parcouru plus de 300 px infligent 30 % de dégâts en plus.", "distance": 300, "bonus": 0.3 },
     "rage": { "nom": "Rage", "description": "Plus il est blessé, plus il frappe fort : jusqu'à 50 % de dégâts en plus.", "bonus": 0.5 },
-    "embrasement": { "nom": "Embrasement", "description": "Ses flammes mettent le feu aux ennemis : 30 % de ses dégâts chaque seconde pendant 3 s.", "duree": 3, "degats": 0.3 }
+    "embrasement": { "nom": "Embrasement", "description": "Ses flammes mettent le feu aux ennemis : 30 % de ses dégâts chaque seconde pendant 3 s.", "duree": 3, "degats": 0.3 },
+    "aura_sacree": { "nom": "Aura sacrée", "description": "Ses alliés proches et lui gagnent 20 d'armure, et un allié à terre près de lui est relevé 1,5 fois plus vite.", "rayon": 180, "armure": 20, "releve": 1.5 }
   },
   "pouvoirs": {
     "volee": { "nom": "Volée", "description": "Tire 5 flèches en éventail.", "perso": "archer", "cooldown": 6, "cout": 30, "fleches": 5, "angle": 0.5, "degats": 1 },
@@ -16,6 +17,10 @@
     "boule_de_feu": { "nom": "Boule de feu", "description": "Une grosse boule de feu qui explose au premier contact et enflamme tout autour.", "perso": "mage", "cooldown": 6, "cout": 30, "degats": 2.2, "vitesse": 420, "rayon": 65, "recul": 16 },
     "nova_de_givre": { "nom": "Nova de givre", "description": "Une onde de froid repousse tout ce qui l'entoure et ralentit les ennemis pendant 2,5 s.", "perso": "mage", "cooldown": 10, "cout": 25, "degats": 0.8, "rayon": 125, "recul": 50, "lent": 2.5 },
     "chaine_eclairs": { "nom": "Chaîne d'éclairs", "description": "La foudre frappe l'ennemi visé, puis saute sur 4 autres cibles proches.", "perso": "mage", "cooldown": 8, "cout": 30, "degats": 1.5, "portee": 400, "saut": 140, "rebonds": 4 },
-    "meteore": { "nom": "Météore", "description": "Un rocher en feu s'écrase sous le curseur après 0,9 s : énormes dégâts.", "perso": "mage", "cooldown": 14, "cout": 45, "degats": 4.5, "rayon": 95, "recul": 30, "delai": 0.9 }
+    "meteore": { "nom": "Météore", "description": "Un rocher en feu s'écrase sous le curseur après 0,9 s : énormes dégâts.", "perso": "mage", "cooldown": 14, "cout": 45, "degats": 4.5, "rayon": 95, "recul": 30, "delai": 0.9 },
+    "sol_consacre": { "nom": "Sol consacré", "description": "Bénit le sol autour de lui pendant 5 s : soigne les alliés qui s'y tiennent (4 PV par seconde, lui aussi s'il est seul) et brûle les ennemis.", "perso": "paladin", "cooldown": 12, "cout": 35, "rayon": 95, "duree": 5, "soin": 4, "degats": 0.7 },
+    "bouclier_sacre": { "nom": "Bouclier sacré", "description": "Protège l'allié le plus proche du curseur (ou lui-même s'il est seul) : absorbe 35 dégâts pendant 6 s, tir ami compris.", "perso": "paladin", "cooldown": 10, "cout": 30, "portee": 320, "absorbe": 35, "duree": 6 },
+    "marteau_de_lumiere": { "nom": "Marteau de lumière", "description": "Un marteau de lumière traverse tout : il blesse les ennemis et rend 10 PV aux alliés sur son chemin (ou à lui-même s'il est seul).", "perso": "paladin", "cooldown": 9, "cout": 25, "degats": 1.4, "vitesse": 460, "portee": 420, "soin": 10 },
+    "defi": { "nom": "Défi", "description": "Les ennemis proches, boss compris, s'en prennent à lui pendant 4 s. Il gagne 40 d'armure pendant ce temps.", "perso": "paladin", "cooldown": 14, "cout": 20, "rayon": 240, "duree": 4, "armureBoost": 40 }
   }
 }

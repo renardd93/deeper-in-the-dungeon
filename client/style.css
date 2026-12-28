@@ -34,8 +34,8 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .joueurs .etat { color: var(--pale); font-size: 13px; }
 .joueurs .etat.ok { color: var(--vert); }
 
-.persos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.persos button { display: grid; gap: 2px; background: #0c0a10; padding: 10px 6px; }
+.persos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.persos button { display: grid; gap: 2px; background: #0c0a10; padding: 10px 4px; }
 .persos button[aria-pressed="true"] { border-color: var(--or); background: #2a1c14; box-shadow: inset 0 0 0 1px var(--or); }
 .persos .nom { font-size: 17px; } .persos .pv { color: #ff9a8a; font-size: 13px; }
 .persos .desc { grid-column: 1 / -1; margin: 0; font-size: 13.5px; line-height: 1.35; }
@@ -63,6 +63,8 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 #pv-t { position: absolute; inset: 0; font: bold 12px/18px sans-serif; text-align: center; color: #fff; text-shadow: 0 1px 2px #000; }
 #res { background: linear-gradient(#e0c050, #a08020); }
 #moi.mana #res { background: linear-gradient(#5aa0f0, #2a58b0); }
+/* Bouclier sacré du paladin en place */
+#moi.protege .barre.pv, .allie.protege .barre { border-color: #ffd870; box-shadow: 0 0 6px #ffc850; }
 #pouvoirs, #inventaire { display: flex; gap: 6px; flex-wrap: wrap; }
 .slot { position: relative; width: 58px; height: 58px; border: 1px solid var(--bord); border-radius: 6px; background: #0d0a12cc; display: grid; place-items: center; text-align: center; font-size: 10px; line-height: 1.1; padding: 4px; overflow: hidden; }
 .slot .cd { position: absolute; inset: auto 0 0 0; background: #000b; }

@@ -86,6 +86,7 @@ export function demarrerCharge(p, aim, duree, vitesse) {
  * (englué dans une toile : ni marche ni roulade, mais on peut encore viser et tirer).
  * s.teleport > 0 (mage) : la roulade est un saut instantané de cette distance ; p.roll compte alors le court instant
  * d'invincibilité à l'arrivée, pendant lequel il peut marcher.
+ * La charge au bouclier du paladin est une roulade comme une autre ici : seul le serveur décide de ce qu'elle pare.
  */
 export function bougerJoueur(p, e, dt, s, ar) {
   const englue = p.imm > 0;

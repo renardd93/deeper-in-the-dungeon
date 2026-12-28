@@ -19,10 +19,12 @@ export function statsJoueur(donnees, profil, boosts = {}) {
   if (boosts.regen) s.regenRessource *= boosts.regen;
   if (boosts.criDegats) s.degats *= 1 + boosts.criDegats;      // cri de guerre du barbare : se cumule avec les potions
   if (boosts.criArmure) s.armure += boosts.criArmure;
+  if (boosts.defi) s.armure += boosts.defi;                     // défi du paladin
   s.rouladeDuree = perso.roulade.duree;
   s.rouladeVitesse = perso.roulade.vitesse || 0;
   s.teleport = perso.roulade.distance || 0;      // mage : la roulade est une téléportation de cette distance
-  s.rouladeCout = Math.max(0, perso.roulade.cout - (talents.has('danseur') ? 8 : 0) - (talents.has('ether') ? 10 : 0));
+  s.garde = perso.roulade.type === 'bouclier' ? perso.roulade : null;      // paladin : charge au bouclier, qui pare de face mais ne rend pas invincible
+  s.rouladeCout = Math.max(0, perso.roulade.cout - (talents.has('danseur') || talents.has('rempart') ? 8 : 0) - (talents.has('ether') ? 10 : 0));
   // Recharge de la roulade (barbare) : 0 = aucune, seule l'endurance la limite (archer)
   s.rouladeRecharge = Math.max(0, (perso.roulade.recharge || 0) - (talents.has('pied_leger') ? 0.6 : 0)) * s.cooldown;
   s.cadence = perso.attaque.cadence * s.cooldown;
@@ -46,6 +48,7 @@ export function pouvoirsJoueur(donnees, profil) {
       if (a.rayonMult) p.rayon *= 1 + a.rayonMult;
       if (a.duree) p.duree += a.duree;
       if (a.rebonds) p.rebonds += a.rebonds;
+      if (a.absorbe) p.absorbe += a.absorbe;
     }
     return p;
   });

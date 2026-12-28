@@ -228,7 +228,7 @@ export function stepJets(P, dt) {
   for (let i = P.jets.length - 1; i >= 0; i--) {
     const a = P.jets[i];
     a.x += a.vx * dt; a.y += a.vy * dt;
-    let fin = a.x < A.x0 || a.x > A.x1 || a.y < A.y0 || a.y > A.y1 || dansPilier(a.x, a.y, ar);
+    let fin = a.x < A.x0 || a.x > A.x1 || a.y < A.y0 || a.y > A.y1 || dansPilier(a.x, a.y, ar) || P.parer(a, g.rayon);      // le paladin en charge arrête les jets de face
     if (!fin) for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= g.rayon + j.r) continue;
       if (j.cocon) { fin = true; break; }                // le cocon arrête les jets
