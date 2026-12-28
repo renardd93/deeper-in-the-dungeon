@@ -5,6 +5,7 @@
 // La parade parfaite (esquive au dernier moment : ennemi ralenti, ressource rendue) a aussi sa section ; réglages dans data/pouvoirs.json.
 // Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
 // Niveau 3 : marée, noyés et joueurs agrippés dans crypte.js, boss (l'Engloutisseuse : tentacules, encre) dans pieuvre.js.
+// Les bots alliés sont des joueurs comme les autres (j.bot) : bots.js leur fournit leurs entrées à chaque pas.
 // Niveau 4 : gladiateurs, filets et flèches dans gladiateurs.js, boss (le centaure, qui ne s'arrête jamais) dans centaure.js.
 
 import { cl, hyp, distanceLibre, areneDe, borner, horsMurs, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
@@ -14,6 +15,7 @@ import { debutMaree, stepMaree, stepNoye, stepPrises, seDegager, lacher, etreint
 import { creerPieuvre, stepPieuvre, stepEncres, touchable, pointProche, blesserTentacule, tentaculesVues, encresVues } from './pieuvre.js';
 import { stepGladiateur, stepTraits, traitsVus, gestesVus, passeBouclier } from './gladiateurs.js';
 import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, couperCorde } from './centaure.js';
+import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -73,10 +75,10 @@ export class Partie {
   get arene() { return areneDe(this.confEpisode().arene); }
 
   // ---------- joueurs ----------
-  ajouterJoueur(id, nom, profil) {
+  ajouterJoueur(id, nom, profil, bot = false) {
     const enCombat = this.phase === 'vague' || this.phase === 'boss';
     const j = {
-      id, nom, profil, r: 12, x: 0, y: 0, aim: 0, hp: 1, res: 0, resD: 0, roll: 0, rx: 1, ry: 0, kx: 0, ky: 0,
+      id, nom, profil, bot, r: 12, x: 0, y: 0, aim: 0, hp: 1, res: 0, resD: 0, roll: 0, rx: 1, ry: 0, kx: 0, ky: 0,
       inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0, lentK: 0.6, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0,
       boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0, cocon: null, salve: -9, debat: false,
       prise: null, encre: 0, eau: 0, eauK: 1,      // agrippé, aveuglé, niveau de l'eau (crypte)
@@ -96,6 +98,14 @@ export class Partie {
     const j = this.joueurs.get(id);
     if (j) lacher(this, j);
     this.joueurs.delete(id);
+  }
+
+  // Un joueur arrive alors que le salon est plein : il prend la place d'un bot, là où celui-ci en est
+  remplacerBot(idBot, id, nom, profil) {
+    const b = this.joueurs.get(idBot), j = this.ajouterJoueur(id, nom, profil);
+    if (this.phase !== 'niveau') Object.assign(j, { x: b.x, y: b.y, aim: b.aim, etat: b.etat, hp: j.st.pvMax * b.hp / b.st.pvMax, saigne: b.saigne, relev: b.relev, inv: 1.5 });
+    this.retirerJoueur(idBot);
+    return j;
   }
 
   recalculer(j) {
@@ -207,6 +217,12 @@ export class Partie {
   }
 
   // ---------- combat : utilitaires ----------
+  // Le groupe a perdu quand plus personne n'est debout, ou quand il ne reste que des bots et plus aucun joueur à relever
+  perdu() {
+    const humains = [...this.joueurs.values()].filter(j => !j.bot);
+    return this.joueurs.size > 0 && (this.joueursActifs().length === 0 || humains.length > 0 && humains.every(j => j.etat === 'mort'));
+  }
+
   joueursActifs() { return [...this.joueurs.values()].filter(j => j.etat === 'ok'); }
 
   // Joueurs debout qui ne sont pas dans un cocon ; s'il n'y en a aucun, tous les joueurs debout
@@ -680,6 +696,7 @@ export class Partie {
     this.tick++;
     this.phaseT += dt;
     const R = this.regles;
+    penserBots(this, dt);
 
     // Phase de level up : on attend que tout le monde ait choisi
     if (this.phase === 'niveau') {
@@ -710,7 +727,7 @@ export class Partie {
     this.stepBoss(dt);
     stepPrises(this, dt);
 
-    if ((this.phase === 'vague' || this.phase === 'boss') && this.joueurs.size && this.joueursActifs().length === 0) {
+    if ((this.phase === 'vague' || this.phase === 'boss') && this.perdu()) {
       this.phase = 'echec'; this.phaseT = 0;
       this.ev.push({ k: 'phase', phase: 'echec' });
     }

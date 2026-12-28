@@ -45,6 +45,18 @@ La téléportation traverse les monstres et les colonnes, jamais les murs. Un ma
 La charge du paladin arrête les projectiles qui arrivent de face (jets de toile, flèches et boules de feu alliées). Elle ne rend pas invincible : les autres coups sont seulement réduits de moitié.
 Les soins du paladin vont à ses alliés. Il ne se soigne lui-même que si aucun allié n'est proche (220 px), donc toujours en solo.
 
+### Bots alliés
+
+Dans le salon, l'hôte peut compléter le groupe avec des bots, jusqu'à 4 participants : « Ajouter un bot allié », puis une liste pour changer son personnage et un bouton pour le retirer.
+
+- Un bot est un joueur comme les autres : mêmes statistiques, mêmes pouvoirs, mêmes règles (endurance, tir ami, saignement). Il compte aussi dans la difficulté : plus de monstres et un boss plus résistant, comme avec un ami.
+- Il esquive les attaques annoncées avec un temps de réaction et des moments d'inattention, retient ses coups quand un allié est dans la trajectoire, relève les alliés à terre (les joueurs d'abord, un seul bot par blessé) et libère ceux qui sont pris : cocon, noyé, tentacule, corde du centaure.
+- Il commence avec autant de récompenses que l'hôte et choisit les suivantes tout seul. Sa progression n'est pas enregistrée.
+- Un ami qui rejoint un salon plein prend la place d'un bot, même en plein combat.
+- L'épisode est perdu quand tous les joueurs sont morts, même s'il reste des bots debout.
+
+Réglages dans `data/bots.json` : `reaction` (secondes, au plus rapide et au plus lent), `inattention` (part des dangers vus en retard), `visee` (écart en radians), `marge` (distance gardée autour des dangers, en pixels) et `noms`.
+
 ### Parade parfaite
 
 Lancer son esquive (Espace) dans les 0,2 s qui précèdent un coup ennemi, pour les quatre personnages :
@@ -165,6 +177,7 @@ Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `
 server/index.js     HTTP (fichiers statiques, /sante) + WebSocket /ws
 server/salons.js    salons, codes d'invitation, reconnexion, boucle à 30 ticks/s, diffusion de l'état
 server/partie.js    simulation autoritaire : joueurs, projectiles, coups de hache, pouvoirs, monstres, Gardien, phases
+server/bots.js      bots alliés : dangers, esquive, cibles, entraide, pouvoirs et récompenses
 server/matriarche.js  boss de l'épisode 2 : attaques, furie, œufs, jets de toile, cocon, nappes de toile et de poison
 server/crypte.js    épisode 3 : marée, noyés, joueurs agrippés
 server/pieuvre.js   boss de l'épisode 3 : attaques, tentacules, encre, furie
@@ -197,6 +210,7 @@ node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiat
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2
+node outils/essai-bots.mjs            # bots alliés : salon, relève, un combat à chaque niveau
 node outils/essai-charge.mjs          # charge du Gardien : une capture par étape
 node outils/essai-parade.mjs          # parade parfaite : les quatre personnages, les deux boss
 node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)

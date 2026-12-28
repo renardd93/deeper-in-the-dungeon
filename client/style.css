@@ -33,6 +33,8 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .joueurs li { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; background: #0c0a10; border-radius: 6px; border-left: 4px solid var(--c, #888); }
 .joueurs .etat { color: var(--pale); font-size: 13px; }
 .joueurs .etat.ok { color: var(--vert); }
+.joueurs .bot { gap: 8px; } .joueurs .bot span:first-child { flex: 1; } .joueurs .bot .etat { color: var(--or); }
+.joueurs select, .joueurs .retirer { padding: 1px 8px; font: inherit; font-size: 14px; background: #241d2e; color: var(--texte); border: 1px solid var(--bord); border-radius: 6px; }
 
 .persos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .persos button { display: grid; gap: 2px; background: #0c0a10; padding: 10px 4px; }

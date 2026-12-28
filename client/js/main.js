@@ -198,27 +198,49 @@ $('m-quitter').onclick = quitter;
 
 function majSalon(m) {
   etat.salon = m;
-  // L'ordre d'arrivée fixe la couleur de chaque joueur
-  for (const j of m.joueurs) if (!etat.ordre.includes(j.id)) etat.ordre.push(j.id);
+  // L'ordre d'arrivée fixe la couleur de chaque joueur ; un nouveau venu prend d'abord celle d'un joueur parti
+  for (const j of m.joueurs) if (!etat.ordre.includes(j.id)) {
+    const libre = etat.ordre.findIndex(id => !m.joueurs.some(o => o.id === id));
+    etat.ordre[libre < 0 ? etat.ordre.length : libre] = j.id;
+  }
   if (m.enJeu) { if (!etat.enJeu) debutJeu(); return; }
   $('s-code').textContent = m.code;
   $('s-lien').value = `${location.origin}/?salon=${m.code}`;
-  const ul = $('s-joueurs'); ul.innerHTML = '';
+  const hote = m.hote === etat.moi, moi = m.joueurs.find(j => j.id === etat.moi);
+  const ul = $('s-joueurs'), actif = document.activeElement?.dataset.cle; ul.innerHTML = '';
   for (const j of m.joueurs) {
     const li = document.createElement('li');
+    if (j.bot) li.className = 'bot';
     li.style.setProperty('--c', '#' + COULEURS[etat.ordre.indexOf(j.id) % 4].toString(16).padStart(6, '0'));
     const n = document.createElement('span'); n.textContent = `${j.nom}${j.id === m.hote ? ' (hôte)' : ''}${j.id === etat.moi ? ' · toi' : ''} · ${PERSOS[j.perso]?.nom || 'Archer'} niv. ${j.niveau}`;
     const e = document.createElement('span'); e.className = 'etat' + (j.pret || j.id === m.hote ? ' ok' : '');
     e.textContent = j.id === m.hote ? 'hôte' : j.pret ? 'prêt' : 'pas prêt';
+    if (j.bot) e.textContent = 'bot';
     li.append(n, e); ul.append(li);
+    if (j.bot && hote) reglerBot(li, n, e, j);
   }
-  const hote = m.hote === etat.moi, moi = m.joueurs.find(j => j.id === etat.moi);
+  if (actif) ul.querySelector(`[data-cle="${actif}"]`)?.focus();
+  // Un serveur lancé avant l'ajout des bots ne les connaît pas : on ne les propose pas
+  const plein = m.joueurs.length >= m.max;
+  $('s-bot').hidden = !m.bots || !hote || plein;
   $('s-lancer').hidden = !hote; $('s-pret').hidden = hote;
   $('s-pret').textContent = moi && moi.pret ? 'Pas prêt' : 'Je suis prêt';
   const tous = m.joueurs.every(j => j.pret || j.id === m.hote);
   $('s-lancer').disabled = !tous;
-  $('s-info').textContent = `${m.joueurs.length}/${m.max} joueurs · ${hote ? (tous ? 'Tu peux lancer.' : 'En attente des joueurs prêts.') : "L'hôte lance l'épisode."}`;
+  $('s-info').textContent = `${m.joueurs.length}/${m.max} joueurs · ${hote ? (tous ? 'Tu peux lancer.' : 'En attente des joueurs prêts.') : "L'hôte lance l'épisode."}${plein && m.joueurs.some(j => j.bot) ? " Un ami qui rejoint prend la place d'un bot." : ''}`;
 }
+
+// L'hôte choisit le personnage d'un bot et peut le retirer
+function reglerBot(li, nom, etiquette, j) {
+  nom.textContent = `${j.nom} · niv. ${j.niveau}`;
+  const s = document.createElement('select'); s.dataset.cle = 'perso-' + j.id; s.setAttribute('aria-label', `Personnage de ${j.nom}`);
+  for (const [id, p] of Object.entries(PERSOS)) s.append(new Option(p.nom, id, false, id === j.perso));
+  s.onchange = () => envoyer({ t: 'persoBot', id: j.id, perso: s.value });
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'retirer'; b.textContent = 'Retirer'; b.setAttribute('aria-label', `Retirer ${j.nom}`);
+  b.onclick = () => envoyer({ t: 'retirerBot', id: j.id });
+  li.append(s, b, etiquette);
+}
+$('s-bot').onclick = () => envoyer({ t: 'ajouterBot' });
 
 function debutJeu() {
   etat.enJeu = true; etat.snaps = []; etat.horloge = null; etat.evs = []; etat.pred = null; etat.enAttente = [];
@@ -467,12 +489,12 @@ function majHud(E, s) {
   // Alliés
   const al = $('allies');
   const autres = s.j.filter(j => j.id !== etat.moi);
-  const nomDe = id => etat.salon?.joueurs.find(x => x.id === id)?.nom || '?';
+  const inscrit = id => etat.salon?.joueurs.find(x => x.id === id), nomDe = id => inscrit(id)?.nom || '?';
   const couleur = id => '#' + COULEURS[Math.max(0, etat.ordre.indexOf(id)) % 4].toString(16).padStart(6, '0');
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.pr ? ' · agrippé' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.pr ? ' · agrippé' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase

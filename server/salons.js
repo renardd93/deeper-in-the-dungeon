@@ -1,7 +1,9 @@
 // Salons : création avec un code d'invitation, arrivée/départ des joueurs, lancement de la partie
-// et boucle à tick fixe qui diffuse l'état à chaque joueur.
+// et boucle à tick fixe qui diffuse l'état à chaque joueur. L'hôte peut compléter le groupe avec des bots : ils ont leur place
+// dans le salon (bot: true), sans connexion.
 
 import { Partie } from './partie.js';
+import { rattraper } from './bots.js';
 import { DT } from '../shared/arene.js';
 
 const LETTRES = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -89,6 +91,17 @@ export class Salons {
         j.profil = { ...nettoyerProfil(m.profil, this.d), id: j.id, nom: j.nom };
         this.diffuserSalon(s);
         break;
+      // Bots alliés : l'hôte les ajoute, change leur personnage ou les retire avant le lancement
+      case 'ajouterBot': case 'persoBot': case 'retirerBot': {
+        if (s.partie || s.hote !== c.id) return;
+        const b = s.joueurs.get(m.id);
+        if (m.t === 'ajouterBot') this.ajouterBot(s, m.perso);
+        else if (!b?.bot) return;
+        else if (m.t === 'retirerBot') s.joueurs.delete(b.id);
+        else if (Object.hasOwn(this.d.personnages, m.perso) && m.perso !== b.profil.perso) this.habillerBot(s, b, m.perso);
+        this.diffuserSalon(s);
+        break;
+      }
       case 'lancer':
         if (s.hote !== c.id || s.partie) return;
         if (![...s.joueurs.values()].every(o => o.pret || o.id === s.hote)) return this.envoyer(c.ws, { t: 'erreur', m: 'Tout le monde doit être prêt.' });
@@ -101,18 +114,43 @@ export class Salons {
     }
   }
 
+  /** Sans personnage demandé, le bot prend le premier qui manque au groupe */
+  ajouterBot(s, perso) {
+    if (s.joueurs.size >= this.max) return;
+    const persos = Object.keys(this.d.personnages), pris = [...s.joueurs.values()].map(j => j.profil.perso);
+    if (!persos.includes(perso)) perso = persos.find(p => !pris.includes(p)) || persos[0];
+    const b = { id: 'bot-' + Math.random().toString(36).slice(2, 10), nom: '', profil: null, bot: true, pret: true, connecte: true, ws: null, depart: 0 };
+    this.habillerBot(s, b, perso);
+    s.joueurs.set(b.id, b);
+  }
+
+  habillerBot(s, b, perso) {
+    const pris = [...s.joueurs.values()].filter(j => j !== b).map(j => j.nom), noms = this.d.bots.noms[perso] || [];
+    b.nom = noms.find(n => !pris.includes(n)) || 'Bot';
+    b.profil = { ...nettoyerProfil({ perso }, this.d), id: b.id, nom: b.nom };
+  }
+
+  // Le bot qui laisse sa place à un joueur : en combat, plutôt un bot debout, pour que l'arrivant joue tout de suite
+  botARemplacer(s) {
+    const bots = [...s.joueurs.values()].filter(j => j.bot).reverse(), etat = b => s.partie?.joueurs.get(b.id)?.etat;
+    return bots.find(b => etat(b) === 'ok') || bots.find(b => etat(b) === 'aterre') || bots[0];
+  }
+
   entrer(c, s, profilBrut) {
     const profil = nettoyerProfil(profilBrut, this.d);
     // Reconnexion : même identifiant de profil qu'un joueur encore réservé dans le salon
     let j = profil.id && s.joueurs.get(profil.id);
     if (j && j.connecte) return this.envoyer(c.ws, { t: 'erreur', m: 'Tu es déjà dans ce salon (autre onglet ?).' });
     if (!j) {
-      if (s.joueurs.size >= this.max) return this.envoyer(c.ws, { t: 'erreur', m: `Salon complet (${this.max} joueurs max).` });
+      const bot = s.joueurs.size >= this.max ? this.botARemplacer(s) : null;
+      if (s.joueurs.size >= this.max && !bot) return this.envoyer(c.ws, { t: 'erreur', m: `Salon complet (${this.max} joueurs max).` });
       const id = profil.id || 'j' + Math.random().toString(36).slice(2, 10);
       profil.id = id;
       j = { id, nom: profil.nom, profil, pret: false, connecte: true, ws: c.ws, depart: 0 };
+      if (bot) s.joueurs.delete(bot.id);
       s.joueurs.set(id, j);
-      if (s.partie) s.partie.ajouterJoueur(id, j.nom, profil);
+      if (s.partie && bot) s.partie.remplacerBot(bot.id, id, j.nom, profil);
+      else if (s.partie) s.partie.ajouterJoueur(id, j.nom, profil);
     } else {
       j.connecte = true; j.ws = c.ws; j.depart = 0;
     }
@@ -145,7 +183,7 @@ export class Salons {
   }
 
   apresDepart(s) {
-    const presents = [...s.joueurs.values()].filter(j => j.connecte);
+    const presents = [...s.joueurs.values()].filter(j => j.connecte && !j.bot);
     if (!presents.length) { s.vide = s.vide || Date.now(); return; }
     if (!s.joueurs.get(s.hote)?.connecte) s.hote = presents[0].id;
     this.diffuserSalon(s);
@@ -157,15 +195,22 @@ export class Salons {
       episode: hote.profil.episode || 1,
       surProfil: (id, profil) => { const j = s.joueurs.get(id); if (j) this.envoyer(j.ws, { t: 'profil', profil }); },
     });
-    for (const j of s.joueurs.values()) s.partie.ajouterJoueur(j.id, j.nom, j.profil);
+    // Un bot arrive avec autant de récompenses que l'hôte
+    for (const j of s.joueurs.values()) {
+      const p = s.partie.ajouterJoueur(j.id, j.nom, j.profil, !!j.bot);
+      if (j.bot) rattraper(s.partie, p, hote.profil.choix.length);
+    }
     for (const j of s.joueurs.values()) this.envoyer(j.ws, { t: 'debut', ep: s.partie.episode });
     this.diffuserSalon(s);
   }
 
   diffuserSalon(s) {
     const m = JSON.stringify({
-      t: 'salon', code: s.code, hote: s.hote, enJeu: !!s.partie, max: this.max,
-      joueurs: [...s.joueurs.values()].map(j => ({ id: j.id, nom: j.nom, pret: j.pret, connecte: j.connecte, niveau: j.profil.niveau || 1, perso: j.profil.perso })),
+      t: 'salon', code: s.code, hote: s.hote, enJeu: !!s.partie, max: this.max, bots: true,
+      joueurs: [...s.joueurs.values()].map(j => ({
+        id: j.id, nom: j.nom, pret: j.pret, connecte: j.connecte, perso: j.profil.perso, bot: j.bot,
+        niveau: (j.bot && !s.partie ? s.joueurs.get(s.hote)?.profil.niveau : j.profil.niveau) || 1,
+      })),
     });
     for (const j of s.joueurs.values()) this.envoyer(j.ws, m);
   }
@@ -197,11 +242,11 @@ export class Salons {
       const ev = JSON.stringify(P.ev);
       P.ev.length = 0;
       for (const j of s.joueurs.values()) {
-        if (!j.connecte) continue;
+        if (!j.ws) continue;
         this.envoyer(j.ws, `{"t":"s",${commun},"ev":${ev},"moi":${JSON.stringify(P.perso(j.id))}}`);
       }
     }
   }
 
-  stats() { return { salons: this.salons.size, joueurs: [...this.salons.values()].reduce((n, s) => n + s.joueurs.size, 0) }; }
+  stats() { return { salons: this.salons.size, joueurs: [...this.salons.values()].reduce((n, s) => n + [...s.joueurs.values()].filter(j => !j.bot).length, 0) }; }
 }

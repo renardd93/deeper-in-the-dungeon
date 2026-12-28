@@ -1,0 +1,12 @@
+{
+  "reaction": [0.3, 0.55],
+  "inattention": 0.2,
+  "visee": 0.09,
+  "marge": 7,
+  "noms": {
+    "archer": ["Aubin", "Perrine", "Sylvain"],
+    "barbare": ["Grom", "Brunehaut", "Ragnar"],
+    "mage": ["Mélusine", "Merlin", "Morgane"],
+    "paladin": ["Roland", "Jehanne", "Galaad"]
+  }
+}
