@@ -228,6 +228,13 @@ test('victoire et reprise : prises, tentacules et encre disparaissent, l\'eau se
   jusqua(o.P, () => o.P.phase === 'vague' && o.P.temps > 1 && !o.P.boss, {}, 900); assert.equal(o.P.tentacules.length, 0); assert.ok(o.P.eau.n < 0.1); assert.equal(o.j.prise, null);
 });
 
+test('après la victoire, on passe à l\'épisode suivant sans erreur, et sans eau', () => {
+  const { P, j } = crypte({ boss: true, eau: 1 }); P.tuerBoss();
+  jusqua(P, () => { P.instantane(); return P.phase === 'niveau'; }, {}, 400);
+  assert.equal(P.episode, EP.numero + 1); assert.equal(P.instantane().ea, undefined);
+  P.choisir('j0', j.lv.choix[0]); agir(P, 5); assert.equal(P.phase, 'vague'); assert.equal(P.eau, null);
+});
+
 test('l\'état envoyé aux joueurs reste léger, et rien du niveau 3 n\'est envoyé dans les autres', () => {
   const { P } = crypte({ boss: true, eau: 1, n: 4 }); attaque(P, 'frappe'); assert.ok(JSON.stringify(P.instantane()).length < 6000);
   for (const episode of [1, 2]) { const Q = new Partie(d, { episode }); Q.ajouterJoueur('a', 'A', { perso: 'archer', niveau: 1, choix: [] }); Q.joueurs.get('a').lv.fait = true; Q.step(DT); const s = Q.instantane(); assert.equal(Q.eau, null); for (const k of ['ea', 'te', 'en']) assert.equal(s[k], undefined); }
