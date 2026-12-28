@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
 import { emballer } from '../server/matriarche.js';
-import { A, DT, CENTRE, ARENES, bougerJoueur } from '../shared/arene.js';
+import { A, DT, CENTRE, ARENES, PILIERS, bougerJoueur, distanceLibre } from '../shared/arene.js';
 
 const d = chargerDonnees();
 const profil = () => ({ perso: 'archer', niveau: 1, choix: [] });
@@ -841,10 +841,63 @@ test('parade parfaite : saut, tourbillon et contact du Gardien, chute de la Matr
       else Object.assign(b, { x: 380, y: 300, z: 0, st, tm: 0.1, td: 0.3, sx: 380, sy: 300, tx: 380, ty: 300, ar: 95 });
       agir(P, 1, { roll: true, mx: 1 }); agir(P, 5);
       assert.equal(parfaites(P).length, 1, `${perso}, ${st}`); assert.equal(j.hp, hp, `${perso}, ${st}`);
-      assert.ok(b.fige > 1); assert.equal(P.instantane().b.ra, PAR.vitesse);
+      assert.ok(b.fige > PAR.dureeBoss * 0.7); assert.equal(P.instantane().b.ra, PAR.vitesse);
       if (st !== 'contact') { const tm = b.tm; assert.equal(b.st, 'rec'); agir(P, 3); presque(tm - b.tm, 0.1 * PAR.vitesse); }
     }
   }
+});
+
+// ---------- charge du Gardien ----------
+const CH = d.episodes.monstres.gardien.charge;
+/** Le Gardien prépare sa charge vers le joueur j0, posé en (x, y) ; les autres joueurs sont à l'écart. */
+function charge(bx, by, x, y, n = 1, perso = 'archer') {
+  const o = duel(perso, {}, n), { P, j } = o; Object.assign(j, { x, y });
+  P.creerBoss(P.confEpisode(), 1); P.spawnT = 1e9; j.inv = 0;
+  Object.assign(P.boss, { x: bx, y: by, st: 'cwind', tm: CH.preparation, td: CH.preparation, vr: 0, face: Math.atan2(y - by, x - bx), cible: 'j0' });
+  return { ...o, b: P.boss };
+}
+const jusqua = (P, cond, e = {}) => { for (let i = 0; i < 150 && !cond(); i++) agir(P, 1, e); assert.ok(cond()); };
+
+test('charge du Gardien : choisie de loin seulement, à la place du saut', () => {
+  for (const [alea, x, st] of [[0, 800, 'cwind'], [0.99, 800, 'wind'], [0, 560, 'swind']]) {
+    const { P, j } = duel('archer', {}); Object.assign(j, { x, y: 280 });
+    P.creerBoss(P.confEpisode(), 1); P.spawnT = 1e9; P.alea = () => alea; P.boss.tm = 0.01; P.step(DT);
+    assert.equal(P.boss.st, st);
+  }
+});
+
+test('charge du Gardien : touche une seule fois, renverse les squelettes, puis freine ou s\'étourdit contre un mur', () => {
+  // Assez de place derrière la cible : il freine
+  const { P, j, b } = charge(300, 280, 500, 280), hp = j.hp, m = P.ajouterMob('squelette', 400, 280); m.cd = 9;
+  jusqua(P, () => b.st === 'rec'); presque(hp - j.hp, CH.degats); assert.ok(!P.mobs.includes(m)); presque(b.x, 500 + CH.elan);
+  assert.ok(!P.ev.some(e => e.k === 'choc'));
+  // Cible près du mur : il s'y arrête, étourdi plus longtemps
+  const Q = charge(600, 280, 850, 280); jusqua(Q.P, () => Q.b.st === 'sonne'); presque(Q.b.x, A.x1 - Q.b.r); presque(Q.b.tm, CH.etourdi);
+  assert.equal(Q.P.ev.filter(e => e.k === 'choc').length, 1); jusqua(Q.P, () => Q.b.st === 'walk');
+  // Un pilier l'arrête avant sa cible
+  const q = PILIERS[1], V = charge(500, q.y, q.x + 60, q.y), pv = V.j.hp; jusqua(V.P, () => V.b.st === 'sonne'); presque(V.b.x, q.x - q.r - V.b.r); assert.equal(V.j.hp, pv);
+});
+
+test('charge du Gardien : suit sa cible, puis garde sa direction une fois verrouillée ; on l\'esquive en marchant', () => {
+  const { P, j, b } = charge(250, 280, 550, 280), hp = j.hp;
+  j.y = 330; jusqua(P, () => b.vr); presque(b.face, Math.atan2(50, 300)); assert.equal(P.instantane().b.vr, 1);
+  const { tx, ty } = b; jusqua(P, () => b.st === 'rec' || b.st === 'sonne', { mx: 0, my: -1 });
+  assert.equal(j.hp, hp); presque(b.x, tx); presque(b.y, ty);
+});
+
+test('charge du Gardien : parade parfaite, une seule fois, et le reste de la charge se fait au ralenti', () => {
+  for (const perso of PERSOS) {
+    const { P, j, b } = charge(250, 280, 550, 280, 1, perso), hp = j.hp;
+    jusqua(P, () => b.st === 'charge' && 550 - b.x < b.r + j.r + 40); agir(P, 1, { roll: true, my: 1 }); agir(P, 5);
+    assert.equal(parfaites(P).length, 1, perso); assert.equal(j.hp, hp, perso); assert.ok(b.fige > 0); assert.equal(b.st, 'charge');
+    const x = b.x; agir(P, 1); presque(b.x - x, CH.vitesse * PAR.vitesse * DT);
+    jusqua(P, () => b.st !== 'charge'); assert.equal(j.hp, hp, perso);
+  }
+});
+
+test('distance libre : murs et piliers', () => {
+  presque(distanceLibre(480, 280, 0, 34), A.x1 - 34 - 480); presque(distanceLibre(480, 280, -Math.PI / 2, 34), 280 - 34 - A.y0);
+  const q = PILIERS[0]; presque(distanceLibre(q.x + 200, q.y, Math.PI, 34), 200 - q.r - 34); assert.ok(distanceLibre(q.x + 60, q.y, 0, 34) > 300, 'dos au pilier');
 });
 
 test('parade parfaite : jets de toile, de face comme de dos ; toile et nuage si l\'esquive en fait sortir', () => {

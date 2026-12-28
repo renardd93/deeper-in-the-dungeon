@@ -61,6 +61,17 @@ export function vueLibre(x0, y0, x1, y1, ar = ARENES.arene_ep1) {
   });
 }
 
+/** Distance qu'un corps de rayon r peut parcourir en ligne droite avant de toucher un mur ou un pilier (charge du Gardien). */
+export function distanceLibre(x, y, ang, r, ar = ARENES.arene_ep1) {
+  const c = Math.cos(ang), s = Math.sin(ang), M = ar.murs, bord = (p, v, a, b) => (v > 1e-9 ? (b - r - p) / v : v < -1e-9 ? (a + r - p) / v : 1e9);
+  let l = Math.min(bord(x, c, M.x0, M.x1), bord(y, s, M.y0, M.y1));
+  for (const q of ar.piliers) {
+    const dx = q.x - x, dy = q.y - y, face = dx * c + dy * s, cote = dx * s - dy * c, m = q.r + r;
+    if (face > 0 && Math.abs(cote) < m) l = Math.min(l, face - Math.sqrt(m * m - cote * cote));
+  }
+  return Math.max(0, l);
+}
+
 /**
  * Téléportation du mage dans la direction (dx, dy), de longueur 1 : elle franchit piliers et monstres, mais arrive
  * toujours sur un sol libre. On part du point le plus loin (ramené contre les murs) et on se rapproche s'il est pris.

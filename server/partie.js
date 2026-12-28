@@ -5,7 +5,7 @@
 // La parade parfaite (esquive au dernier moment : ennemi ralenti, ressource rendue) a aussi sa section ; réglages dans data/pouvoirs.json.
 // Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
 
-import { cl, hyp, areneDe, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
+import { cl, hyp, distanceLibre, areneDe, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
 import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes, ouvrirCocon, frapperCocon, seDebattre } from './matriarche.js';
 
@@ -966,7 +966,7 @@ export class Partie {
     const lent = b.lent > 0 ? 0.6 : 1;
     let p = this.joueurs.get(b.cible);
     if (!p || p.etat !== 'ok') { p = this.plusProche(b.x, b.y); b.cible = p ? p.id : null; }
-    if (!p) { b.st = b.st === 'leap' ? b.st : 'walk'; }
+    if (!p) { b.st = b.st === 'leap' || b.st === 'charge' ? b.st : 'walk'; }
     const dx = p ? p.x - b.x : 0, dy = p ? p.y - b.y : 0, d = hyp(dx, dy) || 1;
     switch (b.st) {
       case 'walk':
@@ -978,6 +978,7 @@ export class Partie {
         if (b.tm <= 0) {
           const proche = this.plusProche(b.x, b.y), dp = proche ? hyp(proche.x - b.x, proche.y - b.y) : 1e9;
           if (dp < 150) { b.st = 'swind'; b.tm = b.td = g.tourbillon.preparation; b.ar = g.tourbillon.rayon; }
+          else if (this.alea() < g.charge.chance && this.viserCharge(b, g.charge, Math.atan2(dy, dx), d)) { b.st = 'cwind'; b.tm = b.td = g.charge.preparation; b.ar = b.r; b.vr = 0; }
           else { b.st = 'wind'; b.tm = b.td = g.saut.preparation; b.tx = cl(p.x, this.arene.murs.x0 + 40, this.arene.murs.x1 - 40); b.ty = cl(p.y, this.arene.murs.y0 + 40, this.arene.murs.y1 - 40); b.ar = g.saut.rayon; }
         }
         break;
@@ -997,6 +998,24 @@ export class Partie {
         b.tm -= dt;
         if (b.tm <= 0) { this.impact(b.x, b.y, b.ar, g.tourbillon.degats * b.mult); b.st = 'rec'; b.tm = b.td = g.tourbillon.recuperation; }
         break;
+      case 'cwind':      // il suit sa cible du regard, puis la direction se verrouille : c'est le moment de s'écarter
+        if (b.tm > g.charge.verrou) { b.face = tourner(b.face, Math.atan2(dy, dx), dt * 8); this.viserCharge(b, g.charge, b.face, d); }
+        else b.vr = 1;
+        b.tm -= dt;
+        if (b.tm <= 0) { b.st = 'charge'; b.tm = b.td = hyp(b.tx - b.x, b.ty - b.y) / g.charge.vitesse; b.touches = new Set(); }
+        break;
+      case 'charge': {
+        const ex = b.tx - b.x, ey = b.ty - b.y, reste = hyp(ex, ey), pas = Math.min(reste, g.charge.vitesse * lent * dt);
+        if (reste > 0) { b.x += ex / reste * pas; b.y += ey / reste * pas; }
+        b.tm = Math.max(0, b.tm - dt * lent);
+        this.percuter(b, g.charge.degats * b.mult);
+        if (reste - pas > 0.01) break;
+        // Arrêté net par un mur ou un pilier, il reste étourdi ; sinon il freine et repart
+        if (b.mur) this.ev.push({ k: 'choc', x: r1(b.x + Math.cos(b.face) * b.r), y: r1(b.y + Math.sin(b.face) * b.r) });
+        b.st = b.mur ? 'sonne' : 'rec'; b.tm = b.td = b.mur ? g.charge.etourdi : g.charge.recuperation;
+        break;
+      }
+      case 'sonne':
       case 'rec':
         b.tm -= dt;
         if (b.tm <= 0) {
@@ -1008,6 +1027,24 @@ export class Partie {
         break;
     }
     if (b.st !== 'leap') collision(b, this.arene);
+  }
+
+  // Trajet de la charge du Gardien : tout droit, un peu plus loin que sa cible (à la distance d), ou jusqu'au premier obstacle.
+  // @returns faux si l'obstacle est trop près pour prendre de l'élan
+  viserCharge(b, c, ang, d) {
+    const libre = distanceLibre(b.x, b.y, ang, b.r, this.arene), l = Math.min(libre, d + c.elan);
+    b.mur = libre <= d + c.elan; b.tx = b.x + Math.cos(ang) * l; b.ty = b.y + Math.sin(ang) * l;
+    return l > 100;
+  }
+
+  // Tout ce que la charge renverse, une fois chacun : les joueurs, et les squelettes comme avec ses autres attaques
+  percuter(b, degats) {
+    for (const j of this.joueurs.values()) {
+      const touche = o => hyp(o.x - b.x, o.y - b.y) < b.r + j.r;
+      if (b.touches.has(j)) continue;
+      if (this.parfaite(j, b, touche) || j.etat === 'ok' && touche(j) && this.blesserJoueur(j, degats, b.x, b.y)) b.touches.add(j);
+    }
+    for (const m of this.mobs) if (!b.touches.has(m) && hyp(m.x - b.x, m.y - b.y) < b.r + m.r) { b.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
   }
 
   // ---------- état envoyé aux clients ----------
@@ -1026,7 +1063,7 @@ export class Partie {
         bo: j.bouclier ? Math.max(1, Math.ceil(j.bouclier.pv)) : 0, au: j.aura ? 1 : 0, ra: this.passif(j) === 'aura_sacree' ? this.d.pouvoirs.passifs.aura_sacree.rayon : 0,
       })),
       m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined })),      // ra : ralenti par une parade parfaite (rythme)
-      b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar,
+      b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: b.st === 'cwind' && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined })),      // k 'm' : météore, 's' : sol consacré (t : temps restant)

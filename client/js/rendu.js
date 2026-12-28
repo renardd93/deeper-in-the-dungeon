@@ -524,6 +524,23 @@ export function creerRendu(scene3d) {
   const tRing = new T3.Mesh(new T3.RingGeometry(0.94, 1, 64), new T3.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.9, depthWrite: false })); tRing.rotation.x = -Math.PI / 2; tRing.position.y = 0.05; sc.add(tRing);
   const tFill = new T3.Mesh(new T3.CircleGeometry(1, 48), new T3.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.28, depthWrite: false })); tFill.rotation.x = -Math.PI / 2; tFill.position.y = 0.04; sc.add(tFill);
 
+  // Couloir de la charge du Gardien : bords, bout, et remplissage qui avance pendant la préparation
+  const couloir = new T3.Group(); couloir.visible = false; sc.add(couloir);
+  const cBordM = new T3.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.9, depthWrite: false });
+  const cFondM = new T3.MeshBasicMaterial({ color: 0xff2a1a, transparent: true, opacity: 0.28, depthWrite: false });
+  const cPlan = new T3.PlaneGeometry(1, 1); cPlan.rotateX(-Math.PI / 2); cPlan.translate(0.5, 0, 0);      // part du Gardien, vers +x
+  const [cFond, cGauche, cDroite, cBout] = [cFondM, cBordM, cBordM, cBordM].map((m, i) => { const o = new T3.Mesh(cPlan, m); o.position.y = i ? 0.05 : 0.04; couloir.add(o); return o; });
+  function tracerCouloir(b, avance) {
+    const dx = b.tx - b.x, dy = b.ty - b.y, r = b.ar / U, l = Math.hypot(dx, dy) / U + r, e = 0.1, charge = b.st === 'charge';
+    couloir.visible = true; couloir.position.set(tx(b.x), 0, tz(b.y)); couloir.rotation.y = -b.f;
+    cFond.scale.set(Math.max(0.01, l * (charge ? 1 : avance)), 1, r * 2);
+    cGauche.scale.set(l, 1, e); cDroite.scale.set(l, 1, e); cGauche.position.z = -r; cDroite.position.z = r;
+    cBout.scale.set(e, 1, r * 2 + e); cBout.position.x = l - e / 2;
+    // Direction verrouillée : le couloir s'éclaircit, il ne tournera plus
+    const vif = b.vr || charge; cBordM.color.setHex(vif ? 0xff7a10 : 0xff3a2a); cFondM.color.setHex(vif ? 0xff3000 : 0xff2a1a); cFondM.opacity = vif ? 0.5 : 0.28;
+    tL.color.setHex(0xff2a1a); tL.position.set(tx(b.x) + Math.cos(b.f) * l * 0.5, 1.5, tz(b.y) + Math.sin(b.f) * l * 0.5); tL.intensity = 1 + (charge ? 1 : avance) * 2;
+  }
+
   // ---------- flèches, zones, particules ----------
   const arrG = new T3.CylinderGeometry(0.035, 0.035, 1.1, 4); arrG.rotateZ(Math.PI / 2);
   const tipG = new T3.ConeGeometry(0.07, 0.2, 4); tipG.rotateZ(-Math.PI / 2);
@@ -598,6 +615,7 @@ export function creerRendu(scene3d) {
         break;
       }
       case 'slam': burst('stone', e.x, e.y, 0.3, 40, 3, 10, 4, 9, 0.8, 1.4, 1.2, 2.6, -18); burst('spark', e.x, e.y, 0.4, 22, 3, 9, 1, 5, 0.2, 0.5, 0.4, 0.8, -9); ring(e.x, e.y, e.r); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = 16; break;
+      case 'choc': burst('stone', e.x, e.y, 1.6, 46, 2, 9, 1, 9, 0.7, 1.4, 1.1, 2.6, -18); burst('spark', e.x, e.y, 1.8, 20, 2, 8, 0, 5, 0.2, 0.5, 0.4, 0.8, -9); ring(e.x, e.y, 60); flashes.push({ x: e.x, y: e.y, l: 0.25 }); secousse = Math.max(secousse, 18); break;
       case 'spawn':
         if (areneId === 'nid') { burst(e.big ? 'stone' : 'soie', e.x, e.y, 0.4, e.big ? 40 : 10, 1, e.big ? 7 : 3, 1, 4, 0.4, 0.9, 0.6, 1.3, -10); if (e.big) { ring(e.x, e.y, 80, 0xd0c8e0); secousse = Math.max(secousse, 12); } break; }
         burst('magic', e.x, e.y, 0.2, e.big ? 60 : 24, 0.2, 1.6, 1, 4, 0.6, 1.2, 0.6, 1.1, 1.5);
@@ -663,7 +681,7 @@ export function creerRendu(scene3d) {
   }
 
   // ---------- image ----------
-  let cx = 0, cz = 0, premier = true, swPrev = '', furie = 0;
+  let cx = 0, cz = 0, premier = true, swPrev = '', furie = 0, penche = 0;
   const ROUGE = new T3.Color(0xff2010);
   const rc = new T3.Raycaster(), v2 = new T3.Vector2(), plan = new T3.Plane(new T3.Vector3(0, 1, 0), -1.1), pt = new T3.Vector3(), proj = new T3.Vector3();
 
@@ -796,7 +814,7 @@ export function creerRendu(scene3d) {
     const estM = !!E.b && E.b.k === 'matriarche';
     const b = estM ? null : E.b;
     Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
-    let tele = null;
+    let tele = null, piste = false;
     if (b) {
       if (!GD) gardienSecours();
       Bg.position.set(tx(b.x), b.z / U, tz(b.y)); Bg.rotation.y = -b.f;
@@ -807,7 +825,14 @@ export function creerRendu(scene3d) {
         if (b.st === 'wind') tele = { x: b.tx, y: b.ty, r: b.ar, k: avance };
         else if (b.st === 'leap') tele = { x: b.tx, y: b.ty, r: b.ar, k: 1 };
         else if (b.st === 'swind') tele = { x: b.x, y: b.y, r: b.ar, k: avance };
+        else if (b.st === 'cwind' || b.st === 'charge') piste = true;
       }
+      // Charge : il se ramasse en arrière, fonce buste en avant, et titube s'il a heurté un mur ou un pilier
+      const sonne = b.st === 'sonne' && b.d <= 0;
+      penche += ((b.d > 0 ? 0 : b.st === 'cwind' ? 0.16 : b.st === 'charge' ? -0.38 : sonne ? 0.14 + Math.sin(t * 7) * 0.1 : 0) - penche) * Math.min(1, dt * 14);
+      Bg.rotation.z = penche;
+      if (b.st === 'charge' && b.d <= 0) { secousse = Math.max(secousse, 4); for (let i = Math.random() < dt * 90 ? 2 : 0; i > 0; i--) part('stone', tx(b.x) + rnd(-1.2, 1.2), 0.2, tz(b.y) + rnd(-1.2, 1.2), -Math.cos(b.f) * rnd(0, 3), rnd(1, 4), -Math.sin(b.f) * rnd(0, 3), rnd(0.4, 0.8), rnd(0.7, 1.6), -14); }
+      if (sonne && Math.random() < dt * 40) { const q = t * 7 + (Math.random() * 3 | 0) * 2.094; part('gold', tx(b.x) + Math.cos(q) * 1.3, 5.4, tz(b.y) + Math.sin(q) * 1.3, 0, 0, 0, 0.35, 1, 0); }
       if (GD) {
         const G = GD, st = b.d > 0 ? 'dead' : b.st, ch = st !== G.prev;
         if (ch) {
@@ -817,6 +842,10 @@ export function creerRendu(scene3d) {
           else if (st === 'wind') { G.atk = 'leap'; mixJouer(G, 'LeapWind', { once: true, ts: cale('LeapWind'), fade: 0.12 }); }
           else if (st === 'leap') mixJouer(G, 'Leap', { once: true, ts: cale('Leap'), fade: 0.05 });
           else if (st === 'swind') { G.atk = 'spin'; mixJouer(G, 'SpinWind', { once: true, ts: cale('SpinWind'), fade: 0.12 }); }
+          else if (st === 'cwind') { G.atk = 'charge'; mixJouer(G, 'LeapWind', { once: true, ts: cale('LeapWind'), fade: 0.12 }); }
+          else if (st === 'charge') mixJouer(G, 'Walk', { fade: 0.08, ts: 4 });
+          else if (st === 'sonne') mixJouer(G, 'Idle', { fade: 0.15, ts: 0.6 });
+          else if (st === 'rec' && G.atk === 'charge') mixJouer(G, 'Idle', { fade: 0.25, ts: 1.1 });
           else if (st === 'rec') { const n = G.atk === 'leap' ? 'Slam' : 'Spin'; mixJouer(G, n, { once: true, ts: cale(n), fade: 0.04 }); }
           else if (st === 'walk' && (G.prev === '' || G.prev === 'dead')) mixJouer(G, 'Roar', { once: true, fade: 0 });
         }
@@ -834,6 +863,8 @@ export function creerRendu(scene3d) {
     if (estM) tele = imageMatriarche(t, dt, E.b);
     if (tele) { const s = tele.r / U, col = tele.col || 0xff2a1a; tRing.material.color.setHex(tele.col || 0xff3a2a); tFill.material.color.setHex(col); tL.color.setHex(col); tRing.visible = tFill.visible = true; tRing.position.set(tx(tele.x), 0.05, tz(tele.y)); tRing.scale.setScalar(s); tFill.position.set(tx(tele.x), 0.04, tz(tele.y)); tFill.scale.setScalar(Math.max(0.01, s * tele.k)); tL.position.set(tx(tele.x), 1.5, tz(tele.y)); tL.intensity = 1 + tele.k * 2; }
     else { tRing.visible = tFill.visible = false; tL.intensity = 0; }
+    couloir.visible = false;
+    if (piste) tracerCouloir(b, Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))));
 
     // Gardiens supplémentaires (banc d'essai)
     const vg = new Set();

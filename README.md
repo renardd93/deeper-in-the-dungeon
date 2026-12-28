@@ -54,7 +54,7 @@ Lancer son esquive (Espace) dans les 0,2 s qui précèdent un coup ennemi, pour 
 - un jet de toile paré se défait ;
 - la roulade du barbare est aussitôt rechargée ; la charge du paladin, qui ne rend pas invincible, le protège alors de tous les côtés jusqu'au bout.
 
-Le coup compte s'il aurait touché le joueur là où il se tenait. Valable contre les coups des squelettes et des araignées, le contact, le saut et le tourbillon du Gardien, le contact, la chute et les jets de la Matriarche, et l'arrivée de sa grande toile ou de son nuage si l'esquive en fait sortir. Pas contre le tir ami, ni dans une nappe déjà étalée.
+Le coup compte s'il aurait touché le joueur là où il se tenait. Valable contre les coups des squelettes et des araignées, le contact, le saut, le tourbillon et la charge du Gardien, le contact, la chute et les jets de la Matriarche, et l'arrivée de sa grande toile ou de son nuage si l'esquive en fait sortir. Pas contre le tir ami, ni dans une nappe déjà étalée.
 Réglages : `parade` dans `data/pouvoirs.json` (`fenetre`, `vitesse`, `duree`, `dureeBoss`, `ressource` par personnage).
 
 Plusieurs joueurs peuvent prendre le même personnage. Chaque personnage a sa propre progression (niveau, récompenses, épisode atteint).
@@ -70,6 +70,17 @@ Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; 
 Un joueur à terre saigne 25 s : un allié peut le relever en restant à côté avec F.
 
 Après le dernier épisode, le nid recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
+
+### Épisode 1 : le Gardien
+
+| Attaque | Quand | Effet | Parade |
+| --- | --- | --- | --- |
+| Tourbillon | un joueur est proche (150 px) | frappe tout autour de lui | sortir du cercle rouge |
+| Saut | sa cible est loin | retombe sur la zone annoncée | sortir du cercle rouge |
+| Charge | sa cible est loin et il a la place de s'élancer (6 fois sur 10 alors, au lieu du saut) | fonce tout droit et renverse joueurs et squelettes | s'écarter quand le couloir au sol devient orange : la direction est alors verrouillée |
+
+S'il heurte un mur ou un pilier en chargeant, il reste étourdi un instant : c'est le moment de frapper.
+Réglages : `gardien.charge` dans `data/episodes.json` (`chance` d'être choisie, `degats`, `vitesse`, `preparation` dont `verrou` direction bloquée, `elan` distance au-delà de la cible, `recuperation`, `etourdi`).
 
 ### Épisode 2 : la Matriarche
 
@@ -121,6 +132,7 @@ node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2
+node outils/essai-charge.mjs          # charge du Gardien : une capture par étape
 node outils/essai-parade.mjs          # parade parfaite : les quatre personnages, les deux boss
 node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gardiens de plus en plus nombreux)
 node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
