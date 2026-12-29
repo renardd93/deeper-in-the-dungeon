@@ -17,7 +17,7 @@ import { touchable, pointProche } from './pieuvre.js';
 import { passeBouclier, gardeDevant } from './gladiateurs.js';
 import { pointCorde } from './centaure.js';
 import { annoncer } from './copies.js';
-import { futurs } from './archiviste.js';
+import { futurs, reste } from './archiviste.js';
 
 const TOUR = Math.PI * 2;
 const JOUEUR = 12;      // rayon d'un joueur
@@ -92,7 +92,7 @@ function dangers(P) {
   for (const [i, z] of (P.arene.toiles || []).entries()) zone('w' + i, 0, 1, 6, cercle(z.x, z.y, z.r - JOUEUR), { su: true });
   for (const a of P.jets) tir('j' + a.salve, a, M.matriarche.jets.rayon, 24, HORIZON);
   for (const a of P.encres) tir('e' + a.id, a, M.pieuvre.encre.rayon, 14, a.t);
-  for (const a of P.traits) tir('t' + a.id, a, a.r, a.k === 'lasso' || a.k === 'filet' ? 26 : a.degats, a.t > 0 ? a.t : HORIZON);
+  for (const a of P.traits) if (a.but) zone('t' + a.id, reste(a), reste(a), a.but.degats, cercle(a.but.x, a.but.y, a.but.l)); else tir('t' + a.id, a, a.r, a.k === 'lasso' || a.k === 'filet' ? 26 : a.degats, a.t > 0 ? a.t : HORIZON);
   for (const z of P.sorts) zone('s' + z.id, z.t, Math.max(0, z.t) + z.tenue, z.dps ? z.dps * 1.2 : z.degats || 16, forme(z));
   // Tir ami : projectiles, zones et tourbillons des autres joueurs
   for (const a of P.joueurs.values()) if (a.tourb && a.etat === 'ok') zone('v' + a.id, 0, a.tourb.t, 12, cercle(a.x, a.y, a.tourb.p.rayon), { su: true, sauf: a.id });

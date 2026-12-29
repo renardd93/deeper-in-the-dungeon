@@ -377,9 +377,12 @@ function protege(P, b, g, dt) {
   }
 }
 
+/** Temps avant qu'une boule de feu copiée arrive à son but */
+export const reste = a => Math.max(0, hyp(a.but.x - a.x, a.but.y - a.y) / a.c.vitesse);
 /** Zones annoncées au sol (format décrit dans gladiateurs.js, traitsVus), celles des sorts posés comprises */
 export function annoncesArchiviste(P) {
   const l = P.sorts.filter(z => z.t > 0 && z.td > 0.05).map(z => ({ id: 's' + z.id, f: z.f, x: r1(z.x), y: r1(z.y), a: r2(z.a), l: Math.round(z.l), w: z.w, o: z.o, k: r2(cl(1 - z.t / z.td, 0, 1)), v: 1 }));
+  for (const a of P.traits) if (a.but) l.push({ id: 't' + a.id, f: 'c', x: r1(a.but.x), y: r1(a.but.y), a: 0, l: Math.round(a.but.l), k: r2(cl(1 - reste(a) / a.but.t, 0, 1)), v: 1 });      // boules de feu en vol
   const b = P.boss;
   if (!b || b.k !== 'archiviste' || b.dead > 0) return l;
   const g = conf(P), k = r2(b.td > 0 ? cl(1 - b.tm / b.td, 0, 1) : 1), ajouter = (z, i, plus) => l.push({ id: 'b' + i, f: z.f, x: r1(z.x), y: r1(z.y), a: r2(z.a || 0), l: Math.round(z.l), w: z.w, o: z.o && r2(z.o), c: z.c, k, v: b.vr, ...plus });

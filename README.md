@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), quatre épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, puis l'arène du centaure.
+Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), cinq épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, l'arène du centaure, puis la bibliothèque maudite de l'Archiviste.
 
 ## Lancer en local
 
@@ -11,7 +11,7 @@ npm start            # http://localhost:3000
 ```
 
 Ouvre la page, choisis un nom et un personnage (modifiable dans le salon), **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
-En local, `http://localhost:3000/?episode=4` démarre directement à l'épisode 4 (ou 2, ou 3 ; la partie n'est alors pas enregistrée).
+En local, `http://localhost:3000/?episode=5` démarre directement à l'épisode 5 (ou 2, 3, 4 ; la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
 ## Commandes
@@ -76,13 +76,13 @@ Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; 
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
-2. **Combat** : le boss entre dès le début, deux secondes après le titre (`delaiBoss`). Pendant qu'on le combat, sa vague arrive peu à peu (`vague` : `nombre`, `intervalle`, `maxEnVie`) : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3), des gladiateurs entrent par les grilles de l'arène (épisode 4).
+2. **Combat** : le boss entre dès le début, deux secondes après le titre (`delaiBoss`). Pendant qu'on le combat, sa vague arrive peu à peu (`vague` : `nombre`, `intervalle`, `maxEnVie`) : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3), des gladiateurs entrent par les grilles de l'arène (épisode 4), des grimoires volants sortent des murs (épisode 5).
 3. **Renforts** : une fois la vague épuisée, les renforts du boss prennent le relais (`renforts` ; la Matriarche n'a que ses œufs). Il suffit de vaincre le boss pour gagner. Ses PV s'adaptent au nombre de joueurs.
 4. **Victoire** → épisode suivant (nouveau level up). **Tout le groupe à terre** → on recommence l'épisode.
 
 Un joueur à terre saigne 25 s : un allié peut le relever en restant à côté avec F.
 
-Après le dernier épisode, l'arène du centaure recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
+Après le dernier épisode, la bibliothèque maudite recommence en plus dur (PV et dégâts × 1,3 à chaque fois).
 
 ### Épisode 1 : le Gardien
 
@@ -174,13 +174,37 @@ La **parade parfaite** marche contre tous ces coups.
 
 Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `centaure` dans `monstres`. Piste, colonnes et portes : `ARENES.amphitheatre` dans `shared/arene.js`. Difficulté du centaure : `attaques` (avant de souffler), `entre` (pause entre deux attaques), `souffle`, `surpris` (souffle après une parade parfaite), `signal` (filet avant une ruée), `mirmillon.garde`, `jet.ruee` et `jet.lasso` (préparation de la seconde attaque), et `renforts` dans l'épisode. Pour ajouter une attaque au centaure, suivre l'en-tête de `server/centaure.js`.
 
+### Épisode 5 : la bibliothèque maudite
+
+Grande salle fermée et quatre rayonnages, qui arrêtent les projectiles et cachent la vue. L'Archiviste les fait glisser à d'autres places à 75 %, 50 % et 25 % de sa vie : les emplacements sont montrés au sol, il faut s'en écarter.
+
+**Vélin l'Archiviste** copie les pouvoirs des joueurs, avec les améliorations choisies au level up, et les retourne contre eux. Il commence avec deux pages (une par joueur à partir de trois), en gagne d'autres en lisant les joueurs, et les seize pouvoirs des quatre personnages peuvent y passer. Son livre s'affiche sous sa barre de vie, chaque pouvoir à la couleur du joueur à qui il l'a pris ; celui qu'il prépare s'allume. Tout ce qu'il copie est violet.
+
+Une **parade parfaite** sur un pouvoir copié arrache la page de son livre, et son propriétaire retrouve aussitôt ce pouvoir.
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Pouvoir copié | annoncé au sol, puis lancé. Trop loin pour un pouvoir de près, il surgit à côté de sa cible | comme pour chaque pouvoir ; le bouclier copié se brise si on le frappe assez, et l'Archiviste reste étourdi |
+| Lecture | un fil d'encre le relie à un joueur ; au bout de 1,7 s, il lui copie un pouvoir et le lance | passer derrière un rayonnage ou s'éloigner : le fil casse, et il reste sans défense |
+| Plumes | trois plumes d'affilée (une de plus par allié), une sur deux anticipe la course de sa cible | changer de direction, ou se cacher |
+| Ratures | quatre grands traits d'encre (un de plus par allié) rayent toute la salle, l'un après l'autre | sortir du trait annoncé, dans l'ordre |
+| Chut ! | cercle de silence : qui y reste ne peut plus lancer de pouvoir pendant 4 s (il peut attaquer et esquiver) | sortir du cercle |
+| Repli | on le colle trop longtemps ou il ne voit plus personne : il se défait en pages, qui coupent autour de lui, et réapparaît ailleurs | s'écarter dès qu'il se défait |
+
+**Phase 2**, à mi-vie : il lit d'un coup ce qui lui manque (huit pages au plus), des grimoires sortent des murs, et il lance ses pouvoirs copiés deux par deux.
+
+**Grimoires volants** : fragiles, ils passent au-dessus des rayonnages et tirent de loin un mot d'encre. Le grimoire scellé, plus rare, en tire trois, et sa mort laisse un petit cercle de silence. Les attaques de l'Archiviste les détruisent aussi.
+
+Réglages dans `data/episodes.json` : `grimoire`, `scelle` et `archiviste` dans `monstres` (`archiviste.pouvoirs` : ce que devient chaque pouvoir quand il le copie). Rayonnages et leurs plans : `ARENES.bibliotheque` dans `shared/arene.js`. Un nouveau pouvoir de joueur doit avoir sa copie dans `server/copies.js` (les tests le vérifient). Pour ajouter une attaque à l'Archiviste, suivre l'en-tête de `server/archiviste.js`.
+
 ## Sons
 
 Tous les bruitages sont calculés par le code au chargement de la page : aucun fichier audio, aucune musique. Chaque boss a sa voix, ses préparations d'attaque, ses impacts, sa seconde phase et sa mort ; ses monstres, l'ambiance et l'écho de son arène vont avec.
-Un son vient de la gauche ou de la droite selon sa place à l'écran, et faiblit avec la distance. Un grand coup du boss fait baisser le reste un instant. À terre ou aveuglé par l'encre, tout s'étouffe. Un boss ralenti par une parade parfaite a la voix plus grave.
+Un son vient de la gauche ou de la droite selon sa place à l'écran, et faiblit avec la distance. Un grand coup du boss fait baisser le reste un instant. À terre, aveuglé par l'encre ou réduit au silence, tout s'étouffe. Un boss ralenti par une parade parfaite a la voix plus grave.
 Deux attaques restent volontairement sans avertissement sonore : la Matriarche qui retombe du plafond, et le rétiaire qui arme son filet.
 On n'entend que les bruits de son propre personnage (pas, attaques, pouvoirs, coups reçus, chute) : ceux des alliés et des bots sont muets. Les boss, les monstres et le décor s'entendent toujours (`PERSONNAGES` dans `client/js/sons.js`).
 Au niveau 4, les gestes des gladiateurs, les filets, le lasso (sauf quand il tourne) et le début des attaques du centaure sont muets, pour ne pas couvrir le reste (`SILENCES` dans `client/js/sons.js`).
+Au niveau 5, un pouvoir copié garde le son du joueur, en plus grave (`COPIES` dans `client/js/sons.js`).
 
 - Les écouter un par un : `http://localhost:3000/?sons` (lien en bas de l'accueil).
 - Volumes : `data/sons.json` (`general`, `groupes`, `portee` en pixels, `echo` par arène, et `volumes` de chaque son : 1 normal, 0 coupé, 2 double). Recharger la page suffit.
@@ -198,6 +222,9 @@ server/crypte.js    épisode 3 : marée, noyés, joueurs agrippés
 server/pieuvre.js   boss de l'épisode 3 : attaques, tentacules, encre, furie
 server/gladiateurs.js  épisode 4 : gladiateurs, bouclier, filets et flèches, zones annoncées au sol
 server/centaure.js  boss de l'épisode 4 : attaques, états et conduite (il court sans jamais s'arrêter)
+server/archiviste.js  boss de l'épisode 5 : lecture, livre, attaques, repli, rangement des rayonnages
+server/copies.js    épisode 5 : les seize pouvoirs copiés, sorts au sol, silence
+server/grimoires.js  épisode 5 : grimoires volants
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up, volumes des sons
@@ -207,6 +234,7 @@ client/js/barbare.js, mage.js, paladin.js, ossature.js  modèles et animations d
 client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
 client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'épisode 3, construits et animés en code
 client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaure et gladiateurs de l'épisode 4, construits et animés en code
+client/js/bibliotheque.js, archiviste.js, grimoire.js  salle et rayonnages, Archiviste et grimoires de l'épisode 5, construits et animés en code
 client/js/sons.js   moteur de sons : ce qui déclenche chaque bruitage, position, volume, écho
 client/js/bruitages.js, bruitages-boss.js, synthese.js  recettes des bruitages et outils de synthèse, calculés en tâche de fond par atelier-sons.js
 ```
@@ -224,6 +252,7 @@ node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), 
 node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par attaque de la Matriarche
 node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés, une capture par attaque de l'Engloutisseuse
 node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiateurs, une capture par attaque du centaure
+node outils/essai-niveau5.mjs         # visite de l'épisode 5 : salle, grimoires, attaques de l'Archiviste, les seize pouvoirs copiés
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2

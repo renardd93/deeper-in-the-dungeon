@@ -458,7 +458,8 @@ function majLivre(s, E) {
   if (!q || !E.b) return;
   if (!nomSort) { nomSort = document.createElement('span'); nomSort.className = 'sort'; $('noms').append(nomSort); }
   const p = rendu.versEcran(E.b.x, E.b.y, 7.4);
-  nomSort.textContent = POUVOIRS[q[0]].nom; nomSort.style.color = teinte(q[1]); nomSort.style.left = p.x + 'px'; nomSort.style.top = Math.max(24, p.y) + 'px';
+  nomSort.textContent = POUVOIRS[q[0]].nom; nomSort.style.color = teinte(q[1]); nomSort.style.left = p.x + 'px'; nomSort.style.top = p.y + 'px';
+  nomSort.hidden = p.y < 150;      // sous sa barre de vie, il se mélangerait au livre, où la page est déjà allumée
 }
 function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);

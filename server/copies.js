@@ -195,9 +195,10 @@ export const COPIES = {
     jeter(P, b, c, page) {
       const l = page.v.rayon * c.souffle;
       for (const q of b.buts || boules(P, b, c)) {
-        const d = Math.max(30, dist(b, q) - b.r);
-        lancerTrait(P, 'c_feu', b, vers(b, q), b.r, { vitesse: page.v.vitesse * c.vitesse, portee: d, rayon: c.rayon, degats: 0 }, 1,
-          viser(P, page, { fin: (P2, a) => poser(P2, { q: 'boule_de_feu', x: a.x, y: a.y, l, t: 0.001, degats: c.degats * force(b), page }) }));
+        // La zone où elle va éclater reste montrée pendant son vol ; un rayonnage l'arrête en chemin
+        const a = vers(b, q), d = Math.max(30, dist(b, q) - b.r), but = b.r + Math.min(d, distanceLibre(b.x, b.y, a, 0, P.arene) - b.r);
+        lancerTrait(P, 'c_feu', b, a, b.r, { vitesse: page.v.vitesse * c.vitesse, portee: d, rayon: c.rayon, degats: 0 }, 1,
+          viser(P, page, { but: { x: b.x + Math.cos(a) * but, y: b.y + Math.sin(a) * but, l, t: (but - b.r) / (page.v.vitesse * c.vitesse), degats: c.degats * force(b) }, fin: (P2, a) => poser(P2, { q: 'boule_de_feu', x: a.x, y: a.y, l, t: 0.001, degats: c.degats * force(b), page }) }));
       }
     },
   },

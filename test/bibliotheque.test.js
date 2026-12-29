@@ -114,6 +114,13 @@ test('chaque pouvoir copié est annoncé, part, puis lui rend la main ; il bless
   }
 });
 
+test('boule de feu copiée : la zone où elle va éclater reste montrée pendant son vol, et c\'est bien là qu\'elle éclate', () => {
+  const { P, j } = salle({ perso: 'mage' });
+  copier(P, 'boule_de_feu'); jusqua(P, () => P.traits.length);
+  const z = P.instantane().an.find(z => z.id === 't' + P.traits[0].id); assert.ok(z && z.f === 'c' && hyp(z.x - j.x, z.y - j.y) < 20);
+  j.x = 480; j.y = 560; jusqua(P, () => evs(P, 'magie').length); const e = evs(P, 'magie')[0]; assert.ok(hyp(e.x - z.x, e.y - z.y) < 22); assert.equal(e.r, z.l); assert.equal(j.hp, j.st.pvMax);
+});
+
 test('le rayonnage arrête la chaîne d\'éclairs : il reste sans défense', () => {
   const { P, j, b } = salle({ perso: 'mage' });
   copier(P, 'chaine_eclairs'); jusqua(P, () => b.st === 'incante');
