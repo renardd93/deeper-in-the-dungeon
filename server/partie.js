@@ -20,7 +20,7 @@ import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, 
 import { stepGrimoire, maudire } from './grimoires.js';
 import { stepSorts, rendre } from './copies.js';
 import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
-import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
+import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partFaite, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -239,8 +239,14 @@ export class Partie {
   // Joueurs debout qui ne sont pas dans un cocon ; s'il n'y en a aucun, tous les joueurs debout
   joueursLibres() { const l = this.joueursActifs(), libres = l.filter(j => !j.cocon); return libres.length ? libres : l; }
 
-  /** Condamné ameuté pendant l'exécution : le joueur enchaîné le plus proche */
-  proieDe(m) { return m.hargne ? [...this.joueurs.values()].filter(j => j.lien && j.etat === 'ok').sort((a, b) => hyp(a.x - m.x, a.y - m.y) - hyp(b.x - m.x, b.y - m.y))[0] : null; }
+  /** Tant qu'un joueur est enchaîné au billot, tout le groupe doit frapper au même endroit : personne ne blesse ses alliés */
+  get paix() { return this.boss?.scene?.nom === 'execution' && [...this.joueurs.values()].some(j => j.lien); }
+  /** Condamné ameuté pendant l'exécution : un sur deux vise le joueur enchaîné, les autres le plus proche de ses alliés */
+  proieDe(m) {
+    if (!m.hargne) return null;
+    const l = this.joueursActifs(), lie = l.find(j => j.lien), libres = l.filter(j => j !== lie);
+    return !lie || !libres.length || m.id % 2 === 0 ? lie : libres.sort((a, b) => hyp(a.x - m.x, a.y - m.y) - hyp(b.x - m.x, b.y - m.y))[0];
+  }
 
   plusProche(x, y) {
     let best = null, bd = 1e9;
@@ -421,7 +427,7 @@ export class Partie {
   /** Ce qu'un coup peut trancher : corde du centaure, fil et chaînes des jumeaux. { x, y, r (point le plus proche du coup), cle, q (matière), couper(d) } */
   liens(x, y, de) {
     const co = pointCorde(this, x, y, de);
-    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : liensJumeaux(this, x, y);
+    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : liensJumeaux(this, x, y, de);
   }
 
   // Zone au sol sur les tentacules de la pieuvre, et sur ce qui se tranche. @returns vrai si le boss en est mort
@@ -534,10 +540,11 @@ export class Partie {
       this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(a), id: m.id, me: m.melee || undefined, de: j.id });
     }
     for (const e of this.oeufs) if (e.vol <= 0 && e.hp > 0 && atteint(e, e.id)) { touches++; e.hp -= d; this.toucheEnnemi(own); }
+    const paix = this.paix;
     for (const a of this.joueurs.values()) {
       if (a === j || a.etat !== 'ok' || !atteint(a, a.id)) continue;
       if (a.cocon) { this.ev.push({ k: 'cocon', id: a.id, x: r1(a.x), y: r1(a.y) }); frapperCocon(this, a, d); continue; }
-      if (this.blesserJoueur(a, d * this.regles.tirAmi, src.x, src.y, true)) {
+      if (!paix && this.blesserJoueur(a, d * this.regles.tirAmi, src.x, src.y, true)) {
         if (o.lent) this.ralentir(a, o.lent * 0.5, 0.6);
         this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: j.id, a: a.id });
       }
@@ -957,7 +964,7 @@ export class Partie {
           fin = true; break;
         }
         if (a.soin) { if (!a.perce.has(j.id)) { a.perce.add(j.id); this.soigner(j, a.soin); } continue; }      // marteau de lumière : il soigne au lieu de blesser
-        if (this.blesserJoueur(j, this.degatsFleche(a) * this.regles.tirAmi, a.x - a.vx * 0.05, a.y - a.vy * 0.05, true)) {
+        if (!this.paix && this.blesserJoueur(j, this.degatsFleche(a) * this.regles.tirAmi, a.x - a.vx * 0.05, a.y - a.vy * 0.05, true)) {
           if (a.lent) this.ralentir(j, a.lent * 0.5, 0.6);
           this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: a.own, a: j.id });
           fin = true; break;
@@ -988,7 +995,7 @@ export class Partie {
       for (const [b] of this.corps()) if (hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hurt = 0.05; this.entamer(b, d, ...this.source(z.own)); }
       for (const j of this.joueurs.values()) {
         if (j.etat !== 'ok' || this.esquive(j) || hyp(j.x - z.x, j.y - z.y) >= z.r) continue;
-        if (j.cocon) frapperCocon(this, j, d); else j.hp = Math.max(1, j.hp - this.absorber(j, d * this.regles.tirAmi * 0.5));
+        if (j.cocon) frapperCocon(this, j, d); else if (!this.paix) j.hp = Math.max(1, j.hp - this.absorber(j, d * this.regles.tirAmi * 0.5));
       }
       if (z.tm <= 0) zones.splice(i, 1);
     }
@@ -1281,6 +1288,7 @@ export class Partie {
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res * 10) / 10, rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
+        pa: this.boss?.scene?.nom === 'execution' && [...this.joueurs.values()].some(k => k.lien && partFaite(this, k.lien, j.id)) ? 1 : undefined,      // il a donné tout ce qu'il pouvait contre la chaîne
         ln: j.lien ? [r1(j.lien.x), r1(j.lien.y), r1(j.lien.l), r2(Math.max(0, j.lien.hp / j.lien.max))] : undefined,      // enchaîné au billot : le centre, la longueur, ce qu'il reste de la chaîne
         pr: j.prise ? r2(etreinte(j)) : 0, si: j.silence > 0 ? r2(j.silence) : undefined, vo: j.vole ? [j.vole.p, r2(j.vole.t), j.vole.d] : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
         // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre

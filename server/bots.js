@@ -368,8 +368,8 @@ function choisirCible(P, j, ia) {
       : a !== j && { x: (P.boss.x + a.x) / 2, y: (P.boss.y + a.y) / 2, r: 8, suivi: P.boss.suivi };
     if (o) ajouter('u' + a.id, o, bonus, { urgent: true });
   }
-  // Jumeaux : sa chaîne d'abord, puis celles des autres ; le fil de leur couture
-  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
+  // Jumeaux : la chaîne du billot, tant qu'il n'y a pas fait sa part ; le fil de leur couture
+  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde' && !o.fini) ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
   // Illusions de l'Archiviste : le temps de repérer l'ombre du vrai, il s'en prend au plus proche. Ensuite, au corps à corps, il préfère
   // le vrai à une illusion qui lui éclaterait dessus ; de loin, il efface celles qui sont à sa portée, l'encre ne l'atteint pas
   const mirage = P.boss?.mirages && P.mobs.some(m => m.illusion);
@@ -406,6 +406,7 @@ function attribuerReleves(P) {
 // ---------- tir ami ----------
 // Un projectile lancé dans cette direction toucherait-il un allié ? longueur : jusqu'où il risque d'aller
 function trajetLibre(P, j, ang, longueur, vitesse, rayon) {
+  if (P.paix) return true;      // chaîne du billot : les coups ne blessent plus les alliés
   const C = Math.cos(ang), S = Math.sin(ang);
   return !P.joueursActifs().some(a => {
     if (a === j || a.cocon) return false;
@@ -418,6 +419,7 @@ function trajetLibre(P, j, ang, longueur, vitesse, rayon) {
 const personneDans = (P, j, x, y, r) => !P.joueursActifs().some(a => a !== j && !a.cocon && hyp(a.x + a.vx * 0.15 - x, a.y + a.vy * 0.15 - y) < r + a.r + 12);
 // Direction du coup de hache ou de marteau qui touche la cible sans toucher d'allié, ou null
 function viserMelee(P, j, c, ang) {
+  if (P.paix) return ang;
   const o = attaqueDe(P, j).angle / 2, d = Math.max(1, dist(j, c)), bord = Math.asin(Math.min(1, c.r / d));
   for (const e of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) {
     if (Math.abs(e) > o + bord - 0.12) continue;
@@ -495,7 +497,7 @@ function jouer(P, j, l, dt) {
   let but;
   if (ia.blesse && ia.blesse.etat === 'aterre') but = { x: ia.blesse.x, y: ia.blesse.y, min: 0, max: 38, poids: 0.35, cible: c };
   else if (c) {
-    const allonge = corps ? auContact(P, j, c) : j.profil.perso === 'mage' ? [150, 260] : [190, 340];
+    const allonge = corps ? auContact(P, j, c) : c.lien && c.cle !== 'fil' ? [50, 130] : j.profil.perso === 'mage' ? [150, 260] : [190, 340];
     but = { x: c.x, y: c.y, min: allonge[0], max: allonge[1], poids: c.urgent ? 0.3 : 0.16, cible: c };
     if (c.boss && c.o.frere !== undefined && !c.o.grand && P.boss.scene?.ph !== 'toupie') Object.assign(but, devantFlanc(P, j, c.o, (allonge[0] + allonge[1]) / 2), { min: 0, max: corps ? 12 : 50 });
     const m = corps && typeof c.cle === 'number' && P.mobs.find(m => m.id === c.cle);
@@ -520,8 +522,7 @@ function jouer(P, j, l, dt) {
   // Il garde de quoi esquiver ; à court, il souffle avant de reprendre
   if (ia.souffle) ia.souffle = j.res < s.ressourceMax * 0.6; else ia.souffle = j.res < s.rouladeCout + s.coutTir;
   const peut = (!ia.souffle || c.urgent) && j.res >= s.coutTir, porte = d < s.portee - (corps ? 4 : 30);
-  const presse = c.lien && P.boss.scene?.nom === 'execution' && P.boss.scene.tm < 3.2;      // la lame va tomber : tant pis pour le tir ami
-  const coup = presse ? ang : corps ? viserMelee(P, j, c, ang) : trajetLibre(P, j, ang, c.lien ? d + 12 : Math.min(s.portee, d + 100), s.vitesseProjectile, at.type === 'feu' ? 5 : 4) && vueLibre(j.x, j.y, c.x, c.y, P.arene) ? ang : null;
+  const coup = corps ? viserMelee(P, j, c, ang) : trajetLibre(P, j, ang, c.lien ? d + 12 : Math.min(s.portee, d + 100), s.vitesseProjectile, at.type === 'feu' ? 5 : 4) && vueLibre(j.x, j.y, c.x, c.y, P.arene) ? ang : null;
   ia.gene = porte && coup === null;
   e.aim = coup === null ? ang : coup;
   e.fire = peut && porte && coup !== null;

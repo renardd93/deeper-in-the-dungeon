@@ -470,6 +470,8 @@ function majLivre(s, E) {
 }
 // Jumeaux du bourreau : une barre de vie chacun, avec un repère là où en est l'autre (il faut les finir ensemble), puis le compte à rebours
 const JUMEAUX = ['Couperet', 'Croc'];
+const inscrit = id => etat.salon?.joueurs.find(x => x.id === id), nomDe = id => inscrit(id)?.nom || '?';
+const de = nom => (/^[aeiouyhàâéèêëîïôöûü]/i.test(nom) ? "d'" : 'de ') + nom;
 function majJumeaux(s) {
   const b = s.b?.k === 'jumeaux' && !(s.b.d > 0) ? s.b : null, box = $('jumeaux');
   box.hidden = !b; $('boss').classList.toggle('deux', !!b); if (!b) return;
@@ -481,7 +483,9 @@ function majJumeaux(s) {
     d.querySelector('i').style.width = part * 100 + '%';
     const r = d.querySelector('em'); r.hidden = seul || o.st === 'genoux' || f.st === 'genoux'; r.style.left = Math.max(0, o.hp / o.hm) * 100 + '%';
   });
-  const t = $('sursis'); t.hidden = b.su === undefined; if (t.hidden) return;
+  // Sous les barres de vie : la chaîne à briser et le temps qu'il reste, ou le compte à rebours pour achever le second
+  const t = $('sursis'), lie = b.sc === 'tire' && s.j.find(j => j.ln); t.hidden = b.su === undefined && !lie; t.classList.toggle('chaine', !!lie); if (t.hidden) return;
+  if (lie) { t.querySelector('b').textContent = `Brisez la chaîne${lie.id === etat.moi ? '' : ' ' + de(nomDe(lie.id))} ! ${Math.ceil(b.tm)}`; t.querySelector('i').style.width = lie.ln[3] * 100 + '%'; return; }
   t.querySelector('b').textContent = 'Achevez ' + JUMEAUX[b.fr.findIndex(f => f.st !== 'genoux')] + ' ! ' + Math.ceil(b.su); t.querySelector('i').style.width = b.su / b.ma * 100 + '%';
 }
 function majHud(E, s) {
@@ -539,7 +543,6 @@ function majHud(E, s) {
   // Alliés
   const al = $('allies');
   const autres = s.j.filter(j => j.id !== etat.moi);
-  const inscrit = id => etat.salon?.joueurs.find(x => x.id === id), nomDe = id => inscrit(id)?.nom || '?';
   const couleur = teinte;
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
@@ -555,7 +558,7 @@ function majHud(E, s) {
   if (s.ph === 'boss' && s.b?.st === 'dechire') { txt = 'Dernier chapitre !'; cls = 'grand rouge'; }
   if (s.ph === 'boss' && s.b?.k === 'jumeaux' && !(s.b.d > 0)) {
     if (s.b.su > (s.b.ma || 4) - 1.1) { txt = ep.boss.genoux || ''; cls = 'grand'; }
-    else if (s.b.st === 'execution' && s.b.sc === 'place') { txt = ep.boss.furie || ''; cls = 'grand rouge'; }
+    else if (s.b.st === 'execution' && s.b.sc === 'place') { txt = (ep.boss.furie || '') + (s.b.ci && s.j.length > 1 ? '\n' + nomDe(s.b.ci) : ''); cls = 'grand rouge'; }
     else if (s.b.sc === 'recoud') { txt = ep.boss.survivant || ''; cls = 'grand rouge'; }
   }
   if (s.ph === 'victoire') { txt = ep.boss.victoire; cls = 'grand'; }
@@ -569,20 +572,20 @@ function majHud(E, s) {
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
-    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
+    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), lie = autres.find(j => j.e === 'ok' && j.ln), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
-    else if (me.ln) aide = `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.`;
+    else if (me.ln) aide = !autres.some(j => j.e === 'ok') ? `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.` : me.pa ? 'Tu as fait ta part : à tes alliés de finir de briser ta chaîne !' : 'Enchaîné au billot ! Frappez tous ta chaîne, personne ne peut la briser seul.';
+    else if (lie) aide = me.pa ? 'Tu as fait ta part ! Retiens les condamnés pendant que les autres finissent.' : `Frappez tous la chaîne ${de(nomDe(lie.id))} ! Personne ne peut la briser seul.`;
     else if (me.pr && s.ar === 'echafaud') {
       const f = s.b?.fr?.find(f => f.hi === me.id);
       aide = f?.st === 'tient' ? autres.some(j => j.e === 'ok') ? 'Croc te tient sous la lame ! Tes alliés doivent le frapper pour qu\'il lâche.' : 'Croc te tient sous la lame !' : f?.se ? 'Harponné, et Couperet accourt ! Esquive juste avant d\'arriver sur Croc.' : 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';
     } else if (servi) aide = `${nomDe(servi.id)} est harponné, Couperet va frapper ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} Croc pour qu'il lâche.`;
-    else if (autres.some(j => j.e === 'ok' && j.ln)) aide = `${nomDe(autres.find(j => j.e === 'ok' && j.ln).id)} est encore enchaîné ! Aide à briser sa chaîne.`;
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
     else if (me.tr) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pris au lasso ! Un allié doit couper la corde pour te libérer.' : 'Pris au lasso ! Martèle Espace pour te libérer.';
     else if (me.pr) aide = 'Agrippé ! Frappe ce qui te tient, ou martèle Espace pour te dégager.';
     else if (me.im && s.ar === 'amphitheatre') aide = 'Pris dans un filet ! Tu peux encore viser et attaquer.';
     else if (me.im) aide = 'Englué ! Tu peux encore viser et attaquer. Esquive la prochaine salve, sinon c\'est le cocon.';
-    else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
+    else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${de(nomDe(emballe.id))} pour l'ouvrir !`;
     else if (agrippe?.tr) aide = `${nomDe(agrippe.id)} est traîné au lasso ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} la corde.`;
     else if (s.b?.sc === 'coud' && !(s.b.d > 0)) aide = `${JUMEAUX[s.b.so]} se fait recoudre ! Coupe le fil entre eux.`;
     else if (s.b?.sc === 'toupie' && !(s.b.d > 0)) aide = autres.some(j => j.e === 'ok') ? 'Recollés, ils craignent à peine les coups. Frappez-les des deux côtés opposés à la fois !' : 'Recollés, ils craignent à peine les coups. Frappe d\'un côté, puis vite du côté opposé !';

@@ -172,6 +172,7 @@ export const EVENEMENTS = {
   separe: (e, S) => S.la('jumeaux_separe'),
   coud: (e, S) => S.la('jumeaux_recolle', { vol: 0.6 }),
   coupefil: (e, S) => S.la('fil_tranche'),
+  designe: (e, S) => S.la('croc_vise', { retard: 0.4 }),
   enchaine: (e, S) => S.la('fers_ferment'),
   brisee: (e, S) => S.la('chaine_brisee'),
   lame: (e, S) => S.la('lame_tombe', { varie: 0 }),

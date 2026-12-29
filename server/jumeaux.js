@@ -24,7 +24,8 @@
 //   tenaille  place → vise → ruent       des deux côtés à la fois ; si personne n'est resté entre eux, ils se rentrent dedans
 //   recolles  place → toupie → gronde    flanc contre flanc ; des coups venus de deux côtés opposés les séparent
 //   couture   place → coud               le soin
-//   execution place → tire               l'attaque ultime : chaque joueur enchaîné au billot doit briser sa chaîne avant la lame, et des condamnés viennent l'en empêcher
+//   execution place → tire               l'attaque ultime : un joueur est enchaîné au billot, et tout le groupe doit frapper sa chaîne pour la briser avant
+//                                        la lame, pendant que des condamnés les gênent
 //   union     va → recoud                le survivant
 //
 // Pour ajouter une attaque à deux : ses valeurs avec un « poids », une entrée dans SCENES, au besoin sa zone au sol dans annoncesJumeaux,
@@ -136,11 +137,15 @@ export function sArracher(P, j) {
 export const tenuPar = (P, o) => { const b = jumeaux(P); return !!b && b.freres.some(f => f.tire === o); };
 
 // ---------- liens que l'on coupe : fil de la couture, chaînes de l'exécution ----------
-// Leur résistance se règle en secondes de coups sans arrêt : la chaîne d'un joueur contre les siens seulement, le fil contre ceux de tout le groupe.
+// Leur résistance se règle en secondes de coups sans arrêt de tout le groupe. Et dans la chaîne, chacun ne peut prendre que sa part
+// (« part », partagée entre ceux qui sont debout) : personne ne la brise seul, si fort soit-il, tant qu'il a des alliés debout.
 // Ainsi un paladin et un barbare mettent le même temps, et les améliorations gagnées en route n'y changent rien
 const frappe = j => j.st.degats / j.st.cadence;
+const partMax = (P, q) => q.max * conf(P).execution.part / Math.max(1, P.joueursActifs().length);
+/** Ce joueur a-t-il déjà fait tout ce qu'il pouvait contre cette chaîne ? */
+export const partFaite = (P, q, id) => (q.faits.get(id) || 0) >= partMax(P, q) - 1e-6;
 /** Les liens à portée d'un coup : pour chacun, le point le plus proche de (x, y), sa clé et de quoi l'abîmer */
-export function liensJumeaux(P, x, y) {
+export function liensJumeaux(P, x, y, de) {
   const b = jumeaux(P), s = b && b.scene, l = [];
   if (!s) return l;
   const g = conf(P), point = (a, c, k0, k1, r) => { const dx = c.x - a.x, dy = c.y - a.y, k = cl(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), k0, k1); return { x: a.x + dx * k, y: a.y + dy * k, r }; };
@@ -149,10 +154,11 @@ export function liensJumeaux(P, x, y) {
     s.fil.hp -= d;
     if (s.fil.hp <= 0) { const m = milieu(b); P.ev.push({ k: 'coupefil', x: r1(m.x), y: r1(m.y) }); }
   } });
-  if (s.nom === 'execution') for (const j of P.joueurs.values()) if (j.lien) l.push({ ...point(j.lien, j, 0.05, 0.85, g.execution.epaisseur), cle: 'chaine' + j.id, q: 'chaine', couper(d) {
-    if (!j.lien) return;
-    j.lien.hp -= d;
-    if (j.lien.hp <= 0) { j.lien = null; P.ev.push({ k: 'brisee', id: j.id, x: r1(j.x), y: r1(j.y) }); }
+  if (s.nom === 'execution') for (const j of P.joueurs.values()) if (j.lien) l.push({ ...point(j.lien, j, 0.05, 0.85, g.execution.epaisseur), cle: 'chaine' + j.id, q: 'chaine', fini: partFaite(P, j.lien, de), couper(d) {
+    const q = j.lien; if (!q) return;
+    const fait = q.faits.get(de) || 0, passe = Math.min(d, Math.max(0, partMax(P, q) - fait));
+    q.faits.set(de, fait + passe); q.hp -= passe;
+    if (q.hp <= 1e-6) { j.lien = null; P.ev.push({ k: 'brisee', id: j.id, x: r1(j.x), y: r1(j.y) }); }
   } });
   return l;
 }
@@ -607,18 +613,26 @@ const SCENES = {
   },
   // L'attaque ultime : tout le monde au billot
   execution: {
-    debut(P, b, g, c, s) { const q = P.arene.billot || P.arene.centre; s.x = q.x; s.y = q.y; s.r = q.r || 100; phase(s, 'place', c.place); ameuter(P, b, c.condamnes); },
+    debut(P, b, g, c, s) { const q = P.arene.billot || P.arene.centre; s.x = q.x; s.y = q.y; s.r = q.r || 100; phase(s, 'place', c.place);
+      // Un seul condamné au billot : celui qu'un paladin désigne en les défiant, sinon jamais deux fois de suite le même
+      const l = P.joueursActifs(), autres = l.filter(j => j.id !== b.lie);
+      if (!b.freres.some(f => f.defi) && autres.length) s.p = autres[Math.floor(P.alea() * autres.length)].id;
+      b.lie = s.p; const j = P.joueurs.get(s.p);
+      if (j) P.ev.push({ k: 'designe', id: j.id, x: r1(j.x), y: r1(j.y) });
+      ameuter(P, b, c.condamnes);
+    },
     pas(P, b, g, c, s, dt, fini) {
       const buts = [-1, 1].map(e => ({ x: s.x + e * 150, y: s.y - 105 }));      // Couperet à l'ouest, Croc à l'est, tournés vers le sud : les plaies au milieu
       if (s.ph === 'place') {
         const pret = placer(P, b, s, buts, c.approche, dt, [QUART, QUART]);
         if (!pret || s.tm > c.place - 0.9) return;
         phase(s, 'tire', c.duree); b.freres[0].st = 'brandit'; b.freres[1].st = 'enroule';
-        for (const j of P.joueursActifs()) {
-          if (j.prise) lacher(P, j);
-          const pv = (c.chaine + c.chaineParJoueurEnPlus * (P.joueurs.size - 1)) * frappe(j);      // en groupe, il faut s'entraider
-          j.lien = { x: s.x, y: s.y, l: dist(j, s) + 1, l0: dist(j, s) + 1, hp: pv, max: pv };
-          j.res = j.st.ressourceMax;      // de quoi frapper : sans cela, un archer essoufflé n'aurait aucune chance
+        const j = suivi(P, s), groupe = P.joueursActifs();
+        for (const k of groupe) k.res = k.st.ressourceMax;      // de quoi frapper : sans cela, un archer essoufflé condamnerait tout le monde
+        if (j) {
+          b.lie = j.id; if (j.prise) lacher(P, j);
+          const pv = c.chaine * groupe.reduce((n, k) => n + frappe(k), 0);
+          j.lien = { x: s.x, y: s.y, l: dist(j, s) + 1, l0: dist(j, s) + 1, hp: pv, max: pv, faits: new Map() };
           P.ev.push({ k: 'enchaine', id: j.id, x: r1(j.x), y: r1(j.y) });
         }
         return;
@@ -659,7 +673,7 @@ const SCENES = {
     },
   },
 };
-// Exécution : les cachots s'ouvrent, et les condamnés s'en prennent aux joueurs enchaînés
+// Exécution : les cachots s'ouvrent. Un condamné sur deux court sur le joueur enchaîné, les autres gênent ceux qui viennent l'aider (voir proieDe)
 function ameuter(P, b, c) {
   const type = P.confEpisode().boss.renforts?.monstre;
   if (type) for (let i = 0; i < c.nombre + c.parJoueurEnPlus * (P.joueurs.size - 1); i++) P.apparaitre(type, b.mult);
@@ -798,6 +812,6 @@ export function jumeauxVus(P, b) {
     su: b.sursis > 0 ? r2(b.sursis) : undefined, sv: b.survivant ?? undefined,      // temps qu'il reste pour achever l'autre ; numéro du survivant
     fi: s?.fil ? r2(Math.max(0, s.fil.hp / s.fil.max)) : undefined, so: s?.fil ? s.soigne : undefined,      // fil de la couture, et celui qu'il soigne
     co: s && s.vu && s.ph === 'toupie' ? [r2(s.vu.a), r2(s.vu.x), r2(s.vu.y)] : undefined,      // recollés : direction des coups reçus, et où en est chaque côté
-    ma: g.sursis,
+    ma: g.sursis, ci: s && s.nom === 'execution' ? s.p : undefined,      // celui qui est désigné pour le billot
   };
 }

@@ -308,9 +308,9 @@ export function creerJumeaux() {
       const so = b.so ? 1 : 0; vus[1 - so].corps.flanc(a); vus[so].corps.flanc(b2); const g = 0.45 + b.fi * 0.75; fil.tracer(a, b2, 0.12, t * 3.5, g); halo.tracer(a, b2, 0.12, 0, g);
       filM.color.setHex(b.fi < 0.4 ? 0xffe8b0 : 0xffa030); haloM.opacity = 0.28 + 0.12 * Math.sin(t * 19);
     }
-    // Chaînes de l'exécution, du billot à chaque joueur : elles rougissent à mesure qu'on les brise
+    // Chaîne de l'exécution, du billot au joueur enchaîné : d'autant plus grosse qu'ils sont nombreux à devoir la briser, elle rougit à mesure
     let n = 0;
-    for (const j of E.j) { if (!j.ln || n >= 4) continue; const c = fers[n++], part = j.ln[3]; a.set(tx(j.ln[0]), 0.15, tz(j.ln[1])); b2.set(tx(j.x), 0.95, tz(j.y)); const L = Math.hypot(j.x - j.ln[0], j.y - j.ln[1]); c.tracer(a, b2, Math.max(0.03, Math.min(1.2, (j.ln[2] - L) / U * 0.5)), 0); c.m.material.emissive.setRGB((1 - part) * 0.9, (1 - part) * 0.22, 0); }
+    for (const j of E.j) { if (!j.ln || n >= 4) continue; const c = fers[n++], part = j.ln[3]; a.set(tx(j.ln[0]), 0.15, tz(j.ln[1])); b2.set(tx(j.x), 0.95, tz(j.y)); const L = Math.hypot(j.x - j.ln[0], j.y - j.ln[1]); c.tracer(a, b2, Math.max(0.03, Math.min(1.2, (j.ln[2] - L) / U * 0.5)), 0, 1 + 0.25 * (E.j.length - 1)); c.m.material.emissive.setRGB((1 - part) * 0.9, (1 - part) * 0.22, 0); }
     return vus;
   }
   // Où est le frère mort, au bout de la chaîne : au sol là où il est tombé, ou en l'air entre deux coups

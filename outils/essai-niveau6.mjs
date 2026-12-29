@@ -26,6 +26,7 @@ await p.evaluateOnNewDocument(perso => localStorage.setItem('deeper-profil', JSO
 await p.evaluateOnNewDocument(() => { window.__lentes = []; let a = 0; const f = t => { if (a && t - a > 50) { const b = window.__jeu?.etat.dernier?.b; window.__lentes.push(Math.round(t - a) + ' ms ' + (b ? b.st + '/' + (b.sc || (b.fr || []).map(f => f.st).join('+')) : 'sans boss')); } a = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
 await p.goto(`http://localhost:${srv.port}/`);
 await p.click('#creer'); await p.waitForFunction(() => !document.getElementById('salon').hidden);
+if (partie('f')) { const s = [...srv.salons.salons.values()][0]; for (const q of ['paladin', 'mage']) srv.salons.ajouterBot(s, q); await pause(300); }      // deux alliés pour l'exécution
 await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible: true }); await pause(1200); await p.click('#n-choix button');
 await p.waitForFunction(() => document.getElementById('niveau').hidden);
 const P = [...srv.salons.salons.values()][0].partie, j = [...P.joueurs.values()][0], g = P.d.episodes.monstres.jumeaux;
@@ -48,7 +49,7 @@ const libre = (x, y, ax, ay, bx, by) => {      // chacun à sa place, sans rien 
 };
 const agir = (f, nom) => { f.sac = [nom]; f.derniere = ''; f.cd = 0; };
 const duo = nom => { b.avant = nom === 'execution' || nom === 'couture' ? 1 : 0; if (nom === 'execution') { b.furie = 1; b.execCd = 0; } else if (nom === 'couture') { b.soinCd = 0; A.hp = A.max * 0.5; B.hp = B.max * 0.47; } else { b.sac = [nom]; b.derniere = ''; } };
-if (partie('b') || partie('c') || partie('d') || partie('e')) { P.mobs = []; await quand(() => A.st !== 'entree'); }
+if (partie('b') || partie('c') || partie('d') || partie('e') || partie('f')) { P.mobs = []; await quand(() => A.st !== 'entree'); }
 if (partie('b')) {
   libre(480, 400, 400, 250, 570, 250); await viser(480, 250); await pause(700); await photo('12_face'); libre(480, 330, 330, 280, 640, 300); await pause(700); await photo('13_marche');
   libre(480, 360, 400, 300, 760, 100); agir(A, 'taille'); await quand(() => A.st === 'arme'); await pause(550); await photo('14_taille'); await quand(() => A.st === 'fauche'); await pause(150); await photo('15_taille'); await pause(130); await photo('16_taille');
@@ -71,6 +72,12 @@ if (partie('e')) {      // plaie couverte, harpon servi, condamnés ameutés
   plaie(B); await pause(900); await photo('84_autre'); A.x = 330; B.x = 640; A.y = B.y = 330; A.face = B.face = -Math.PI / 2; A.st = B.st = 'rec'; A.tm = B.tm = 5; plaie(A); await pause(1000); await photo('85_dos');
   b.furie = 1; libre(660, 460, 250, 330, 420, 220); agir(B, 'harpon'); await quand(() => A.st === 'sert'); await pause(250); await photo('86_sert'); await quand(() => A.st === 'leve'); await pause(120); await photo('87_leve'); await quand(() => B.st === 'tient'); await pause(300); await photo('88_tient'); await quand(() => A.st === 'plante'); await pause(120); await photo('89_tombe'); await pause(500); await photo('90_apres');
   libre(620, 480, 380, 260, 580, 260); duo('execution'); await pause(900); await photo('91_cachots'); await quand(() => b.scene?.ph === 'tire'); for (let i = 0; i < 4; i++) P.apparaitre('condamne', 1); for (const m of P.mobs) m.hargne = 1.9; await pause(1700); await photo('92_ameutes'); await pause(1200); await photo('93_ameutes'); await quand(() => !b.scene); await pause(200); await photo('94_lame');
+}
+if (partie('f')) {      // l'exécution à trois : un seul enchaîné, tout le groupe sur sa chaîne
+  const [k, m] = [...P.joueurs.values()].filter(o => o !== j);
+  const aTrois = async lie => { b.lie = null; libre(560, 480, 380, 260, 580, 260); Object.assign(k, { x: 400, y: 470 }); Object.assign(m, { x: 660, y: 420 }); for (const q of [j, k, m]) { q.etat = 'ok'; q.hp = q.st.pvMax; } P.alea = () => lie; duo('execution'); await quand(() => b.scene?.nom === 'execution'); await pause(500); };
+  const vrai = P.alea; await aTrois(0.5); await photo('95_designe'); await quand(() => b.scene?.ph === 'tire'); P.alea = vrai; await pause(1000); await photo('96_allie'); const q = [...P.joueurs.values()].find(o => o.lien); if (q) q.lien.faits.set(j.id, 1e9); await pause(500); await photo('97_part_faite'); await quand(() => !q?.lien || !b.scene); await pause(120); await photo('98_brisee'); await quand(() => !b.scene); await pause(300);
+  P.mobs = []; await aTrois(0); await photo('99_moi_designe'); await quand(() => b.scene?.ph === 'tire'); P.alea = vrai; await pause(1300); await photo('99b_moi'); console.log('enchaîné', [...P.joueurs.values()].filter(o => o.lien).map(o => o.nom));
 }
 if (partie('d')) {
   libre(480, 400, 380, 250, 590, 250); await pause(400); A.hp = 0; B.hp = B.max * 0.2; await pause(500); await photo('60_genoux'); await pause(1500); await photo('61_genoux');
