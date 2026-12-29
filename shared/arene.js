@@ -35,7 +35,7 @@ const rondsDe = ({ x, y, a }) => Array.from({ length: RAYONNAGE.ronds }, (_, i) 
   return { x: x + Math.cos(a) * k, y: y + Math.sin(a) * k, r };
 });
 const B = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
-// Niveau 6 : la place d'exécution, sous la prison. Quatre potences pour prendre la chaîne des jumeaux, et au centre un billot à ras du
+// Niveau 6 : la place d'exécution, sous la prison. Deux potences pour prendre la chaîne des jumeaux (« pend » : ce qui y est accroché), et au centre un billot à ras du
 // sol, qu'on enjambe (« billot » : là où tombe la lame de l'exécution).
 const E = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
 export const ARENES = {
@@ -75,7 +75,7 @@ export const ARENES = {
   echafaud: {
     id: 'echafaud', murs: E, centre: { x: 480, y: 280 }, billot: { x: 480, y: 280, r: 105 },
     departs: [{ x: 455, y: 520 }, { x: 505, y: 520 }, { x: 405, y: 535 }, { x: 555, y: 535 }],
-    piliers: [[265, 125, 22], [695, 125, 22], [265, 435, 22], [695, 435, 22]].map(rond),
+    piliers: [{ ...rond([265, 435, 22]), pend: 'corde' }, { ...rond([695, 125, 22]), pend: 'cage' }],      // en bas à gauche et en haut à droite
     // Portes des cachots, d'où sortent les condamnés. Les jumeaux entrent au nord, sous la grande herse
     portes: [{ x: 190, y: E.y0 + 14 }, { x: 770, y: E.y0 + 14 }, { x: E.x0 + 14, y: 120 }, { x: E.x0 + 14, y: 440 }, { x: E.x1 - 14, y: 120 }, { x: E.x1 - 14, y: 440 }],
   },

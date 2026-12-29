@@ -1,5 +1,5 @@
 // Arène du niveau 6 : la place d'exécution, sous la prison. Construite en code (mêmes murs, mêmes potences et mêmes portes que shared/arene.js) :
-// dalles creusées de rigoles qui mènent toutes au billot, quatre potences, cachots grillagés d'où sortent les condamnés, grande herse au nord.
+// dalles creusées de rigoles qui mènent toutes au billot, un gibet et une cage pendue, cachots grillagés d'où sortent les condamnés, grande herse au nord.
 //
 // Les murs du nord et des côtés montent haut ; celui du sud, devant la caméra, n'est qu'un muret : il ne cache personne.
 // Le billot est à ras du sol : on marche dessus. Au-dessus pend une lame immense, qu'on ne voit que pendant l'exécution (voir lame()).
@@ -120,7 +120,7 @@ export function creerEchafaud() {
   for (const [x, s] of [[X0 + 0.05, 1], [X1 - 0.05, -1]]) for (const z of [-11.5, -4.3, 4.6, 12.5]) for (const d of [-0.45, 0.45]) { chaine(fer, [x, 2.9, z + d], [x + s * 0.12, 1.5, z + d], 0.02, 0.085); fer.geo(new T3.TorusGeometry(0.2, 0.05, 4, 8), new T3.Matrix4().makeRotationY(Math.PI / 2).setPosition(x + s * 0.14, 1.28, z + d), C.fer2); }
 
   // ---------- potences ----------
-  // Un gros poteau (l'obstacle), un bras vers l'extérieur et ce qui y pend : corde, cage ou chaînes. Rien n'avance vers le milieu de la salle
+  // Un gros poteau (l'obstacle), un bras vers l'extérieur et ce qui y pend : corde ou cage. Rien n'avance vers le milieu de la salle
   AR.piliers.forEach((p, i) => {
     const x = tx(p.x), z = tz(p.y), s = x < 0 ? -1 : 1, r = p.r / U, h = 4.3;
     pierre.tige([x, 0, z], [x, 0.34, z], r + 0.02, r * 0.92, C.pierre3, { cotes: 9 }); pierre.tige([x, 0.32, z], [x, 0.56, z], r * 0.82, r * 0.74, C.pierre, { cotes: 9 });
@@ -128,7 +128,7 @@ export function creerEchafaud() {
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) bois.tige([x + dx * 0.78, 0.5, z + dz * 0.78], [x + dx * 0.3, 1.7, z + dz * 0.3], 0.13, 0.11, C.bois2, { cotes: 4 });
     boite(bois, x + s * 1.1, h + 0.25, z, 3.1, 0.42, 0.46, C.bois3); bois.tige([x + s * 0.3, h - 1.1, z], [x + s * 1.45, h + 0.1, z], 0.13, 0.13, C.bois2, { cotes: 4 });
     const bx = x + s * 2.25;
-    if (i % 3 === 0) {      // corde et son nœud
+    if (p.pend === 'corde') {      // corde et son nœud
       bois.tige([bx, h + 0.1, z], [bx, 2.9, z], 0.05, 0.05, C.corde, { cotes: 5 }); bois.tige([bx, 2.95, z], [bx, 2.45, z], 0.1, 0.1, C.corde, { cotes: 6 }); bois.geo(new T3.TorusGeometry(0.34, 0.05, 4, 10).scale(0.8, 1.15, 1), new T3.Matrix4().makeRotationY(Math.PI / 2).setPosition(bx, 2.08, z), C.corde);
     } else {      // cage à gibet
       chaine(fer, [bx, h + 0.1, z], [bx, 3.35, z], 0, 0.1); const pts = [[3.3, 0.04], [3.0, 0.42], [2.2, 0.5], [1.4, 0.44], [1.05, 0.2]];

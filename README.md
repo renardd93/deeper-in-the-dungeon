@@ -208,7 +208,7 @@ Réglages dans `data/episodes.json` : `grimoire`, `scelle` et `archiviste` dans 
 
 ### Niveau 6 : les jumeaux du bourreau
 
-La place d'exécution, sous le donjon : un billot de fer au milieu, quatre potences qui arrêtent les projectiles et les courses, des cachots d'où sortent les condamnés.
+La place d'exécution, sous le donjon : un billot de fer au milieu, un gibet en bas à gauche et une cage pendue en haut à droite, dont les poteaux arrêtent les projectiles et les courses, des cachots d'où sortent les condamnés.
 
 **Couperet** et **Croc** étaient cousus l'un à l'autre ; ils se sont arrachés. Chacun a sa barre de vie, où un trait clair montre où en est son frère. Leur **flanc ouvert** (là où le sol s'éclaire) prend tous les dégâts, le reste du corps le quart (`flanc`). Trop frappé d'affilée, un jumeau **couvre sa plaie** quelques secondes (`flanc.couvre` : `seuil`, en secondes de coups de tout le groupe) : il faut passer à son frère. Ils ne sont jamais couverts tous les deux, ni quand ils sont sonnés ou que l'un est à genoux.
 

@@ -216,12 +216,16 @@ test('chaîne tendue : elle fauche toute une largeur ; prise dans une potence, e
   duo(P, 'chaine'); jusqua(P, () => b.scene?.ph === 'court'); j.parade = null;
   assert.ok(hyp(A.x - B.x, A.y - B.y) > G.chaine.portee * 0.8);
   jusqua(P, () => j.hp < j.st.pvMax || b.scene?.ph !== 'court', {}, 60); assert.ok(j.hp < j.st.pvMax);
-  // Droit sur la potence de gauche
+  // Droit sur le gibet, en bas à gauche
   const q = combat({ x: 265, y: 560 }); duo(q.P, 'chaine');
   const s = q.b.scene, p = AR.piliers[0]; Object.assign(s, { ph: 'court', a: Math.PI / 2, x: p.x, y: 20, l: 500, fait: 0, tm: 9, td: 9 });
   Object.assign(q.A, { x: p.x - 130, y: 20, st: 'fonce' }); Object.assign(q.B, { x: p.x + 130, y: 20, st: 'fonce' }); if (q.A.x < 80) q.A.x = 80;
   jusqua(q.P, () => q.A.st === 'sonne', {}, 60);
   assert.equal(q.B.st, 'sonne'); assert.equal(evs(q.P, 'cogne').length, 1); assert.equal(q.b.scene, null);
+});
+
+test('la salle : un gibet en bas à gauche, une cage en haut à droite, et rien d\'autre', () => {
+  assert.deepEqual(AR.piliers.map(p => [p.pend, p.x < AR.centre.x, p.y > AR.centre.y]), [['corde', true, true], ['cage', false, false]]);
 });
 
 test('fronde : Croc lance son frère sur sa cible ; Couperet reste sonné', () => {
