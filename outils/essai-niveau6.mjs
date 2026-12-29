@@ -73,5 +73,6 @@ if (partie('d')) {
   await quand(() => B.st === 'marche'); await pause(500); B.hp = 0; await pause(600); await photo('75_mort'); await pause(900); await photo('76_victoire');
 }
 clearInterval(soigner);
+const joues = await p.evaluate(() => window.__jeu.sons?.joues || {}); console.log('sons joués : ' + Object.entries(joues).filter(([n]) => !n.startsWith('pas_')).map(([n, v]) => n + ' ' + v).join(', '));
 console.log(erreurs ? erreurs + ' erreur(s)' : 'aucune erreur de page');
 await nav.close(); await srv.fermer?.(); process.exit(erreurs ? 1 : 0);

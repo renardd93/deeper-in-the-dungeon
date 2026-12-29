@@ -93,4 +93,5 @@ export const SALLES = {
   pieuvre: { duree: 2.9, clair: 3800, murs: [[0.027, 0.45], [0.049, 0.4], [0.083, 0.3]] },      // voûtes et eau : l'écho traîne
   centaure: { duree: 0.9, clair: 3400, murs: [[0.083, 0.6], [0.137, 0.4]], flou: 0.5 },      // en plein air : les gradins renvoient le son
   archiviste: { duree: 1.4, clair: 2300, murs: [[0.024, 0.35], [0.052, 0.25]], flou: 0.8 },      // haute salle, mais les livres boivent les aigus
+  jumeaux: { duree: 2.1, clair: 2700, murs: [[0.023, 0.5], [0.043, 0.4], [0.074, 0.3]] },      // cave profonde : les coups de fer reviennent des cachots
 };

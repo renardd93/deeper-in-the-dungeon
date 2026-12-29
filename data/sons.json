@@ -3,7 +3,7 @@
   "general": 1,
   "groupes": { "boss": 1, "ennemis": 0.5, "joueurs": 0.45, "ambiance": 0.3, "interface": 0.5 },
   "portee": { "boss": 900, "ennemis": 420, "joueurs": 420, "ambiance": 300 },
-  "echo": { "gardien": 0.3, "matriarche": 0.22, "pieuvre": 0.4, "centaure": 0.18, "archiviste": 0.26 },
+  "echo": { "gardien": 0.3, "matriarche": 0.22, "pieuvre": 0.4, "centaure": 0.18, "archiviste": 0.26, "jumeaux": 0.32 },
   "volumes": {
     "gardien": {
       "gardien_eveil": 1, "gardien_pas": 0.4, "gardien_arme": 0.75, "gardien_tourbillon": 0.95, "gardien_ramasse": 0.7, "gardien_saut": 0.75,
@@ -44,6 +44,16 @@
       "rayonnages_glissent": 1, "archiviste_heurte": 1.05, "copie_brisee": 1, "archiviste_touche": 0.4, "archiviste_douleur": 0.5,
       "archiviste_furie": 1.7, "archiviste_mort": 1.2, "grimoire_sort": 0.6, "grimoire_crache": 0.65, "grimoire_touche": 0.7,
       "grimoire_mort": 0.8, "ambiance_archiviste": 0.7
+    },
+    "jumeaux": {
+      "jumeaux_eveil": 1, "jumeaux_pas": 0.28, "couperet_arme": 0.65, "couperet_fauche": 0.9, "couperet_billot": 1.05, "croc_vise": 0.6,
+      "croc_lance": 0.8, "croc_mord": 1, "croc_plante": 0.85, "croc_libere": 0.9, "chaine_file": 0.55, "chaine_tourne": 0.7,
+      "jumeaux_appel": 0.9, "jumeaux_ruee": 0.95, "fronde_part": 0.9, "corps_ecrase": 1.1, "jumeaux_cognent": 1.1, "jumeaux_recolle": 0.9,
+      "jumeaux_separe": 1.05, "fil_recoud": 0.6, "fil_tranche": 1, "fers_ferment": 1, "chaine_coup": 0.8, "chaine_brisee": 1.1,
+      "treuil": 0.8, "lame_tombe": 1.6, "jumeaux_genoux": 1.25, "sursis_bat": 1, "jumeaux_survivant": 1.1, "jumeaux_grandit": 1.4,
+      "frere_arrache": 1.05, "frere_raccroche": 0.8, "jumeaux_essouffle": 0.8, "flanc_touche": 0.55, "jumeaux_touche": 0.35, "jumeaux_furie": 1.7,
+      "jumeaux_mort": 1.2, "condamne_sort": 0.5, "condamne_frappe": 0.6, "boulet_tourne": 0.85, "condamne_touche": 0.7, "condamne_mort": 0.75,
+      "ambiance_jumeaux": 0.7
     },
     "commun": {
       "pas_pierre": 0.22, "pas_bois": 0.22, "pas_sable": 0.25, "pas_eau": 0.22, "roulade": 0.6, "teleportation": 0.6, "charge_bouclier": 0.65,

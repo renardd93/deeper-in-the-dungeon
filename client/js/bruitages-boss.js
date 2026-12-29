@@ -1,4 +1,4 @@
-// Recettes des bruitages des cinq boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
+// Recettes des bruitages des six boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
 // de la variante, et rend un son. Son volume se règle dans data/sons.json, sous le même nom ; ce qui le déclenche est dans sons.js.
 //   s(groupe, variantes, recette, plus)    groupe : boss, ennemis, joueurs, ambiance ou interface
 //   plus : { boucle : tourne tant que le jeu le demande ; fort : les autres sons s'effacent un instant derrière lui }
@@ -453,5 +453,90 @@ const archiviste = {
     ...[329.6, 349.2].map(hz => [choeur(al, hz, 13.5, balance(al, 0.25), { ouvert: 0 }), 0, 0.09])), 1.5)), BOUCLE),
 };
 
+// ---------- Jumeaux du bourreau : fer, chaînes, chair et corde de potence ----------
+// Aucun cri : on n'entend que leurs outils, leurs pas et leur souffle sous la cagoule. Les tambours battent la marche au supplice.
+/** Chaîne qui bouge : n maillons qui s'entrechoquent. quand(k) dit quand ils sonnent, hz leur taille */
+const maillons = (al, duree, n, { hz = 1500, quand = () => al(), sec = 1 } = {}) => caler(semer(vide(duree), n, k => duree * 0.9 * quand(k), () => resonne(al, { hz: hz * entre(al, 0.7, 1.5), tenue: entre(al, 0.012, 0.04) * sec, dur: 0.7, modes: 6, faux: 0.03, duree: 0.2 }), () => entre(al, 0.25, 1)));
+/** Lame de couperet : épaisse, elle sonne bas et court */
+const couperet = (al, tenue = 0.2) => couches(tenue * 5 + 0.1, [epee(al, 310, tenue), 0, 1], [epee(al, 745, tenue * 0.6), 0, 0.5]);
+/** Roulement de tambour voilé, celui des exécutions : de vite[0] à vite[1] coups par seconde */
+const roulement = (al, duree, vite, forme) => { const x = vide(duree + 0.2); let t = 0, i = 0; while (t < duree) { ajouter(x, couches(0.2, [peau(al), 0, 0.8], [caler(gagner(filtrer(bruit(al, 0.09), 'bande', 1700, 0.8), chute(0.001, 0.02))), 0, 0.7]), t, forme(t) * (i++ % 2 ? 0.8 : 1) * entre(al, 0.85, 1)); t += 1 / courbe([0, vite[0]], [duree, vite[1]])(t); } return caler(x); };
+/** Souffle rauque sous la cagoule : de l'air, aucune note */
+const haleter = (al, duree, forme) => { const v = ondule(al, 26); return caler(gagner(couches(duree, [filtrer(bruit(al, duree, 'rose'), 'bande', 520, 2.2), 0, 1], [filtrer(bruit(al, duree, 'rose'), 'bande', 1250, 3), 0, 0.5]), t => forme(t) * (0.6 + 0.5 * v()))); };
+/** Chair qu'on déchire : fibres qui lâchent, et le mouillé par-dessous */
+const dechirer = (al, duree) => couches(duree + 0.1, [grince(al, { duree, rythme: courbe([0, 70], [duree, 260]), caisse: [380, 820, 1500], q: 4, forme: courbe([0, 0.3], [duree * 0.8, 1], [duree, 0]) }), 0, 0.7], [glaire(al, duree, 26, [140, 700]), 0, 1]);
+/** Fil épais tiré à travers la peau */
+const tirerFil = al => couches(0.36, [grince(al, { duree: 0.3, rythme: courbe([0, 130], [0.3, 320]), caisse: [900, 1900, 3200], q: 9, forme: cloche(0.3, 0.6, 1) }), 0, 1], [glaire(al, 0.14, 5, [220, 700]), 0, 0.5]);
+
+const jumeaux = {
+  // Entrée : des chaînes traînées dans le noir, la herse, deux pas énormes, le glas
+  jumeaux_eveil: s(BO, 1, al => couches(3.6, [maillons(al, 2, 60, { hz: 900, quand: k => k }), 0, 0.6], [grince(al, { duree: 0.9, rythme: courbe([0, 24], [0.9, 60]), caisse: [210, 540, 1300], q: 7 }), 0.35, 0.55], [ecrasement(al, 1, 0.9), 1.3, 0.8], [ecrasement(al, 1.2, 1.2), 1.85, 1], [glas(al, 164.8), 1.85, 0.6], [couperet(al, 0.3), 2.05, 0.35]), FORT),
+  jumeaux_pas: s(BO, 4, al => couches(0.36, [coup(al, { de: 170, a: 50, vite: 0.03, tenue: 0.05, claque: 0.8, clair: 1200 }), 0, 1], [maillons(al, 0.2, 4, { hz: 1500 }), 0.03, 0.22])),
+  // Couperet
+  couperet_arme: s(BO, 2, al => couches(0.7, [grince(al, { duree: 0.5, rythme: courbe([0, 110], [0.5, 380]), caisse: [900, 1900, 3300, 5200], q: 12, forme: courbe([0, 0.1], [0.42, 1], [0.5, 0]) }), 0, 0.5], [couperet(al, 0.1), 0.02, 0.3], [haleter(al, 0.55, courbe([0, 0], [0.45, 1], [0.55, 0])), 0.05, 0.7])),
+  couperet_fauche: s(BO, 2, al => couches(0.9, [souffle(al, { duree: 0.5, hz: courbe([0, 240], [0.24, 1300], [0.5, 340]), q: 1, forme: cloche(0.5, 0.45, 1.3) }), 0, 1], [couperet(al, 0.16), 0.08, 0.4], [seisme(al, 0.5, cloche(0.5)), 0, 0.3])),
+  couperet_billot: s(BO, 2, al => couches(1.6, [ecrasement(al, 1.2, 0.9), 0, 1], [couperet(al, 0.34), 0, 0.55], [resonne(al, { hz: 190, tenue: 0.05, dur: 0.4, modes: 5, frappe: 0.8 }), 0, 0.7], [gravats(al, 1, 24, 1.1), 0.06, 0.35], [onde(0.5, t => Math.sin(TOUR * 310 * t) * Math.sin(TOUR * 17 * t) * Math.exp(-t / 0.14)), 0.05, 0.25]), FORT),      // la lame vibre, plantée dans la dalle
+  // Croc
+  croc_vise: s(BO, 2, al => couches(0.7, [maillons(al, 0.6, 24, { hz: 1500, quand: k => Math.sqrt(k) }), 0, 1], [souffle(al, { duree: 0.6, hz: courbe([0, 500], [0.6, 1700]), q: 1.8, forme: courbe([0, 0], [0.5, 1], [0.6, 0]) }), 0, 0.5])),
+  croc_lance: s(BO, 2, al => couches(0.8, [souffle(al, { duree: 0.35, hz: courbe([0, 2400], [0.35, 700]), q: 1.5, forme: chute(0.01, 0.12) }), 0, 1], [maillons(al, 0.7, 46, { hz: 1900, quand: k => k, sec: 0.7 }), 0.02, 0.7])),
+  croc_mord: s(BO, 1, al => couches(0.8, [chair(al, 1), 0, 1], [glaire(al, 0.25, 10, [160, 620]), 0.01, 0.6], [epee(al, 1050, 0.08), 0, 0.3], [maillons(al, 0.35, 12, { hz: 1300 }), 0.12, 0.6], [corde(al, { hz: 98, duree: 0.5, tenue: 0.12, brillance: 0.7 }), 0.14, 0.6])),      // il mord, puis la chaîne se tend
+  croc_plante: s(BO, 2, al => couches(1, [coup(al, { de: 300, a: 120, tenue: 0.05, claque: 1.3, clair: 3600 }), 0, 1], [epee(al, 880, 0.22), 0, 0.6], [gravats(al, 0.6, 9, 0.7), 0.03, 0.4], [maillons(al, 0.6, 16, { hz: 1500 }), 0.08, 0.5])),
+  croc_libere: s(BO, 1, al => couches(0.8, [epee(al, 1320, 0.12), 0, 0.7], [souffle(al, { duree: 0.3, hz: courbe([0, 900], [0.3, 2600]), q: 1.5 }), 0, 0.7], [maillons(al, 0.55, 20, { hz: 1700, quand: k => k * k }), 0.08, 0.8])),
+  chaine_file: s(BO, 1, al => boucler(couches(1.6, [maillons(al, 1.6, 74, { hz: 1500, quand: k => k / 0.9, sec: 0.7 }), 0, 1], [grince(al, { duree: 1.6, rythme: 60, caisse: [300, 720, 1500], q: 5, forme: () => 1 }), 0, 0.35]), 0.2), BOUCLE),
+  chaine_tourne: s(BO, 1, al => boucler(couches(1.5, [gagner(filtrer(bruit(al, 1.5), 'bande', t => 640 + 420 * Math.sin(TOUR * 1.3334 * t), 1.7), t => 0.12 + 0.88 * Math.pow(0.5 + 0.5 * Math.sin(TOUR * 1.3334 * t), 2)), 0, 1], [maillons(al, 1.5, 20, { hz: 1400, quand: k => k / 0.9, sec: 0.8 }), 0, 0.22]), 0.15), BOUCLE),
+  // À deux : deux coups d'enclume, un par frère, annoncent chaque attaque commune
+  jumeaux_appel: s(BO, 1, al => couches(1.1, [epee(al, 440, 0.28), 0, 0.9], [coup(al, { de: 260, a: 110, tenue: 0.04, claque: 0.9 }), 0, 0.6], [epee(al, 587.3, 0.34), 0.2, 1], [coup(al, { de: 280, a: 120, tenue: 0.04, claque: 0.9 }), 0.2, 0.6], [maillons(al, 0.6, 14, { hz: 1400 }), 0.26, 0.3])),
+  jumeaux_ruee: s(BO, 2, al => couches(1.2, [corde(al, { hz: 73.4, duree: 0.7, tenue: 0.2, brillance: 0.8 }), 0, 0.8], [seisme(al, 1.1, courbe([0, 0.4], [0.2, 1], [1.1, 0])), 0, 0.6], [maillons(al, 0.9, 40, { hz: 1500 }), 0.03, 0.5], [haleter(al, 0.6, chute(0.03, 0.2)), 0, 0.6])),      // la chaîne claque, ils partent
+  fronde_part: s(BO, 1, al => couches(1.1, [fouet(al, 0.7, 1100), 0, 1], [maillons(al, 0.6, 36, { hz: 1700, quand: k => k }), 0.05, 0.6], [haleter(al, 0.5, chute(0.02, 0.16)), 0, 0.6])),
+  corps_ecrase: s(BO, 2, al => couches(1.7, [ecrasement(al, 1.5, 1.2), 0, 1], [chair(al, 0.8), 0, 0.6], [gravats(al, 1.3, 34, 1.3), 0.06, 0.4], [maillons(al, 0.6, 18, { hz: 1300 }), 0.05, 0.35]), FORT),
+  jumeaux_cognent: s(BO, 1, al => couches(1.5, [chair(al, 0.7), 0, 1], [ecrasement(al, 1, 1), 0.01, 0.9], [resonne(al, { hz: 240, tenue: 0.05, dur: 0.35, modes: 5, frappe: 0.8, rapports: [1, 2.3, 4.1, 6.2] }), 0, 0.9], [haleter(al, 0.8, chute(0.03, 0.25)), 0.15, 0.7], [couperet(al, 0.3), 0.3, 0.3])),
+  jumeaux_recolle: s(BO, 1, al => couches(1.1, [chair(al, 0.8), 0, 0.8], [glaire(al, 0.6, 28, [130, 640]), 0.02, 1], [tirerFil(al), 0.3, 0.6], [tirerFil(al), 0.55, 0.7])),
+  jumeaux_separe: s(BO, 1, al => couches(1.4, [dechirer(al, 0.7), 0, 1], [chair(al, 0.8), 0.6, 0.9], [glaire(al, 0.5, 22, [140, 700]), 0.62, 0.7]), FORT),
+  // Le fil qui recoud
+  fil_recoud: s(BO, 1, al => boucler(semer(vide(1.8), 4, k => k * 2.4, () => tirerFil(al), () => entre(al, 0.7, 1)), 0.2), BOUCLE),
+  fil_tranche: s(BO, 1, al => couches(0.6, [corde(al, { hz: 392, duree: 0.4, tenue: 0.08, brillance: 0.9 }), 0, 1], [gagner(filtrer(bruit(al, 0.2), 'haut', 1800), chute(0.001, 0.02)), 0, 0.9], [souffle(al, { duree: 0.3, hz: courbe([0, 3200], [0.3, 1100]), q: 1.6 }), 0.02, 0.5])),
+  // L'exécution : les fers se referment, le treuil hisse la lame, les tambours roulent, elle tombe
+  fers_ferment: s(BO, 1, al => couches(1.1, [epee(al, 520, 0.16), 0, 1], [coup(al, { de: 230, a: 95, tenue: 0.05, claque: 1 }), 0, 0.8], [maillons(al, 0.8, 30, { hz: 1200, quand: k => k }), 0.08, 0.7], [epee(al, 390, 0.14), 0.55, 0.6])),
+  chaine_coup: s(EN, 4, al => couches(0.32, [epee(al, entre(al, 1150, 1500), 0.05), 0, 1], [coup(al, { de: 260, a: 130, tenue: 0.02, claque: 0.9, clair: 3200 }), 0, 0.6], [maillons(al, 0.2, 5, { hz: 1700 }), 0.02, 0.5])),
+  chaine_brisee: s(BO, 1, al => couches(1, [epee(al, 980, 0.2), 0, 1], [coup(al, { de: 340, a: 120, tenue: 0.05, claque: 1.4, clair: 4200 }), 0, 0.9], [maillons(al, 0.8, 26, { hz: 1500, quand: k => k * k }), 0.05, 0.8])),
+  treuil: s(BO, 1, al => boucler(couches(2, [roulement(al, 1.95, [15, 15], () => 1), 0, 0.55], [semer(vide(2), 8, k => k * 2.28, () => couches(0.2, [epee(al, 610, 0.03), 0, 1], [coup(al, { de: 210, a: 120, tenue: 0.02, claque: 1 }), 0, 0.7])), 0, 0.8], [grince(al, { duree: 2, rythme: 34, caisse: [260, 610, 1250], q: 7, forme: () => 1 }), 0, 0.3]), 0.12), BOUCLE),
+  lame_tombe: s(BO, 1, al => couches(2.8, [souffle(al, { duree: 0.16, hz: courbe([0, 2600], [0.16, 500]), q: 1, forme: courbe([0, 0], [0.12, 1], [0.16, 0]) }), 0, 0.5], [impact(al, 1.2), 0.1, 1], [ecrasement(al, 2.2, 1.6), 0.1, 1.2], [couperet(al, 0.55), 0.1, 0.8], [gravats(al, 2, 70, 1.8), 0.16, 0.5], [maillons(al, 1.1, 34, { hz: 1000 }), 0.2, 0.4]), FORT),
+  // Le premier tombe à genoux ; un battement par seconde restante ; puis l'autre le recoud contre lui et grandit
+  jumeaux_genoux: s(BO, 1, al => couches(2.6, [impact(al, 0.9), 0, 0.8], [ecrasement(al, 1.3, 1.1), 0.12, 0.9], [maillons(al, 0.8, 26, { hz: 1200 }), 0.16, 0.5], [couperet(al, 0.35), 0.4, 0.35], [glas(al, 220), 0.05, 0.6]), FORT),
+  sursis_bat: s(BO, 1, al => couches(0.7, [peau(al), 0, 1], [tambour(al, 66, 0.09), 0, 0.9], [epee(al, 660, 0.08), 0, 0.25])),
+  jumeaux_survivant: s(BO, 1, al => { const tient = d => courbe([0, 0], [0.5, 1], [d * 0.6, 0.8], [d, 0]); return couches(3, [glas(al, 146.8), 0, 0.7], ...[146.8, 174.6, 220].map(hz => [choeur(al, hz, 2.8, tient(2.8), { ouvert: 0.15 }), 0.05, 0.4]), [haleter(al, 1.2, cloche(1.2, 0.4, 1)), 0.5, 0.5], [maillons(al, 1.6, 26, { hz: 1100, quand: k => k }), 0.7, 0.35]); }, FORT),
+  jumeaux_grandit: s(BO, 1, al => { const sec = d => courbe([0, 0], [0.008, 1], [d * 0.7, 0.85], [d, 0]); return saturer(caler(couches(2.4, [dechirer(al, 0.45), 0, 0.5], [fanfare(al, [82.4, 123.5, 164.8, 246.9, 329.6], 0.42, sec(0.4)), 0.35, 1.3], [impact(al, 0.9), 0.35, 0.8], [fanfare(al, [87.3, 130.8, 174.6, 261.6, 349.2, 523.3], 1.3, sec(1.25)), 0.82, 1.6], [impact(al, 1.2), 0.82, 1], [maillons(al, 0.9, 40, { hz: 1100 }), 0.85, 0.4])), 2.4); }, FORT),
+  // Le fléau fraternel
+  frere_arrache: s(BO, 1, al => couches(1.5, [dechirer(al, 0.85), 0, 1], [maillons(al, 0.9, 34, { hz: 1200, quand: k => k }), 0.15, 0.6], [chair(al, 0.8), 0.8, 0.8], [haleter(al, 0.7, cloche(0.7, 0.5, 1)), 0.4, 0.6])),
+  frere_raccroche: s(BO, 1, al => couches(1, [maillons(al, 0.6, 30, { hz: 1300, quand: k => k }), 0, 0.8], [chair(al, 0.8), 0.45, 0.9], [epee(al, 480, 0.14), 0.52, 0.6])),
+  jumeaux_essouffle: s(BO, 1, al => couches(1.9, [haleter(al, 0.75, cloche(0.75, 0.4, 1)), 0, 1], [haleter(al, 0.85, cloche(0.85, 0.4, 1)), 0.95, 0.9], [maillons(al, 0.5, 10, { hz: 1200 }), 0.05, 0.3])),
+  // Coups reçus : pleins sur la plaie, étouffés ailleurs (cuir et fer)
+  flanc_touche: s(BO, 4, al => couches(0.36, [chair(al, 1.05), 0, 1], [glaire(al, 0.2, 8, [200, 820]), 0.01, 0.7], [gagner(filtrer(bruit(al, 0.2), 'haut', 2600), chute(0.004, 0.05)), 0.01, 0.35])),
+  jumeaux_touche: s(BO, 4, al => couches(0.2, [coup(al, { de: 190, a: 88, tenue: 0.025, claque: 0.7, clair: 900 }), 0, 1], [maillons(al, 0.12, 2, { hz: 1500 }), 0, 0.25])),
+  // Phase 2 : la marche au supplice. Roulement de tambour voilé, trois coups, puis le thème (mi, fa, ré dièse, mi) sur l'enclume et le glas
+  jumeaux_furie: s(BO, 1, al => {
+    const x = vide(4.6), sec = d => courbe([0, 0], [0.007, 1], [d * 0.72, 0.85], [d, 0]), Mi = [82.4, 123.5, 164.8, 246.9, 329.6], Fa = [87.3, 130.8, 174.6, 261.6, 349.2], Re = [77.8, 116.5, 155.6, 233.1, 311.1];
+    ajouter(x, roulement(al, 0.85, [16, 26], courbe([0, 0.25], [0.85, 1])), 0, 0.9); ajouter(x, roulement(al, 0.5, [20, 28], courbe([0, 0.4], [0.5, 1])), 2.42, 0.9);
+    for (const [notes, t, d, g] of [[Mi, 0.9, 0.4, 1], [Mi, 1.4, 0.2, 0.85], [Fa, 1.65, 0.4, 1], [Re, 2.15, 0.26, 0.95], [[...Mi, 493.9, 659.3], 3, 1.35, 1.2]]) { ajouter(x, fanfare(al, notes, d + 0.05, sec(d), { rage: 3.8, clair: 5000 }), t, 1.6 * g); ajouter(x, impact(al, g), t, 0.8 * g); ajouter(x, epee(al, notes[4] * 2, 0.16), t, 0.5 * g); }
+    for (const hz of [329.6, 493.9, 659.3]) ajouter(x, choeur(al, hz, 1.5, sec(1.5), { ouvert: 0.8 }), 3, 0.42);
+    ajouter(x, glas(al, 164.8), 3, 0.7); ajouter(x, maillons(al, 1.2, 60, { hz: 1200 }), 3.05, 0.4);
+    return saturer(caler(x), 2.8);
+  }, FORT),
+  // Morts : ils tombent l'un après l'autre, les armes rebondissent, deux glas se répondent et la chaîne cesse de bouger
+  jumeaux_mort: s(BO, 1, al => { const tient = d => courbe([0, 0], [0.15, 1], [d * 0.45, 0.75], [d, 0]); return couches(5.4, [impact(al, 1), 0, 0.8], [chair(al, 0.8), 0, 0.5], ...[207.7, 246.9, 329.6].map(hz => [choeur(al, hz, 1.4, tient(1.4), { ouvert: 0.6 }), 0, 0.4]),
+    [ecrasement(al, 1.3, 1.2), 0.9, 0.9], [couperet(al, 0.4), 1.15, 0.45], [ecrasement(al, 1.5, 1.3), 1.5, 1], [maillons(al, 1.4, 40, { hz: 1200, quand: k => k * k }), 1.55, 0.45], [glas(al, 164.8), 1.5, 0.75], [glas(al, 246.9), 2.3, 0.5], ...[164.8, 246.9, 329.6].map(hz => [choeur(al, hz, 3.5, tient(3.5), { ouvert: 0.2 }), 1.6, 0.42])); }, FORT),
+
+  // Condamnés : fers aux poignets, et le boulet que certains font tourner
+  condamne_sort: s(EN, 3, al => couches(0.9, [grince(al, { duree: 0.5, rythme: courbe([0, 40], [0.5, 90]), caisse: [420, 1000, 2100], q: 9 }), 0, 0.7], [epee(al, 560, 0.08), 0.46, 0.4], [maillons(al, 0.4, 10, { hz: 1900 }), 0.45, 0.6])),
+  condamne_frappe: s(EN, 3, al => couches(0.34, [souffle(al, { duree: 0.2, hz: courbe([0, 700], [0.1, 1900], [0.2, 900]), q: 1.5 }), 0, 1], [maillons(al, 0.2, 7, { hz: 2100 }), 0.02, 0.6])),
+  boulet_tourne: s(EN, 2, al => couches(0.75, [fouet(al, 0.45, 800), 0, 1], [maillons(al, 0.45, 14, { hz: 1500, quand: k => k }), 0, 0.5], [coup(al, { de: 170, a: 62, tenue: 0.06, claque: 0.8 }), 0.36, 0.7])),
+  condamne_touche: s(EN, 4, al => couches(0.26, [chair(al, 1.3), 0, 1], [maillons(al, 0.12, 3, { hz: 2000 }), 0, 0.35])),
+  condamne_mort: s(EN, 4, al => { const t = entre(al, 0.18, 0.26); return couches(0.85, [chair(al, 1.3), 0, 0.7], [coup(al, { de: 180, a: 72, tenue: 0.045, claque: 0.9, clair: 1600 }), t, 0.9], [maillons(al, 0.5, 14, { hz: 1700, quand: k => k * k }), t, 0.6]); }),
+
+  // Le lieu : air lourd, chaînes qui bougent seules, gouttes, une porte au loin
+  ambiance_jumeaux: s(AM, 1, al => [0, 1].map(() => boucler(couches(13.5, [grave(al, 13.5, 170, 0.3), 0, 0.26], [vent(al, 13.5, entre(al, 300, 360), 2.6, 0.4), 0, 0.5], [semer(vide(13.5), 5, () => 12 * al(), () => maillons(al, 0.9, 7, { hz: 1100 }), () => entre(al, 0.2, 0.8)), 0, 0.2],
+    [semer(vide(13.5), 9, () => 13 * al(), () => bulle(al, entre(al, 700, 1300), 0.05, 0.7), () => entre(al, 0.3, 1)), 0, 0.12], [semer(vide(13.5), 2, () => 12 * al(), () => grince(al, { duree: 0.9, rythme: courbe([0, 18], [0.9, 40]), caisse: [240, 560, 1100], q: 8 })), 0, 0.14], [semer(vide(13.5), 90, () => 13.2 * al(), () => crepite(al), () => 0.1 + 0.9 * Math.pow(al(), 3)), 0, 0.2]), 1.5)), BOUCLE),
+};
+
 /** Une entrée par arène : le boss, ses monstres et l'ambiance du lieu */
-export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure, archiviste };
+export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure, archiviste, jumeaux };

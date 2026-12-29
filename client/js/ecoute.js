@@ -3,7 +3,7 @@
 import { BRUITAGES } from './bruitages.js';
 import { reglageSon } from './sons.js';
 
-const TITRES = { gardien: 'Niveau 1 : le Gardien', matriarche: 'Niveau 2 : la Matriarche', pieuvre: "Niveau 3 : l'Engloutisseuse", centaure: 'Niveau 4 : le centaure', archiviste: "Niveau 5 : l'Archiviste", commun: 'Personnages, pouvoirs et menus' };
+const TITRES = { gardien: 'Niveau 1 : le Gardien', matriarche: 'Niveau 2 : la Matriarche', pieuvre: "Niveau 3 : l'Engloutisseuse", centaure: 'Niveau 4 : le centaure', archiviste: "Niveau 5 : l'Archiviste", jumeaux: 'Niveau 6 : les jumeaux du bourreau', commun: 'Personnages, pouvoirs et menus' };
 
 export function creerEcoute(el, sons) {
   const carte = document.createElement('div'); carte.className = 'carte'; el.append(carte);
