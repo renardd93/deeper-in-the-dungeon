@@ -386,7 +386,7 @@ function instantane(s) {
   const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
-  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, si: j.si || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, si: j.si || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv, lien: j.ln ? { x: j.ln[0], y: j.ln[1], l: j.ln[2] } : null };
   if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar, s.ca);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
@@ -428,6 +428,10 @@ function etatAffiche(rt) {
   const tr0 = parId(s0.tr || []), an0 = parId(s0.an || []);
   const tr = (s1.tr || []).map(b => { const a = tr0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   const an = (s1.an || []).map(b => { const a = an0.get(b.id); return a && a.f === b.f && a.k <= b.k ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), k: lerp(a.k, b.k, k) } : b; });
+  // Niveau 6 : les deux corps des jumeaux. En changeant d'état, Couperet peut se relever d'un coup : on n'interpole que ses mouvements
+  if (b?.fr && s0.b?.fr) b.fr = b.fr.map((f, i) => { const a = s0.b.fr[i], g = { ...f, x: lerp(a.x, f.x, k), y: lerp(a.y, f.y, k), z: lerp(a.z, f.z, k), f: lerpA(a.f, f.f, k) }; if (a.st === f.st) g.tm = lerp(a.tm, f.tm, k); if (a.ha !== undefined && f.ha !== undefined) g.ha = lerpA(a.ha, f.ha, k); return g; });
+  if (b?.fr && s0.b?.fr && s0.b.sc === b.sc) b.tm = lerp(s0.b.tm, b.tm, k);
+  if (b?.fr && s0.b?.sx !== undefined && b.sx !== undefined) { b.sx = lerp(s0.b.sx, b.sx, k); b.sy = lerp(s0.b.sy, b.sy, k); }
   if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
   return { ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu };
 }
@@ -463,6 +467,22 @@ function majLivre(s, E) {
     el.textContent = POUVOIRS[q[0]].nom; el.style.color = teinte(q[1]); el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
     el.hidden = p.y < 150;      // sous sa barre de vie, il se mélangerait au livre, où la page est déjà allumée
   }
+}
+// Jumeaux du bourreau : une barre de vie chacun, avec un repère là où en est l'autre (il faut les finir ensemble), puis le compte à rebours
+const JUMEAUX = ['Couperet', 'Croc'];
+function majJumeaux(s) {
+  const b = s.b?.k === 'jumeaux' && !(s.b.d > 0) ? s.b : null, box = $('jumeaux');
+  box.hidden = !b; $('boss').classList.toggle('deux', !!b); if (!b) return;
+  const seul = b.sv !== undefined;
+  b.fr.forEach((f, i) => {
+    const d = box.children[i], part = Math.max(0, f.hp / f.hm), o = b.fr[1 - i];
+    d.hidden = seul && i !== b.sv; d.className = 'jumeau' + (f.st === 'genoux' ? ' genoux' : '') + (b.so === (i ? 1 : 0) && b.sc === 'coud' ? ' soin' : '') + (f.gr ? ' grand' : '');
+    d.querySelector('span').textContent = JUMEAUX[i] + (seul ? f.gr ? ' et son frère' : ' recoud son frère' : f.st === 'genoux' ? ' à genoux' : '');
+    d.querySelector('i').style.width = part * 100 + '%';
+    const r = d.querySelector('em'); r.hidden = seul || o.st === 'genoux' || f.st === 'genoux'; r.style.left = Math.max(0, o.hp / o.hm) * 100 + '%';
+  });
+  const t = $('sursis'); t.hidden = b.su === undefined; if (t.hidden) return;
+  t.querySelector('b').textContent = 'Achevez ' + JUMEAUX[b.fr.findIndex(f => f.st !== 'genoux')] + ' ! ' + Math.ceil(b.su); t.querySelector('i').style.width = b.su / b.ma * 100 + '%';
 }
 function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);
@@ -515,7 +535,7 @@ function majHud(E, s) {
   $('boss').classList.toggle('furie', furie); $('furie').classList.toggle('actif', furie);
   if ($('boss-nom').textContent !== nomBoss) $('boss-nom').textContent = nomBoss;
   if (s.b) $('boss-pv').style.width = (s.b.hp / s.b.hm * 100) + '%';
-  majLivre(s, E);
+  majLivre(s, E); majJumeaux(s);
   // Alliés
   const al = $('allies');
   const autres = s.j.filter(j => j.id !== etat.moi);
@@ -524,7 +544,7 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.pr ? ' · agrippé' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pr ? ' · agrippé' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
@@ -533,6 +553,11 @@ function majHud(E, s) {
   if (s.ph === 'entree' || s.ph === 'boss' && s.pt < 1) { txt = `Épisode ${s.ep}\n${ep.nom}`; cls = 'grand'; }
   if (s.ph === 'boss' && s.b?.st === 'cri') { txt = (furie ? 'FURIE\n' : '') + (ep.boss.furie || ''); cls = 'grand rouge' + (furie ? ' furie' : ''); }
   if (s.ph === 'boss' && s.b?.st === 'dechire') { txt = 'Dernier chapitre !'; cls = 'grand rouge'; }
+  if (s.ph === 'boss' && s.b?.k === 'jumeaux' && !(s.b.d > 0)) {
+    if (s.b.su > (s.b.ma || 4) - 1.1) { txt = ep.boss.genoux || ''; cls = 'grand'; }
+    else if (s.b.st === 'execution' && s.b.sc === 'place') { txt = ep.boss.furie || ''; cls = 'grand rouge'; }
+    else if (s.b.sc === 'recoud') { txt = ep.boss.survivant || ''; cls = 'grand rouge'; }
+  }
   if (s.ph === 'victoire') { txt = ep.boss.victoire; cls = 'grand'; }
   if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }
   if (b.textContent !== txt) b.textContent = txt;
@@ -546,6 +571,9 @@ function majHud(E, s) {
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
     const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = autres.find(j => j.e === 'ok' && j.pr);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
+    else if (me.ln) aide = `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.`;
+    else if (me.pr && s.ar === 'echafaud') aide = 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';
+    else if (autres.some(j => j.e === 'ok' && j.ln)) aide = `${nomDe(autres.find(j => j.e === 'ok' && j.ln).id)} est encore enchaîné ! Aide à briser sa chaîne.`;
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
     else if (me.tr) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pris au lasso ! Un allié doit couper la corde pour te libérer.' : 'Pris au lasso ! Martèle Espace pour te libérer.';
     else if (me.pr) aide = 'Agrippé ! Frappe ce qui te tient, ou martèle Espace pour te dégager.';
@@ -553,6 +581,10 @@ function majHud(E, s) {
     else if (me.im) aide = 'Englué ! Tu peux encore viser et attaquer. Esquive la prochaine salve, sinon c\'est le cocon.';
     else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${/^[aeiouyhàâéèêëîïôöûü]/i.test(nomDe(emballe.id)) ? "d'" : 'de '}${nomDe(emballe.id)} pour l'ouvrir !`;
     else if (agrippe?.tr) aide = `${nomDe(agrippe.id)} est traîné au lasso ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} la corde.`;
+    else if (s.b?.sc === 'coud' && !(s.b.d > 0)) aide = `${JUMEAUX[s.b.so]} se fait recoudre ! Coupe le fil entre eux.`;
+    else if (s.b?.sc === 'toupie' && !(s.b.d > 0)) aide = autres.some(j => j.e === 'ok') ? 'Recollés, ils craignent à peine les coups. Frappez-les des deux côtés opposés à la fois !' : 'Recollés, ils craignent à peine les coups. Frappe d\'un côté, puis vite du côté opposé !';
+    else if (s.b?.k === 'jumeaux' && s.b.st === 'epuise' && !(s.b.d > 0)) aide = 'Sa plaie est à nu ! C\'est le moment de frapper.';
+    else if (s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.su === undefined && s.pt < 14) aide = 'Frappe leur flanc ouvert, là où le sol s\'éclaire. Il faut les finir ensemble.';
     else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;
     else if (s.b?.ga && !(s.b.d > 0)) aide = 'Un mirmillon couvre le centaure de son bouclier ! Passe de l\'autre côté.';
     else if (s.ea?.st === 'monte') aide = 'L\'eau monte ! Rejoins un îlot éclairé.';
