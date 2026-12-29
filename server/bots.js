@@ -12,12 +12,13 @@
 //
 // Pour un nouveau danger : l'ajouter dans dangers(). Pour un nouveau pouvoir : une entrée dans POUVOIRS (sinon les bots ne s'en servent pas).
 
-import { cl, hyp, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, RAYONNAGE } from '../shared/arene.js';
+import { cl, hyp, borner, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, RAYONNAGE } from '../shared/arene.js';
 import { touchable, pointProche } from './pieuvre.js';
 import { passeBouclier, gardeDevant } from './gladiateurs.js';
 import { pointCorde } from './centaure.js';
 import { annoncer } from './copies.js';
 import { futurs, reste } from './archiviste.js';
+import { flanc } from './jumeaux.js';
 
 const TOUR = Math.PI * 2;
 const JOUEUR = 12;      // rayon d'un joueur
@@ -111,7 +112,7 @@ function dangers(P) {
   for (const [i, z] of (P.arene.toiles || []).entries()) zone('w' + i, 0, 1, 6, cercle(z.x, z.y, z.r - JOUEUR), { su: true });
   for (const a of P.jets) tir('j' + a.salve, a, M.matriarche.jets.rayon, 24, HORIZON);
   for (const a of P.encres) tir('e' + a.id, a, M.pieuvre.encre.rayon, 14, a.t);
-  for (const a of P.traits) if (a.but) zone('t' + a.id, reste(a), reste(a), a.but.degats, cercle(a.but.x, a.but.y, a.but.l)); else tir('t' + a.id, a, a.r, a.k === 'lasso' || a.k === 'filet' ? 26 : a.degats, a.t > 0 ? a.t : HORIZON);
+  for (const a of P.traits) if (a.but) zone('t' + a.id, reste(a), reste(a), a.but.degats, cercle(a.but.x, a.but.y, a.but.l)); else tir('t' + a.id, a, a.r, a.k === 'lasso' || a.k === 'filet' ? 26 : a.k === 'croc' ? 42 : a.degats, a.t > 0 ? a.t : HORIZON);
   for (const z of P.sorts) zone('s' + z.id, z.t, Math.max(0, z.t) + z.tenue, z.dps ? z.dps * 1.2 : z.degats || 16, forme(z));
   // Tir ami : projectiles, zones et tourbillons des autres joueurs
   for (const a of P.joueurs.values()) if (a.tourb && a.etat === 'ok') zone('v' + a.id, 0, a.tourb.t, 12, cercle(a.x, a.y, a.tourb.p.rayon), { su: true, sauf: a.id });
@@ -159,6 +160,24 @@ function dangers(P) {
     else if (b.st === 'chut') zone('b chut', b.tm, b.tm, 18, cercle(b.tx, b.ty, g.silence.rayon));
     else if (b.st === 'range' || b.st === 'cri') for (const [i, z] of futurs(P).entries()) zone('b range' + i, b.tm, b.tm, g.rangement.degats, forme(z));
     else copie('b', b, g);
+  } else if (b.k === 'jumeaux') {
+    const s = b.scene, [A, B] = b.freres, m = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }, c = s && g[s.nom];
+    if (!s) for (const f of b.freres) {
+      const cle = 'b' + f.frere + ' ' + f.st, t = f.tm;
+      if (f.st === 'marche') zone(cle, 0, 0.4, g.degatsContact * f.mult, (x, y, t) => f.r + 6 + JOUEUR + g[f.nom].vitesse * t - hyp(x - f.x, y - f.y), { su: true });
+      else if (f.st === 'arme') zone(cle, t, t, g.taille.degats * f.mult, secteur(f.x, f.y, f.face + f.cote * g.taille.decale, g.taille.rayon, g.taille.angle));
+      else if (f.st === 'leve') zone(cle, t, t, g.billot.degats * f.mult, couloir(f.x, f.y, f.face, g.billot.longueur, g.billot.largeur / 2));
+      else if (f.st === 'vise') course(cle, f.x, f.y, f.face, distanceLibre(f.x, f.y, f.face, 0, P.arene), g.harpon.trait.rayon, t, g.harpon.trait.vitesse, 42 * f.mult);
+      else if (f.st === 'amorce' || f.st === 'moulinet') zone('b1 moulinet', f.st === 'amorce' ? t : 0, f.st === 'amorce' ? t + 0.7 : Math.min(1, t), g.moulinet.degats * f.mult, (x, y) => g.moulinet.bout + JOUEUR - Math.abs(hyp(x - f.x, y - f.y) - g.moulinet.rayon));
+      else if (f.st === 'fleau') zone(cle + f.coups, t, t, g.survivant.fleau.degats * f.mult, cercle(f.but.x, f.but.y, g.survivant.fleau.rayon));
+    }
+    else if (s.nom === 'chaine' && (s.ph === 'tend' || s.ph === 'court')) course('b chaine' + s.reste, m.x, m.y, s.a, s.ph === 'court' ? s.l - s.fait : 800, dist(A, B) / 2 + A.r, s.ph === 'court' ? 0 : s.tm, c.vitesse, c.degats * b.mult);
+    else if (s.nom === 'fronde' && s.ph === 'tourne') { zone('b fronde', 0, Math.min(1, s.tm), c.degatsTour * b.mult, cercle(B.x, B.y, c.rayon + A.r)); const t = s.tm + hyp(s.bx - B.x, s.by - B.y) / c.vitesse; zone('b lancer' + s.reste, t, t, c.degats * b.mult, cercle(s.bx, s.by, c.impact)); }
+    else if (s.nom === 'fronde' && s.ph === 'vol') zone('b lancer' + s.reste, s.tm, s.tm, c.degats * b.mult, cercle(s.bx, s.by, c.impact));
+    else if (s.nom === 'tenaille' && s.ph !== 'place') for (const f of b.freres) course('b tenaille' + f.frere, f.x, f.y, s.ph === 'vise' ? vers(f, s) : f.face, dist(A, B), f.r, s.ph === 'vise' ? s.tm : 0, c.vitesse, c.degats * b.mult);
+    else if (s.ph === 'toupie') zone('b toupie', 0, 0.8, c.degats * b.mult, (x, y, t) => c.rayon + JOUEUR + 6 + c.vitesse * 0.7 * t - hyp(x - s.x, y - s.y), { su: true });
+    else if (s.ph === 'gronde') zone('b eclat', s.tm, s.tm, c.eclat.degats * b.mult, cercle(s.x, s.y, c.eclat.rayon));
+    else if (s.nom === 'execution' && s.ph === 'tire') zone('b lame', s.tm, s.tm, c.degats * b.mult, cercle(s.x, s.y, s.r));
   }
   return l;
 }
@@ -321,22 +340,35 @@ function seDeplacer(P, j, ia, l, but) {
 }
 
 // ---------- cibles ----------
-const boss = P => (P.boss && P.boss.dead <= 0 && P.boss.z < 30 ? P.boss : null);
+const vivants = b => b.freres.filter(f => !f.genoux && !f.mort);
+/** Jumeaux : pour finir ensemble, on frappe le mieux portant, et on se retient sur celui qui va tomber trop tôt */
+function avanceDe(P, f) {
+  const autre = P.boss.freres[1 - f.frere];
+  if (autre.genoux || autre.mort) return 0;
+  return cl((autre.hp - f.hp) / f.max * 900, -140, 260);
+}
+/** Où se mettre pour frapper un jumeau dans sa plaie, à la distance l */
+function devantFlanc(P, j, f, l) {
+  const g = P.d.episodes.monstres.jumeaux.flanc, a = vers(f, j), o = flanc(f), e = Math.atan2(Math.sin(a - o), Math.cos(a - o)), k = o + cl(e, 0.45 - g.angle / 2, g.angle / 2 - 0.45);
+  return borner(f.x + Math.cos(k) * l, f.y + Math.sin(k) * l, P.arene, JOUEUR + 6);
+}
 
 /** Ce que ce bot attaque. { cle, x, y, r, vx, vy, boss, urgent (allié ou lui-même à libérer) }, ou null */
 function choisirCible(P, j, ia) {
-  const corps = auCorps(P, j), l = [], allies = P.joueursActifs().filter(a => a !== j), b = boss(P);
+  const corps = auCorps(P, j), l = [], allies = P.joueursActifs().filter(a => a !== j);
   const ajouter = (cle, o, note, plus) => l.push({ cle, x: o.x, y: o.y, r: o.r, vx: o.suivi?.vx || 0, vy: o.suivi?.vy || 0, note: note + dist(j, o) - o.r - (cle === ia.cible ? 30 : 0), ...plus });
   // Qui est pris, ou emballé, passe avant tout le reste
   for (const a of P.joueursActifs()) {
     const q = a.prise, bonus = a === j ? -900 : a.bot ? -350 : -450;
     if (a.cocon && a !== j) ajouter('k' + a.id, { x: a.x, y: a.y, r: a.r + 4 }, bonus, { urgent: true, ami: a.id });
-    if (!q) continue;
+    if (!q || q.par === 'croc') continue;      // harponné par un jumeau : personne n'y peut rien, sauf lui
     // La corde du centaure file avec lui : de loin, on vise son milieu en anticipant, à l'écart du joueur traîné
     const o = q.par === 'noye' ? q.o : q.par !== 'corde' ? { ...pointProche(q.o, j.x, j.y) } : corps ? pointCorde(P, j.x, j.y, j.id)
       : a !== j && { x: (P.boss.x + a.x) / 2, y: (P.boss.y + a.y) / 2, r: 8, suivi: P.boss.suivi };
     if (o) ajouter('u' + a.id, o, bonus, { urgent: true });
   }
+  // Jumeaux : sa chaîne d'abord, puis celles des autres ; le fil de leur couture
+  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
   // Illusions de l'Archiviste : le temps de repérer l'ombre du vrai, il s'en prend au plus proche. Ensuite, au corps à corps, il préfère
   // le vrai à une illusion qui lui éclaterait dessus ; de loin, il efface celles qui sont à sa portée, l'encre ne l'atteint pas
   const mirage = P.boss?.mirages && P.mobs.some(m => m.illusion);
@@ -353,7 +385,7 @@ function choisirCible(P, j, ia) {
   }
   if (!l.length) for (const o of P.oeufs) if (o.hp > 0 && o.vol <= 0.15) ajouter(o.id, o, -30 + (allies.some(a => a.ia && a.ia.cible === o.id) ? 150 : 0));
   for (const T of P.tentacules) if (touchable(T) && (T.st === 'pose' || T.st === 'rate')) { const q = pointProche(T, j.x, j.y); ajouter('T' + T.id, q, corps ? -20 : 40); }
-  if (b) ajouter('b', b, (corps && !mirage ? 20 : 0) + (gardeDevant(P, j.x, j.y) ? (corps ? 60 : 130) : 0), { boss: true });      // couvert par un mirmillon : autre chose d'abord
+  for (const [b, cle] of P.corps()) ajouter(cle, b, (corps && !mirage ? 20 : 0) + (gardeDevant(P, j.x, j.y) ? (corps ? 60 : 130) : 0) + (b.frere === undefined ? 0 : avanceDe(P, b)), { boss: true, o: b });      // couvert par un mirmillon : autre chose d'abord
   if (!corps) for (const c of l) if (!vueLibre(j.x, j.y, c.x, c.y, P.arene)) c.note += 160;
   return l.sort((c1, c2) => c1.note - c2.note)[0] || null;
 }
@@ -418,7 +450,7 @@ const POUVOIRS = {
   meteore: (P, j, p, o) => o.c && o.d < 390 && P.boss?.k !== 'centaure' && o.nb(o.c.x, o.c.y, p.rayon) > 1 && personneDans(P, j, o.c.x, o.c.y, p.rayon + 30) && { ax: o.c.x + o.c.vx * 0.5, ay: o.c.y + o.c.vy * 0.5 },
   sol_consacre: (P, j, p, o) => (o.nb(j.x, j.y, p.rayon) > 1 || o.nb(j.x, j.y, 200) > 0 && P.joueursActifs().some(a => a.hp < a.st.pvMax * 0.65 && dist(a, j) < p.rayon - 15)) && {},
   bouclier_sacre(P, j, p, o) {
-    const l = P.alliesProches(j, p.portee), menace = a => a.etat === 'ok' && !a.bouclier && (a.hp < a.st.pvMax * 0.7 || P.boss && P.boss.cible === a.id) && o.nb(a.x, a.y, 260) > 0;
+    const l = P.alliesProches(j, p.portee), menace = a => a.etat === 'ok' && !a.bouclier && (a.hp < a.st.pvMax * 0.7 || P.boss && (P.boss.cible === a.id || P.boss.freres && vivants(P.boss).some(f => f.cible === a.id))) && o.nb(a.x, a.y, 260) > 0;
     const a = l.length ? l.filter(menace).sort((a, b) => !!a.bot - !!b.bot || a.hp / a.st.pvMax - b.hp / b.st.pvMax)[0] : menace(j) && j;
     return a && { ax: a.x, ay: a.y };
   },
@@ -439,15 +471,15 @@ function consommable(P, j) {
 // ---------- décision ----------
 // Distances de combat au corps à corps. Contre un boss, il reste au bord de sa portée, et recule encore quand il n'a plus de quoi
 // esquiver, sauf si le boss récupère
-const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise']);
+const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise', 'fauche', 'plante', 'coince', 'hisse', 'coud', 'cousu', 'recoud']);
 function auContact(P, j, c) {
   const s = j.st, bout = c.r + s.portee;
   if (!c.boss) return [c.r + 14, c.r + s.portee * 0.72];
-  const pret = OUVERT.has(P.boss.st) || j.rollCd < 0.25 && j.res >= s.rouladeCout;
+  const pret = OUVERT.has(c.o.st) || j.rollCd < 0.25 && j.res >= s.rouladeCout;
   return pret ? [Math.min(c.r + 27, bout - 26), bout - 14] : [bout + 14, bout + 50];
 }
 
-const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0, mirage: 0, repere: 0 });      // mirage, repere : quand il aura trouvé le vrai Archiviste parmi ses illusions
+const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0, mirage: 0, repere: 0, hisse: null, sursaut: 0 });      // mirage, repere : quand il aura trouvé le vrai Archiviste parmi ses illusions ; hisse, sursaut : harpon qui le tient, et quand il s'en arrachera
 
 function jouer(P, j, l, dt) {
   const ia = j.ia, corps = auCorps(P, j), s = j.st, at = attaqueDe(P, j), e = { seq: ++ia.seq, mx: 0, my: 0, aim: j.aim, fire: false, roll: false, pw: [], use: -1, rel: true, ax: 0, ay: 0 };
@@ -464,13 +496,19 @@ function jouer(P, j, l, dt) {
   else if (c) {
     const allonge = corps ? auContact(P, j, c) : j.profil.perso === 'mage' ? [150, 260] : [190, 340];
     but = { x: c.x, y: c.y, min: allonge[0], max: allonge[1], poids: c.urgent ? 0.3 : 0.16, cible: c };
+    if (c.boss && c.o.frere !== undefined && !c.o.grand && P.boss.scene?.ph !== 'toupie') Object.assign(but, devantFlanc(P, j, c.o, (allonge[0] + allonge[1]) / 2), { min: 0, max: corps ? 12 : 50 });
     const m = corps && typeof c.cle === 'number' && P.mobs.find(m => m.id === c.cle);
     if (m && passeBouclier(P, m, j.x, j.y) < 1) Object.assign(but, { x: m.x - Math.cos(m.face) * 36, y: m.y - Math.sin(m.face) * 36, min: 0, max: 14 });      // dans le dos du bouclier
   } else {
     const debout = P.joueursActifs().filter(a => a !== j), chef = debout.filter(a => !a.bot).concat(debout)[0];
     but = { ...(chef ? { x: chef.x, y: chef.y } : P.arene.centre), min: 55, max: 120, poids: 0.1, cible: null };
   }
-  if (j.prise) e.roll = P.tick % 5 === 0;
+  if (j.prise && j.prise.par === 'croc') {      // harpon : s'arracher au dernier moment. Il ne réussit pas toujours
+    if (ia.hisse !== j.prise.o) { ia.hisse = j.prise.o; ia.sursaut = P.rnd(0.15, 1.25); }
+    const f = P.boss.freres.find(f => f.tire === j.prise.o);
+    e.roll = !!f && !j.prise.o.essaye && dist(f, j) - f.r - j.r < P.d.episodes.monstres.jumeaux.harpon.fenetre * ia.sursaut;
+    if (e.roll) j.prise.o.essaye = true;
+  } else if (j.prise) e.roll = P.tick % 5 === 0;
   else e.roll = seDeplacer(P, j, ia, vus, but);
   e.mx = ia.dx; e.my = ia.dy;
   if (!combat || !c) { ia.gene = false; return e; }
@@ -481,15 +519,16 @@ function jouer(P, j, l, dt) {
   // Il garde de quoi esquiver ; à court, il souffle avant de reprendre
   if (ia.souffle) ia.souffle = j.res < s.ressourceMax * 0.6; else ia.souffle = j.res < s.rouladeCout + s.coutTir;
   const peut = (!ia.souffle || c.urgent) && j.res >= s.coutTir, porte = d < s.portee - (corps ? 4 : 30);
-  const coup = corps ? viserMelee(P, j, c, ang) : trajetLibre(P, j, ang, Math.min(s.portee, d + 100), s.vitesseProjectile, at.type === 'feu' ? 5 : 4) && vueLibre(j.x, j.y, c.x, c.y, P.arene) ? ang : null;
+  const presse = c.lien && P.boss.scene?.nom === 'execution' && P.boss.scene.tm < 3.2;      // la lame va tomber : tant pis pour le tir ami
+  const coup = presse ? ang : corps ? viserMelee(P, j, c, ang) : trajetLibre(P, j, ang, c.lien ? d + 12 : Math.min(s.portee, d + 100), s.vitesseProjectile, at.type === 'feu' ? 5 : 4) && vueLibre(j.x, j.y, c.x, c.y, P.arene) ? ang : null;
   ia.gene = porte && coup === null;
   e.aim = coup === null ? ang : coup;
   e.fire = peut && porte && coup !== null;
 
   if ((ia.pw -= dt) <= 0 && !j.prise) {
-    const ennemis = [...P.mobs.filter(m => m.hp > 0), ...(boss(P) ? [boss(P)] : [])];
+    const ennemis = [...P.mobs.filter(m => m.hp > 0), ...P.corps().map(([b]) => b)];
     const m = P.mobs.find(m => m.id === c.cle);
-    const o = { c: { ...c, bouclier: m && passeBouclier(P, m, j.x, j.y) < 1 }, d, ang, corps, l: vus, nb: (x, y, r) => ennemis.reduce((n, m) => n + (hyp(m.x - x, m.y - y) < r + m.r ? (m === P.boss ? 2 : 1) : 0), 0) };
+    const o = { c: { ...c, bouclier: m && passeBouclier(P, m, j.x, j.y) < 1 }, d, ang, corps, l: vus, nb: (x, y, r) => ennemis.reduce((n, m) => n + (hyp(m.x - x, m.y - y) < r + m.r ? (P.estBoss(m) ? 2 : 1) : 0), 0) };
     for (const [i, p] of j.pv.entries()) {
       if (j.silence > 0 || j.vole?.p === p.id || j.cds[i] > 0 || j.res < p.cout + s.rouladeCout || c.ami && p.id !== 'bouclier_sacre') continue;
       const quoi = POUVOIRS[p.id]?.(P, j, p, o);
@@ -515,7 +554,7 @@ export function penserBots(P, dt) {
   const bots = [...P.joueurs.values()].filter(j => j.bot);
   if (!bots.length) return;
   if (P.phase === 'niveau') { for (const j of bots) choisirRecompense(P, j); return; }
-  for (const o of P.boss ? [...P.mobs, P.boss] : P.mobs) suivre(o, dt);
+  for (const o of P.boss ? [...P.mobs, P.boss, ...(P.boss.freres || [])] : P.mobs) suivre(o, dt);
   for (const j of bots) j.ia ||= nouvelleIa(P);
   attribuerReleves(P);
   const l = dangers(P);

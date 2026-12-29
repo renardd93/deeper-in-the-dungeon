@@ -27,7 +27,7 @@
 // Pour ajouter une attaque à deux : ses valeurs avec un « poids », une entrée dans SCENES, au besoin sa zone au sol dans annoncesJumeaux,
 // ses postures dans client/js/jumeaux.js et le danger pour les bots dans server/bots.js.
 
-import { hyp, cl, collision, distanceLibre, borner, horsMurs } from '../shared/arene.js';
+import { hyp, cl, collision, distanceLibre, borner } from '../shared/arene.js';
 import { tourner } from './partie.js';
 import { lancerTrait, norme } from './gladiateurs.js';
 import { saisir, lacher } from './crypte.js';
@@ -370,11 +370,13 @@ const SCENES = {
   // Ils courent côte à côte, la chaîne tendue entre eux
   chaine: {
     debut(P, b, g, c, s, p) { s.reste = b.furie ? c.furie : c.passages; this.reculer(P, b, c, s, p); },
-    // Le point d'où ils partent : le plus de recul possible, sans traverser toute la salle
+    // Le point d'où ils partent : le plus de recul possible, sans traverser toute la salle, ni de potence entre eux et leur cible
     reculer(P, b, c, s, p) {
-      const m = milieu(b), a0 = vers(m, p || m); let mieux = -1e9;
-      for (let k = 0; k < 8; k++) {
-        const a = a0 + k * Math.PI / 4, q = borner((p || m).x - Math.cos(a) * c.recul, (p || m).y - Math.sin(a) * c.recul, P.arene, c.portee / 2 + 24), n = Math.min(c.recul, dist(q, p || m)) - dist(q, m) * 0.45;
+      const m = milieu(b), o = p || m, a0 = vers(m, o); let mieux = -1e9;
+      for (let k = 0; k < 16; k++) {
+        const t = a0 + k * TOUR / 16, q = borner(o.x - Math.cos(t) * c.recul, o.y - Math.sin(t) * c.recul, P.arene, c.portee / 2 + 24), l = dist(q, o), a = vers(q, o);
+        const barre = P.arene.piliers.some(i => { const dx = i.x - q.x, dy = i.y - q.y, u = dx * Math.cos(a) + dy * Math.sin(a); return u > -i.r - 30 && u < l + 60 && Math.abs(dy * Math.cos(a) - dx * Math.sin(a)) < c.portee / 2 + i.r + 26; });
+        const n = Math.min(c.recul, l) - dist(q, m) * 0.45 - (barre ? 400 : 0);
         if (n > mieux) { mieux = n; s.x = q.x; s.y = q.y; s.a = vers(q, p || m); }
       }
       s.touches = new Set(); phase(s, 'place', c.place);
@@ -395,12 +397,12 @@ const SCENES = {
         const C = Math.cos(s.a), S = Math.sin(s.a), pas = c.vitesse * (A.lent > 0 || B.lent > 0 ? 0.7 : 1) * dt;
         for (const f of b.freres) { f.x += C * pas; f.y += S * pas; f.face = s.a; }
         s.fait += pas;
+        const mur = b.freres.some(f => { const x = f.x, y = f.y; collision(f, { ...P.arene, piliers: [] }); return (x - f.x) * C + (y - f.y) * S > pas * 0.6; });      // l'un d'eux bute contre un mur
         toucher(P, A, o => segment(o, A, B) < c.epaisseur + JOUEUR || b.freres.some(f => dist(f, o) < f.r + JOUEUR), c.degats, b.x - C * 60, b.y - S * 60, s.touches);
         // Une potence sur le passage : la chaîne s'y enroule et les ramène l'un contre l'autre
         const q = P.arene.piliers.find(q => (q.x - A.x) * C + (q.y - A.y) * S > -q.r && (segment(q, A, B) < q.r + 2 || b.freres.some(f => dist(f, q) < q.r + f.r)));
         if (q) return cogner(P, b, g, c.sonne, { x: q.x + C * (q.r + 26), y: q.y + S * (q.r + 26) });
-        if (s.fait < s.l && !b.freres.some(f => horsMurs(f.x, f.y, P.arene, f.r + 4))) return;
-        for (const f of b.freres) collision(f, P.arene);
+        if (s.fait < s.l && !mur) return;
         if (--s.reste > 0) this.reculer(P, b, c, s, p); else reposer(P, b, g, c.recuperation);
       }
     },
