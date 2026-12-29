@@ -68,6 +68,10 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .barre i { position: absolute; inset: 0 auto 0 0; width: 100%; transition: width .12s; }
 #boss.furie { color: #ff7a50; font-weight: bold; text-shadow: 0 0 10px #ff3010, 0 2px 6px #000; } #boss.furie .barre { border-color: #ff5a28; box-shadow: 0 0 14px #ff3a10; }
 #boss .barre { height: 14px; } #boss-pv { background: linear-gradient(#d03030, #801818); } #boss.furie #boss-pv { background: linear-gradient(#ffa030, #e02a08); }
+/* Livre de l'Archiviste : les pouvoirs qu'il a copiés, à la couleur du joueur à qui il les a pris ; celui dont il se sert est plein */
+#livre { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 5px; margin-top: 7px; } #livre[hidden] { display: none; }
+#livre span { font-size: 12px; line-height: 1; padding: 4px 7px; border: 1px solid var(--c); border-radius: 3px; background: #0d0a12b0; color: var(--c); text-shadow: 0 1px 2px #000; }
+#livre span.actif { background: var(--c); color: #0d0a12; font-weight: bold; text-shadow: none; box-shadow: 0 0 12px var(--c); }
 @media (prefers-reduced-motion: reduce) { #furie.actif, #bandeau.furie { animation: none; } }
 #moi { position: absolute; left: 20px; bottom: 20px; width: 330px; display: grid; gap: 6px; }
 #moi .barre.pv { height: 18px; } #pv { background: linear-gradient(#d84a4a, #902020); }
@@ -83,6 +87,8 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .slot kbd { position: absolute; top: 2px; left: 2px; font-size: 10px; min-width: 1.3em; }
 .slot.roulade { border-color: #4a4a6a; }
 .slot.vide { opacity: .35; }
+/* Réduit au silence : cases barrées, avec le temps qui reste */
+#pouvoirs.muet .slot:not(.vide):not(.roulade) { border-color: #9050ff; } #pouvoirs.muet .slot:not(.vide):not(.roulade)::after { content: attr(data-muet); position: absolute; inset: 0; display: grid; place-items: center; font-size: 19px; font-weight: bold; color: #e2ccff; text-shadow: 0 0 6px #000; background: linear-gradient(135deg, #1a0c2ce0 47%, #9050ff 47%, #9050ff 53%, #1a0c2ce0 53%); }
 .slot.cons { width: 46px; height: 46px; border-color: #3a5a3a; }
 #allies { position: absolute; left: 20px; top: 20px; display: grid; gap: 8px; width: 200px; }
 .allie { background: #0d0a12aa; border-left: 4px solid var(--c); padding: 6px 8px; border-radius: 4px; font-size: 13px; }
@@ -91,6 +97,7 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 #aide-jeu { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); color: #ffe080; text-shadow: 0 2px 6px #000; font-size: 17px; text-align: center; }
 #ping { position: absolute; right: 12px; bottom: 8px; color: #fff6; font: 11px sans-serif; }
 #noms { position: fixed; inset: 0; pointer-events: none; z-index: 4; }
+#noms span.sort { font-size: 17px; font-weight: bold; text-shadow: 0 0 8px #6020c0, 0 2px 4px #000; }
 #noms span { position: absolute; transform: translate(-50%, -100%); font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 2px #000; white-space: nowrap; }
 
 /* Encre de l'Engloutisseuse : on ne voit plus que tout près de soi (--x, --y : position du joueur à l'écran) */

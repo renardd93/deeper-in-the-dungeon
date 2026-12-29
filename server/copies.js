@@ -63,7 +63,7 @@ export function poser(P, z) {
 }
 
 function frapper(P, z) {
-  P.ev.push({ k: 'sort', q: z.q, x: r1(z.x), y: r1(z.y), a: r2(z.a), r: Math.round(z.l) });
+  P.ev.push({ k: 'magie', q: z.q, x: r1(z.x), y: r1(z.y), a: r2(z.a), r: Math.round(z.l) });
   if (!z.degats && !z.effet) return;
   const touche = o => dansZone(z, o);
   for (const j of P.joueurs.values()) {
@@ -220,7 +220,7 @@ export const COPIES = {
         if (!l.length) break;
         chaine.push(l[0]); reste.splice(reste.indexOf(l[0]), 1);
       }
-      if (!chaine.length) { P.ev.push({ k: 'sort', q: 'rate', x: r1(b.x), y: r1(b.y), a: 0, r: 0 }); etat(b, 'rate', P.d.episodes.monstres.archiviste.surpris); return true; }
+      if (!chaine.length) { P.ev.push({ k: 'magie', q: 'rate', x: r1(b.x), y: r1(b.y), a: 0, r: 0 }); etat(b, 'rate', P.d.episodes.monstres.archiviste.surpris); return true; }
       P.ev.push({ k: 'eclair', x: r1(b.x), y: r1(b.y), pts: [[r1(b.x), r1(b.y)], ...chaine.map(j => [r1(j.x), r1(j.y)])] });
       let de = b;
       for (const j of chaine) { if (!parer(P, j, () => true, page)) P.blesserJoueur(j, c.degats * force(b), de.x, de.y); de = j; }

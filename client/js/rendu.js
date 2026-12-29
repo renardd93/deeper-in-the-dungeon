@@ -1,7 +1,8 @@
 // Rendu Three.js (r128) de l'arène, adapté de la maquette 3D low-poly : caméra inclinée qui suit le joueur,
 // lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène). Le barbare, le mage et le paladin sont construits en code (barbare.js, mage.js, paladin.js).
 // Les niveaux 2 (nid, Matriarche, petites araignées : nid.js et araignee.js) et 3 (crypte inondée, Engloutisseuse, noyés :
-// crypte.js, pieuvre.js et noye.js) sont construits en code, comme le 4 (amphithéâtre, centaure, gladiateurs : amphitheatre.js, centaure.js et gladiateur.js).
+// crypte.js, pieuvre.js et noye.js) sont construits en code, comme le 4 (amphithéâtre, centaure, gladiateurs : amphitheatre.js, centaure.js et gladiateur.js)
+// et le 5 (bibliothèque, Archiviste, grimoires : bibliotheque.js, archiviste.js et grimoire.js).
 
 import * as T3 from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
@@ -16,6 +17,9 @@ import { creerNoye, majNoye, majNoyeMort } from './noye.js';
 import { creerAmphi, LUEURS_AMPHI } from './amphitheatre.js';
 import { creerCentaure, creerHache } from './centaure.js';
 import { creerGladiateur, majGladiateur, majGladiateurMort, GLADIATEURS } from './gladiateur.js';
+import { creerBiblio, LUEURS_BIBLIO } from './bibliotheque.js';
+import { creerArchiviste } from './archiviste.js';
+import { creerGrimoire, majGrimoire, majGrimoireMort, GRIMOIRES } from './grimoire.js';
 import { creerBarbare } from './barbare.js';
 import { creerMage } from './mage.js';
 import { creerPaladin } from './paladin.js';
@@ -110,7 +114,8 @@ export function creerRendu(scene3d) {
   const NUIT = { ciel: 0x8fa0d0, force: 0.4, ambiance: 0x2a2238, douce: 0.45 }, JOUR = { ciel: 0xffcf9c, force: 1.2, ambiance: 0x6a5a6a, douce: 0.7, eclat: 0x14110d, soir: 0xb8748c };      // soir : couleur du ciel pendant la phase 2 du centaure
   let jour = NUIT;
   const DECORS = { nid: { creer: creerNid, lueurs: LUEURS, fond: 0x06080b, prechauffer: chaufferNid }, crypte: { creer: creerCrypte, lueurs: LUEURS_CRYPTE, fond: 0x03080b, prechauffer: chaufferCrypte },
-    amphitheatre: { creer: creerAmphi, lueurs: LUEURS_AMPHI, fond: 0x1c120c, prechauffer: chaufferAmphi, jour: JOUR, brume: [38, 80] } };
+    amphitheatre: { creer: creerAmphi, lueurs: LUEURS_AMPHI, fond: 0x1c120c, prechauffer: chaufferAmphi, jour: JOUR, brume: [38, 80] },
+    bibliotheque: { creer: creerBiblio, lueurs: LUEURS_BIBLIO, fond: 0x0a0710, prechauffer: chaufferBiblio, jour: { ciel: 0xb8a8e0, force: 0.55, ambiance: 0x4a3a58, douce: 0.55 } } };
   let areneId = 'arene_ep1';
   const decors = {};
   function choisirArene(id) {
@@ -153,6 +158,12 @@ export function creerRendu(scene3d) {
     const c = creerCentaure(); c.maj(0.01, { st: 'tournoie', f: 0, ha: 0, v: 100 }, 0, 0, 1, 5);
     c.maj(0.01, { st: 'moulinet', f: 0, vi: 0, v: 100 }, 0, 0, 1, 5);
     g.add(c.gp, annonce(), new T3.Mesh(filetGeo(), filetM), sillage(105), creerHache(), new T3.Mesh(eclatG, eclatM), new T3.Mesh(arcG, arcM)); resille({ gp: g, filet: null }); nuage([{ id: 1, x: 0, y: 0, r: 60, t: 1, tt: 2 }], 0);
+  }
+  function chaufferBiblio(g) {
+    if (!archiviste) { archiviste = creerArchiviste(); sc.add(archiviste.gp, ...archiviste.fil); }
+    for (const k of GRIMOIRES) g.add(creerGrimoire(k).gp);
+    const c = creerArchiviste(); c.maj(0.01, { st: 'lecture', f: 0, bo: 1, li: [['volee', '']], so: 'volee' }, 0, 0, 1, 0, () => 0xffffff, { x: 1, z: 1 });
+    g.add(c.gp, ...c.fil, annonce(), ...Object.keys(COPIE).map(traitCopie), traitCopie('mot'), traitCopie('plume'));
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
   function eclairer() {
@@ -235,9 +246,10 @@ export function creerRendu(scene3d) {
     }
     return g;
   }
-  function trainee(a, geo) {
+  function trainee(a, geo) { const m = arcLumiere(geo); a.corps.add(m); return m; }
+  function arcLumiere(geo) {
     const m = new T3.Mesh(geo, new T3.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide, fog: false }));
-    m.rotation.order = 'YXZ'; m.rotation.x = -Math.PI / 2; m.position.y = 1.15; a.corps.add(m); return m;
+    m.rotation.order = 'YXZ'; m.rotation.x = -Math.PI / 2; m.position.y = 1.15; return m;
   }
   // Un coup de hache : les deux gestes (droite → gauche, gauche → droite) alternent
   function coupDeHache(a, portee, angle) {
@@ -290,21 +302,22 @@ export function creerRendu(scene3d) {
   }
   // Marteau de lumière : il tournoie à plat
   const marteauG = [new T3.CylinderGeometry(0.05, 0.05, 0.9, 5), new T3.BoxGeometry(0.62, 0.34, 0.34)], marteauM = new T3.MeshBasicMaterial({ color: couleur(0xffe9a8) });
-  function marteauLumiere() {
-    const o = new T3.Group(), c = new T3.Group();
-    const m = new T3.Mesh(marteauG[0], marteauM), t = new T3.Mesh(marteauG[1], marteauM), h = new T3.Mesh(boulG, feuM.sacre);
+  function marteauLumiere(copie) {
+    const o = new T3.Group(), c = new T3.Group(), M = copie ? encreurs.coeur : marteauM;
+    const m = new T3.Mesh(marteauG[0], M), t = new T3.Mesh(marteauG[1], M), h = new T3.Mesh(boulG, copie ? encreurs.halo : feuM.sacre);
     t.position.y = 0.45; h.position.y = 0.3; h.scale.setScalar(0.62); c.add(m, t, h); c.rotation.x = Math.PI / 2;
     const pivot = new T3.Group(); pivot.add(c); o.add(pivot); o.userData.pivot = pivot; o.scale.setScalar(1.2);
     return o;
   }
   // Sol consacré : disque doré, croix au centre et lueurs qui montent
   const sols = new Map(), solG = { disque: new T3.CircleGeometry(1, 48), bord: new T3.RingGeometry(0.95, 1, 64), cercle: new T3.RingGeometry(0.6, 0.625, 48), long: new T3.PlaneGeometry(0.09, 1.0), large: new T3.PlaneGeometry(0.62, 0.09) };
+  const solMal = additif(0x9a40ff, 0.6);      // le même, copié par l'Archiviste
   function solConsacre(z) {
     let o = sols.get(z.id);
     if (!o) {
       o = new T3.Group(); o.position.set(tx(z.x), 0, tz(z.y)); o.userData = { m: [], t: 0 };
       for (const [k, op, y, dy] of [['disque', 0.16, 0.04, 0], ['bord', 0.8, 0.055, 0], ['cercle', 0.5, 0.055, 0], ['long', 0.55, 0.05, 0], ['large', 0.55, 0.052, -0.16]]) {
-        const m = new T3.Mesh(solG[k], solM.clone()); m.rotation.x = -Math.PI / 2; m.position.set(0, y, dy); m.userData.op = op; o.add(m); o.userData.m.push(m);
+        const m = new T3.Mesh(solG[k], (z.mal ? solMal : solM).clone()); m.rotation.x = -Math.PI / 2; m.position.set(0, y, dy); m.userData.op = op; o.add(m); o.userData.m.push(m);
       }
       sc.add(o); sols.set(z.id, o);
     }
@@ -347,19 +360,19 @@ export function creerRendu(scene3d) {
 
   // Éclairs : lignes brisées tracées au hasard, cœur blanc et halo bleu
   const eclairG = new T3.CylinderGeometry(1, 1, 1, 4, 1, true), haut = new T3.Vector3(0, 1, 0), eclairs = [];
-  const eclairM = [new T3.MeshBasicMaterial({ color: 0xf0f6ff, fog: false }), additif(0x3a78ff, 0.6)];
-  function foudre(pts) {
-    const gp = new T3.Group(), P = pts.map(([x, y], i) => new T3.Vector3(tx(x), i ? 1.1 : 1.9, tz(y)));
+  const eclairM = [new T3.MeshBasicMaterial({ color: 0xf0f6ff, fog: false }), additif(0x3a78ff, 0.6)], eclairMal = [new T3.MeshBasicMaterial({ color: 0xf6e8ff, fog: false }), additif(0xa030ff, 0.8)];
+  function foudre(pts, mal) {
+    const gp = new T3.Group(), P = pts.map(([x, y], i) => new T3.Vector3(tx(x), i ? 1.1 : mal ? 3.4 : 1.9, tz(y)));
     for (let i = 1; i < P.length; i++) {
       const n = Math.max(2, Math.ceil(P[i].distanceTo(P[i - 1]) / 1.1));
       let av = P[i - 1];
       for (let k = 1; k <= n; k++) {
         const q = P[i - 1].clone().lerp(P[i], k / n), e = k < n ? 0.38 : 0; q.x += rnd(-e, e); q.y += rnd(-e, e); q.z += rnd(-e, e);
         const d = q.clone().sub(av), l = d.length();
-        eclairM.forEach((mt, h) => { const m = new T3.Mesh(eclairG, mt), r = (h ? 0.13 : 0.035) * (i > 1 ? 0.8 : 1); m.position.copy(av).add(q).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(haut, d.clone().normalize()); m.scale.set(r, l + 0.05, r); gp.add(m); });
+        (mal ? eclairMal : eclairM).forEach((mt, h) => { const m = new T3.Mesh(eclairG, mt), r = (h ? 0.13 : 0.035) * (i > 1 ? 0.8 : 1); m.position.copy(av).add(q).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(haut, d.clone().normalize()); m.scale.set(r, l + 0.05, r); gp.add(m); });
         av = q;
       }
-      burst('mana', pts[i][0], pts[i][1], 1.1, 10, 1, 4, 0.5, 4, 0.2, 0.5, 0.5, 0.9, -6);
+      burst(mal ? 'magic' : 'mana', pts[i][0], pts[i][1], 1.1, 10, 1, 4, 0.5, 4, 0.2, 0.5, 0.5, 0.9, -6);
       flashes.push({ x: pts[i][0], y: pts[i][1], l: 0.12 });
     }
     sc.add(gp); eclairs.push({ gp, l: 0.22 });
@@ -367,23 +380,26 @@ export function creerRendu(scene3d) {
 
   // Projectiles de feu : cœur clair, halo et flamme qui traîne derrière. k 'f' : attaque de base, 'b' : boule de feu
   const feuM = { coeur: new T3.MeshBasicMaterial({ color: couleur(0xffd070) }), halo: additif(0xff7a18, 0.75), queue: additif(0xff4a08, 0.8), sacre: additif(0xffb030, 0.55) };
+  // Tout ce que l'Archiviste copie garde sa forme mais vire au violet d'encre : on reconnaît le pouvoir, et on sait que c'est le sien
+  const encreurs = { coeur: new T3.MeshBasicMaterial({ color: couleur(0xe8c8ff) }), halo: additif(0x9038ff, 0.8), queue: additif(0x6a18ff, 0.85) }, halosMal = additif(0x5a18c0, 0.4);
   const flammeG = new T3.ConeGeometry(1, 1, 7, 1, true); flammeG.rotateZ(Math.PI / 2); flammeG.translate(-0.5, 0, 0);
-  function flamme(k) {
+  function flamme(k, F = feuM) {
     const o = new T3.Group(), e = k === 'b' ? 2.3 : 1;
-    for (const [g, m, s] of [[boulG, feuM.coeur, [0.16, 0.16, 0.16]], [boulG, feuM.halo, [0.29, 0.27, 0.27]], [flammeG, feuM.halo, [0.75, 0.19, 0.19]], [flammeG, feuM.queue, [1.2, 0.26, 0.26]]]) { const q = new T3.Mesh(g, m); q.scale.set(...s); o.add(q); }
+    for (const [g, m, s] of [[boulG, F.coeur, [0.16, 0.16, 0.16]], [boulG, F.halo, [0.29, 0.27, 0.27]], [flammeG, F.halo, [0.75, 0.19, 0.19]], [flammeG, F.queue, [1.2, 0.26, 0.26]]]) { const q = new T3.Mesh(g, m); q.scale.set(...s); o.add(q); }
     o.scale.setScalar(e); o.userData.feu = e;
     return o;
   }
 
   // Météore : cercle au sol qui se remplit, rocher en feu qui tombe en biais
-  const meteores = new Map(), rocheG = new T3.IcosahedronGeometry(0.95, 1), rocheM = mat(0x4a2a1c, { emissive: couleur(0xff5a10), emissiveIntensity: 0.7 });
+  const meteores = new Map(), rocheG = new T3.IcosahedronGeometry(0.95, 1), rocheM = mat(0x4a2a1c, { emissive: couleur(0xff5a10), emissiveIntensity: 0.7 }), encrierM = mat(0x24143a, { emissive: couleur(0x7a20ff), emissiveIntensity: 0.8 });
   const cibleM = new T3.MeshBasicMaterial({ color: couleur(0xff6a10), transparent: true, depthWrite: false }), MET_H = 11, MET_X = 5;      // hauteur et recul du départ
   function meteore(z) {
     let o = meteores.get(z.id);
     if (!o) {
       const plat = (g, op, y) => { const m = new T3.Mesh(g, cibleM.clone()); m.material.opacity = op; m.rotation.x = -Math.PI / 2; m.position.set(tx(z.x), y, tz(z.y)); sc.add(m); return m; };
       o = { bord: plat(new T3.RingGeometry(0.94, 1, 56), 0.9, 0.06), fond: plat(new T3.CircleGeometry(1, 48), 0.25, 0.05), roche: new T3.Group(), d: z.d };
-      const c = mesh(rocheG, rocheM), h = new T3.Mesh(boulG, feuM.halo), q = new T3.Mesh(flammeG, feuM.queue);
+      const F = z.mal ? encreurs : feuM, c = mesh(rocheG, z.mal ? encrierM : rocheM), h = new T3.Mesh(boulG, F.halo), q = new T3.Mesh(flammeG, F.queue);
+      o.bord.visible = o.fond.visible = !z.mal;      // la zone est déjà annoncée comme les autres attaques du boss
       h.scale.setScalar(1.3); q.scale.set(4.5, 1.2, 1.2); q.rotation.z = -Math.atan2(MET_H, MET_X); o.roche.add(c, h, q);      // la flamme suit la trajectoire
       sc.add(o.roche); meteores.set(z.id, o);
     }
@@ -424,7 +440,7 @@ export function creerRendu(scene3d) {
   }
   // Fait tomber un monstre. Appelé par l'événement de mort ou dès qu'il manque dans l'état reçu, au premier des deux :
   // attendre l'événement seul laissait le temps d'effacer le corps avant son animation.
-  function creerPetite(k) { const o = GLADIATEURS.includes(k) ? creerGladiateur(k) : k === 'noye' ? creerNoye() : creerAraignee(k, PETITES[k]); o.k = k; return o; }
+  function creerPetite(k) { const o = GRIMOIRES.includes(k) ? creerGrimoire(k) : GLADIATEURS.includes(k) ? creerGladiateur(k) : k === 'noye' ? creerNoye() : creerAraignee(k, PETITES[k]); o.k = k; return o; }
   function faireTomber(id) {
     tombes.add(id);
     const p = petites.get(id), o = squelettes.get(id);
@@ -456,7 +472,7 @@ export function creerRendu(scene3d) {
   // ---------- niveau 2 : petites araignées, Matriarche, œufs, jets, nappes ----------
   const VERT_POISON = 0x4cc814;
   const petites = new Map(), mortes = [];
-  const PETITES = { araignee: 0.3, venimeuse: 0.35, noye: 1, ...Object.fromEntries(GLADIATEURS.map(k => [k, 1])) };      // monstres construits en code : type → échelle
+  const PETITES = { araignee: 0.3, venimeuse: 0.35, noye: 1, ...Object.fromEntries([...GLADIATEURS, ...GRIMOIRES].map(k => [k, 1])) };      // monstres construits en code : type → échelle
   const petit = k => k === 'araignee' || k === 'venimeuse';      // au ras du sol
   const ECH_MATRIARCHE = 0.92;
   let matriarche = null;
@@ -612,9 +628,24 @@ export function creerRendu(scene3d) {
       if (a.k === 'filet') { const m = new T3.Mesh(filetGeo(), filetM); m.castShadow = true; o.add(m); }
       else if (a.k === 'hache') o.add(creerHache(), sillage(38));
       else if (a.k === 'lasso') o.visible = false;      // dessiné avec le centaure, qui en tient la corde
+      else if (a.k === 'mot' || a.k === 'plume' || COPIE[a.k]) o = traitCopie(a.k);
       else { o.add(mesh(traitG[0], traitM), mesh(traitG[1], rustM, 1.05)); for (const q of [0, Math.PI / 2]) { const p = mesh(traitG[2], plumeM, -0.8); p.rotation.x = q; o.add(p); } const s = new T3.Mesh(flammeG, sillageM); s.scale.set(2.2, 0.1, 0.1); s.position.x = -0.6; o.add(s); o.scale.setScalar(1.15); }
       sc.add(o); traits.set(a.id, o);
     }
+    return o;
+  }
+  // Niveau 5 : le mot d'encre des grimoires, les plumes de l'Archiviste, et les projectiles des joueurs tels qu'il les copie
+  const COPIE = { c_fleche: 'n', c_percante: 'p', c_glace: 'g', c_feu: 'b', c_marteau: 'l' }, motM = new T3.MeshStandardMaterial({ color: 0x1a0c2c, emissive: couleur(0x4a10a0), roughness: 0.3, flatShading: true });
+  const plumeG = (() => { const f = new Forme(graine(19), 0.1); f.tige([-0.75, 0, 0], [0.62, 0, 0], 0.03, 0.02, 0xe8e2d4, { cotes: 4 }); f.tige([0.6, 0, 0], [0.86, 0, 0], 0.045, 0.004, 0xd8a640, { cotes: 4 }); for (const s of [-1, 1]) f.nappe([[[0.35, 0, 0], [0.2, 0.03, 0.05 * s]], [[0.05, 0, 0], [-0.12, 0.05, 0.19 * s]], [[-0.4, 0, 0], [-0.6, 0.05, 0.2 * s]], [[-0.75, 0, 0], [-0.95, 0.03, 0.08 * s]]], (x, y, z) => (x > -0.3 ? 0x8a6cc0 : 0x5a3c8c)); return f.finir(); })();
+  const plumeVM = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: T3.DoubleSide, emissive: couleur(0x3a1880), roughness: 0.7 });
+  function traitCopie(k) {
+    let o = new T3.Group();
+    if (k === 'c_feu') return flamme('b', encreurs);
+    if (k === 'c_marteau') return marteauLumiere(true);
+    const lueur = (l, e, x) => { const s = new T3.Mesh(flammeG, encreurs.queue); s.scale.set(l, e, e); s.position.x = x; o.add(s); };
+    if (k === 'mot') { for (const [x, y, z, r] of [[0, 0, 0, 0.21], [-0.22, 0.06, 0.09, 0.14], [-0.2, -0.05, -0.1, 0.12]]) { const m = mesh(boulG, motM, x, y, z); m.scale.setScalar(r); o.add(m); } const h = new T3.Mesh(boulG, encreurs.halo); h.scale.setScalar(0.34); o.add(h); lueur(1.1, 0.2, -0.1); return o; }
+    if (k === 'plume') { const m = new T3.Mesh(plumeG, plumeVM); m.castShadow = true; m.scale.setScalar(1.25); o.add(m); lueur(1.6, 0.13, -0.5); return o; }
+    o.add(mesh(arrG, k === 'c_glace' ? arM.g : arM.mal), mesh(tipG, k === 'c_glace' ? arM.g : arM.mal, 0.6)); lueur(k === 'c_percante' ? 3 : 1.5, k === 'c_percante' ? 0.24 : 0.12, 0.1); o.scale.setScalar(k === 'c_percante' ? 1.7 : 1.25);
     return o;
   }
   // Traînée de la double hache du centaure, au ras du cercle réellement balayé
@@ -625,7 +656,7 @@ export function creerRendu(scene3d) {
     g.setAttribute('color', new T3.Float32BufferAttribute(col, 4)); g.rotateX(-Math.PI / 2);
     return new T3.Mesh(g, sillageLameM);
   }
-  let centaure = null, trace = null;
+  let centaure = null, trace = null, archiviste = null, faux = null;
   // Nuage de sable : grosses volutes opaques qui cachent les flèches et les visées, mais s'écartent autour du joueur local
   const VOLUTES = 6, NUAGES = 64, voluteM = new T3.MeshLambertMaterial({ color: couleur(0xc89a62), emissive: couleur(0x3a2614), transparent: true, opacity: 0.88 });
   const eclatG = new T3.BufferGeometry(), eclatM = new T3.MeshBasicMaterial({ color: 0xfff2c0, transparent: true, blending: T3.AdditiveBlending, depthTest: false, depthWrite: false, fog: false, side: T3.DoubleSide });
@@ -715,7 +746,7 @@ export function creerRendu(scene3d) {
   // ---------- flèches, zones, particules ----------
   const arrG = new T3.CylinderGeometry(0.035, 0.035, 1.1, 4); arrG.rotateZ(Math.PI / 2);
   const tipG = new T3.ConeGeometry(0.07, 0.2, 4); tipG.rotateZ(-Math.PI / 2);
-  const arM = { n: mat(0xd8c090, { emissive: 0x302010 }), p: mat(0xe8f0ff, { emissive: 0x4060a0 }), g: mat(0x9be8ff, { emissive: 0x2080a0 }) };
+  const arM = { mal: mat(0x8a5ac8, { emissive: 0x4a1890 }), n: mat(0xd8c090, { emissive: 0x302010 }), p: mat(0xe8f0ff, { emissive: 0x4060a0 }), g: mat(0x9be8ff, { emissive: 0x2080a0 }) };
   const fleches = new Map();
   function fleche(id, k) {
     let o = fleches.get(id);
@@ -725,10 +756,10 @@ export function creerRendu(scene3d) {
     return o;
   }
   const zones = new Map();
-  function zone(id) {
+  function zone(id, mal) {
     let o = zones.get(id);
     if (!o) {
-      o = new T3.Mesh(new T3.RingGeometry(0.9, 1, 48), new T3.MeshBasicMaterial({ color: 0xffd070, transparent: true, opacity: 0.8, depthWrite: false }));
+      o = new T3.Mesh(new T3.RingGeometry(0.9, 1, 48), new T3.MeshBasicMaterial({ color: mal ? 0xb060ff : 0xffd070, transparent: true, opacity: 0.8, depthWrite: false }));
       o.rotation.x = -Math.PI / 2; o.position.y = 0.06; sc.add(o); zones.set(id, o);
     }
     return o;
@@ -737,13 +768,13 @@ export function creerRendu(scene3d) {
   const PM = { spark: new T3.MeshBasicMaterial({ color: 0xffb050 }), ember: new T3.MeshBasicMaterial({ color: 0xff6a20 }), bone: mat(0xd8cfb4), stone: mat(0x4a4058), blood: mat(0x6a0a14),
     magic: new T3.MeshBasicMaterial({ color: 0xa070ff }), red: new T3.MeshBasicMaterial({ color: 0xff4020 }), ice: new T3.MeshBasicMaterial({ color: 0x9be8ff }), gold: new T3.MeshBasicMaterial({ color: 0xffe080 }),
     heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), lumiere: new T3.MeshBasicMaterial({ color: couleur(0xffd870) }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }), mana: new T3.MeshBasicMaterial({ color: couleur(0x5a9cff) }), sable: mat(0x8f6f45), corde: mat(0xd8caa0), eau: new T3.MeshBasicMaterial({ color: couleur(0xa8e8e4) }), encre: new T3.MeshBasicMaterial({ color: 0x0c0616 }), sang: new T3.MeshBasicMaterial({ color: couleur(0x4a78e8) }),      // la pieuvre saigne bleu
-    feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
+    page: mat(0xd8cba4, { emissive: 0x2a2418, side: T3.DoubleSide }), feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
   const pool = [], live = [];
   // Un éclat de chaque matière, caché sous le sol et dessiné quelques images à l'arrivée d'un joueur : sa lanterne
   // oblige la carte graphique à recompiler les matières, ce qui figeait l'image au premier coup porté
   const temoins = new T3.Group(); temoins.position.y = -50; sc.add(temoins);
   for (const k in PM) { const m = new T3.Mesh(PG, PM[k]); m.castShadow = true; m.frustumCulled = false; temoins.add(m); }
-  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM, encreM, flaqueM, traitM, plumeM]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
+  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM, encreM, flaqueM, traitM, plumeM, ...Object.values(encreurs), encrierM, motM, solMal, ...eclairMal]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
   let chauffe = 3;
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
     if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
@@ -776,11 +807,12 @@ export function creerRendu(scene3d) {
       case 'fracas': burst('stone', e.x, e.y, 0.3, 34, 2, 8, 3, 8, 0.6, 1.2, 1, 2.2, -18); burst('spark', e.x, e.y, 0.4, 16, 3, 8, 1, 4, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, e.r, 0xffc070); flashes.push({ x: e.x, y: e.y, l: 0.18 }); secousse = Math.max(secousse, 10); break;
       case 'hit': { const o = squelettes.get(e.id); if (o) { o.userData.ang = e.ang; o.userData.eclat = 0.12; } }
         burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); if (e.fe) burst('feu', e.x, e.y, 1.1, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.6, 1.1, -4); break;
-      case 'bhit': burst(areneId === 'nid' ? 'ichor' : areneId === 'crypte' ? 'sang' : areneId === 'amphitheatre' ? 'blood' : 'red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); break;
+      case 'bhit': burst(areneId === 'nid' ? 'ichor' : areneId === 'crypte' ? 'sang' : areneId === 'amphitheatre' ? 'blood' : areneId === 'bibliotheque' ? 'page' : 'red', e.x, e.y, 2.4, 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); if (areneId === 'bibliotheque') archiviste?.frapper(); break;
       case 'spark': if (e.fe) burst('feu', e.x, e.y, 1.1, 9, 1, 3.5, 0.5, 3, 0.3, 0.6, 0.5, 1, -5); burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
       case 'mobdie': {
         if (PETITES[e.m]) {
           if (GLADIATEURS.includes(e.m)) { burst('blood', e.x, e.y, 1.1, 24, 1, 4.5, 1, 5, 0.4, 0.9, 0.5, 1.1, -14); sable(tx(e.x), tz(e.y), 10, 1); decors[areneId]?.acclamer?.(0.7); }
+          else if (GRIMOIRES.includes(e.m)) { burst('page', e.x, e.y, 1.8, 16, 0.6, 3, 0.5, 4, 0.6, 1.3, 1, 1.9, -4); burst('encre', e.x, e.y, 1.8, 12, 1, 4, 0.5, 4, 0.4, 0.8, 0.6, 1.2, -12); burst('magic', e.x, e.y, 1.6, 8, 0.3, 1.4, 1, 3, 0.5, 1, 0.5, 1, 1); }
           else if (e.m === 'noye') { burst('eau', e.x, e.y, 0.9, 22, 1, 4, 1, 5, 0.4, 0.8, 0.5, 1.1, -14); burst('poison', e.x, e.y, 1, 8, 0.5, 2.5, 1, 4, 0.4, 0.8, 0.5, 0.9, -12); }
           else burst(e.m === 'venimeuse' ? 'poison' : 'ichor', e.x, e.y, 0.5, 14, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -14);
           faireTomber(e.id);
@@ -796,6 +828,7 @@ export function creerRendu(scene3d) {
         if (areneId === 'nid') { burst(e.big ? 'stone' : 'soie', e.x, e.y, 0.4, e.big ? 40 : 10, 1, e.big ? 7 : 3, 1, 4, 0.4, 0.9, 0.6, 1.3, -10); if (e.big) { ring(e.x, e.y, 80, 0xd0c8e0); secousse = Math.max(secousse, 12); } break; }
         if (areneId === 'crypte') { burst('eau', e.x, e.y, 0, 20, 0.5, 2.5, 2, 6, 0.4, 0.9, 0.5, 1.1, -14); ring(e.x, e.y, 30, 0x9fe0da); break; }
         if (areneId === 'amphitheatre') { sable(tx(e.x), tz(e.y), e.big ? 50 : 12, e.big ? 2.2 : 1); decors.amphitheatre.ouvrir(e.x, e.y); if (e.big) { decors.amphitheatre.acclamer(1); secousse = Math.max(secousse, 12); } break; }
+        if (areneId === 'bibliotheque') { burst('page', e.x, e.y, e.big ? 1 : 1.6, e.big ? 60 : 9, 0.5, e.big ? 6 : 3, 0.5, 5, 0.5, 1.3, 0.8, 1.8, -4); burst('magic', e.x, e.y, 1.4, e.big ? 40 : 14, 0.3, 2, 0.5, 3, 0.5, 1, 0.6, 1.1, 0.5); if (e.big) { ring(e.x, e.y, 90, VIOLET); secousse = Math.max(secousse, 10); } break; }
         burst('magic', e.x, e.y, 0.2, e.big ? 60 : 24, 0.2, 1.6, 1, 4, 0.6, 1.2, 0.6, 1.1, 1.5);
         if (arene && !e.big) { let best = null, bd = 1e9; for (const h of arene.herses) { const d = Math.hypot(h.g.x - e.x, h.g.y - e.y); if (d < bd) { bd = d; best = h; } } if (best) best.up = 1.6; }
         break;
@@ -855,8 +888,10 @@ export function creerRendu(scene3d) {
       // Niveau 4
       case 'estoc': { const l = e.l / U, c = Math.cos(e.ang), s = Math.sin(e.ang); burst('spark', e.x + c * e.l * 0.9, e.y + s * e.l * 0.9, 1.3, 3, 0.5, 2, 0, 1, 0.1, 0.2, 0.4, 0.7, -5); for (let i = 0; i < 6; i++) part('sable', tx(e.x) + c * l * i / 6, 0.1, tz(e.y) + s * l * i / 6, c * rnd(0, 2), rnd(0.5, 1.6), s * rnd(0, 2), rnd(0.2, 0.45), rnd(0.5, 1), -7); break; }
       case 'bloque': burst('spark', e.x, e.y, 1.3, 10, 1.5, 4.5, 0, 3, 0.1, 0.3, 0.4, 0.8, -8); break;
-      case 'lance': if (e.q === 'filet') burst('corde', e.x, e.y, 1.6, 6, 0.5, 2, 0, 2, 0.2, 0.4, 0.4, 0.7, -6); else burst('spark', e.x, e.y, 1.7, 5, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); break;
-      case 'tombe': if (e.q === 'filet') { burst('corde', e.x, e.y, 0.6, 14, 0.5, 3, 0.5, 2.5, 0.3, 0.6, 0.4, 0.9, -8); sable(tx(e.x), tz(e.y), 6, 0.8); } else { burst('spark', e.x, e.y, 1, 6, 1, 3, 0, 2, 0.1, 0.3, 0.4, 0.7, -8); sable(tx(e.x), tz(e.y), 4, 0.8); } break;
+      case 'lance': if (areneId === 'bibliotheque') { burst('magic', e.x, e.y, 1.7, 5, 1, 3, 0, 1.5, 0.12, 0.3, 0.4, 0.8, -4); break; }
+        if (e.q === 'filet') burst('corde', e.x, e.y, 1.6, 6, 0.5, 2, 0, 2, 0.2, 0.4, 0.4, 0.7, -6); else burst('spark', e.x, e.y, 1.7, 5, 1, 3, 0, 1, 0.1, 0.25, 0.4, 0.7, -5); break;
+      case 'tombe': if (areneId === 'bibliotheque') { burst('encre', e.x, e.y, 1, 6, 0.8, 3, 0, 2.5, 0.2, 0.45, 0.5, 1, -9); burst('magic', e.x, e.y, 1, e.q === 'mot' ? 4 : 8, 0.8, 3, 0, 2, 0.15, 0.4, 0.4, 0.8, -4); break; }
+        if (e.q === 'filet') { burst('corde', e.x, e.y, 0.6, 14, 0.5, 3, 0.5, 2.5, 0.3, 0.6, 0.4, 0.9, -8); sable(tx(e.x), tz(e.y), 6, 0.8); } else { burst('spark', e.x, e.y, 1, 6, 1, 3, 0, 2, 0.1, 0.3, 0.4, 0.7, -8); sable(tx(e.x), tz(e.y), 4, 0.8); } break;
       case 'filet': burst('corde', e.x, e.y, 1.5, 18, 0.5, 2.5, 0.5, 2.5, 0.3, 0.7, 0.5, 1, -8); ring(e.x, e.y, 30, 0xe8d8a8); { const a = archers.get(e.id); if (a) a.choc = 1; } if (e.id === moi) secousse = Math.max(secousse, 6); break;
       case 'ruade': centaure?.ruer(); for (let i = 0; i < 34; i++) { const q = e.ang + rnd(-0.75, 0.75), v = rnd(3, 10); part('sable', tx(e.x) + Math.cos(e.ang) * 1.6, rnd(0.2, 1.2), tz(e.y) + Math.sin(e.ang) * 1.6, Math.cos(q) * v, rnd(1, 5), Math.sin(q) * v, rnd(0.35, 0.8), rnd(0.8, 1.8), -10); } secousse = Math.max(secousse, 11); break;
       case 'corde': burst('corde', e.x, e.y, 1.6, 30, 1, 5, 1, 5, 0.4, 0.9, 0.6, 1.1, -10); ring(e.x, e.y, 40, 0xffe080); break;
@@ -869,11 +904,39 @@ export function creerRendu(scene3d) {
           for (let i = 0; i < 60; i++) { const d = rnd(0, l), q = rnd(-1, 1), k = i % 3; part(k ? 'sable' : 'stone', x + Math.cos(a) * d - Math.sin(a) * q, rnd(0.1, 0.9), z + Math.sin(a) * d + Math.cos(a) * q, -Math.sin(a) * q * rnd(2, 6), rnd(1.5, k ? 4 : 7), Math.cos(a) * q * rnd(2, 6), rnd(0.4, 1), k ? rnd(1.2, 2.6) : rnd(0.8, 2), k ? -7 : -17); }
           secousse = Math.max(secousse, 15);
         }); break;
+      // Niveau 5. Les pouvoirs copiés frappent comme ceux des joueurs, en violet
+      case 'incante': ring(e.x, e.y, 46, VIOLET); burst('magic', e.x, e.y, 2.6, 14, 0.5, 2, 0.5, 3, 0.3, 0.7, 0.5, 1, 0); break;
+      case 'copie': if (e.p === 'cri_de_guerre' || e.p === 'bouclier_sacre') { ring(e.x, e.y, 150, VIOLET); ring(e.x, e.y, 70, VIOLET); burst('magic', e.x, e.y, 2, 40, 2, 7, 0, 4, 0.4, 0.8, 0.7, 1.3, -2); secousse = Math.max(secousse, 6); }
+        else burst('magic', e.x + Math.cos(e.ang) * 30, e.y + Math.sin(e.ang) * 30, 2, 14, 1, 4, 0, 3, 0.2, 0.5, 0.5, 1, -4); break;
+      case 'page': { const a = archers.get(e.id); if (a) { const p = a.gp.position; for (let i = 0; i < 16; i++) { const k = rnd(0, 0.35); part(i % 3 ? 'magic' : 'page', p.x + (tx(e.x) - p.x) * k, 1.4, p.z + (tz(e.y) - p.z) * k, (tx(e.x) - p.x) * rnd(0.9, 1.5), rnd(0.8, 2.6), (tz(e.y) - p.z) * rnd(0.9, 1.5), rnd(0.4, 0.7), rnd(0.7, 1.3), 0); } ring(p.x * U + W / 2, p.z * U + H / 2, 30, VIOLET); } } break;
+      case 'arrache': burst('page', e.x, e.y, 2.8, 40, 1.5, 6, 1, 6, 0.6, 1.4, 1, 2.2, -5); burst('gold', e.x, e.y, 2.8, 22, 1.5, 5, 0.5, 4, 0.4, 0.8, 0.5, 1, -4); ring(e.x, e.y, 60, 0xffe080); flashes.push({ x: e.x, y: e.y, l: 0.18 }); break;
+      case 'coupe': burst('encre', e.x, e.y, 2.8, 24, 1, 4, 0, 4, 0.3, 0.8, 0.6, 1.3, -10); ring(e.x, e.y, 44, 0xffe080); break;
+      case 'muet': burst('encre', e.x, e.y, 1.7, 26, 0.6, 2.4, 0.5, 3, 0.4, 0.8, 0.6, 1.2, -7); ring(e.x, e.y, 32, VIOLET); if (e.id === moi) secousse = Math.max(secousse, 5); break;
+      case 'repli': burst('page', e.x, e.y, 2, 46, 0.6, 4, 1, 6, 0.6, 1.4, 1, 2, -2); break;
+      case 'retour': burst('page', e.x, e.y, 1.6, 40, 1, 5, 0.5, 5, 0.5, 1.2, 1, 2, -4); burst('magic', e.x, e.y, 1.5, 24, 0.6, 3, 0.5, 4, 0.4, 0.9, 0.7, 1.2, 0); ring(e.x, e.y, 56, VIOLET); secousse = Math.max(secousse, 5); break;
+      case 'gronde': secousse = Math.max(secousse, 5); break;
+      case 'range': for (const q of decors.bibliotheque?.rayons() || []) for (let i = 0; i < 18; i++) { const d = rnd(-q.l / 2, q.l / 2); part(i % 3 ? 'sable' : 'page', q.x + Math.cos(q.a) * d, rnd(0.1, i % 3 ? 0.4 : 2), q.z + Math.sin(q.a) * d, rnd(-3, 3), rnd(0.8, 4), rnd(-3, 3), rnd(0.5, 1.1), rnd(0.9, 2), -6); } secousse = Math.max(secousse, 15); break;
+      case 'fend': burst('magic', e.x, e.y, 2.4, 60, 2, 9, 0.5, 6, 0.4, 0.9, 0.8, 1.7, -8); burst('lumiere', e.x, e.y, 2.4, 30, 2, 8, 0.5, 6, 0.3, 0.8, 0.7, 1.3, -8); ring(e.x, e.y, 90, 0xffe080); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = Math.max(secousse, 12); break;
+      case 'eclair': foudre(e.pts, true); secousse = Math.max(secousse, 5); break;
+      case 'magie': {
+        const x = tx(e.x), z = tz(e.y), R = e.r / U, souffle = () => lueur3d(boulG, encreurs.halo, x, 0.8, z, 0.32, (m, k) => m.scale.setScalar(R * (1 - k * k * 0.75)));
+        if (e.q === 'boule_de_feu' || e.q === 'meteore') { souffle(); burst('magic', e.x, e.y, 0.8, Math.round(e.r * 0.55), 2, e.r / 11, 1, 7, 0.4, 1, 0.8, 1.7, -7); burst('encre', e.x, e.y, 0.5, 18, 2, 7, 2, 7, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, e.r, VIOLET); flashes.push({ x: e.x, y: e.y, l: 0.22 }); secousse = Math.max(secousse, e.q === 'meteore' ? 13 : 7); }
+        else if (e.q === 'fracas' || e.q === 'defi_eclat' || e.q === 'bouclier_sacre') { burst('stone', e.x, e.y, 0.3, 26, 2, 8, 3, 8, 0.6, 1.2, 1, 2.2, -18); burst('magic', e.x, e.y, 0.4, 26, 3, 8, 1, 5, 0.3, 0.6, 0.6, 1.2, -9); ring(e.x, e.y, e.r, VIOLET); if (e.q !== 'fracas') souffle(); secousse = Math.max(secousse, 10); }
+        else if (e.q === 'nova_de_givre') { burst('givre', e.x, e.y, 0.5, 40, 4, 9, 0.2, 3, 0.3, 0.6, 0.7, 1.4, -4); burst('magic', e.x, e.y, 0.5, 34, 3, 9, 0.2, 3, 0.3, 0.6, 0.6, 1.2, -4); ring(e.x, e.y, e.r, VIOLET); ring(e.x, e.y, e.r * 0.6, couleur(0x9ce4ff)); secousse = Math.max(secousse, 5); }
+        else if (e.q === 'defi') { for (let i = 0; i < 46; i++) { const a = rnd(0, 6.283), d = R * rnd(0.6, 1); part('magic', x + Math.cos(a) * d, rnd(0.3, 1.6), z + Math.sin(a) * d, -Math.cos(a) * d * 2.2, 0.4, -Math.sin(a) * d * 2.2, 0.4, rnd(0.8, 1.5), 0); } ring(e.x, e.y, e.r, VIOLET); secousse = Math.max(secousse, 6); }
+        else if (e.q === 'sol_consacre') { ring(e.x, e.y, e.r, VIOLET); burst('magic', e.x, e.y, 0.2, 40, 1, 5, 1, 4, 0.4, 0.9, 0.6, 1.2, -4); }
+        else if (e.q === 'silence' || e.q === 'malediction') { burst('encre', e.x, e.y, 0.3, 34, 1, e.r / 14, 0.5, 4, 0.4, 0.8, 0.8, 1.6, -8); burst('magic', e.x, e.y, 0.4, 14, 1, e.r / 16, 0.5, 3, 0.4, 0.8, 0.5, 1, -2); ring(e.x, e.y, e.r, 0x6a30c0); }
+        else if (e.q === 'pages') { for (let i = 0; i < 46; i++) { const a = rnd(0, 6.283), v = rnd(3, 9); part('page', x, rnd(0.6, 2), z, Math.cos(a) * v, rnd(-0.2, 1.6), Math.sin(a) * v, rnd(0.3, 0.6), rnd(1, 2), -1); } ring(e.x, e.y, e.r, 0xe8dcc0); }
+        else if (e.q === 'rature') { const l = R, c = Math.cos(e.a), s = Math.sin(e.a), n = Math.round(l * 2.4); for (let i = 0; i < n; i++) part(i % 3 ? 'encre' : 'magic', x + c * l * i / n + rnd(-0.6, 0.6), 0.1, z + s * l * i / n + rnd(-0.6, 0.6), rnd(-1, 1), rnd(2, 6), rnd(-1, 1), rnd(0.3, 0.7), rnd(0.8, 1.7), -13); secousse = Math.max(secousse, 5); }
+        else if (e.q === 'rate') burst('magic', e.x, e.y, 3, 14, 0.4, 2, 0.5, 2, 0.2, 0.5, 0.5, 0.9, -4);
+        break;
+      }
       case 'hache': ring(e.x, e.y, e.r, 0xffb060); sable(tx(e.x), tz(e.y), 16, 1.4); secousse = Math.max(secousse, 7); break;
       case 'elance': sable(tx(e.x), tz(e.y), 26, 1.9); ring(e.x, e.y, 44, 0xffd090); secousse = Math.max(secousse, 8); break;
       case 'derape': for (let i = 0; i < 28; i++) { const q = e.ang + rnd(-0.7, 0.7), v = rnd(2, 8); part('sable', tx(e.x) + rnd(-0.8, 0.8), 0.15, tz(e.y) + rnd(-0.8, 0.8), Math.cos(q) * v, rnd(1, 4), Math.sin(q) * v, rnd(0.4, 0.8), rnd(0.8, 1.8), -9); } secousse = Math.max(secousse, 6); break;
       case 'furie': if (areneId === 'amphitheatre') { decors.amphitheatre.acclamer(2.5); sable(tx(e.x), tz(e.y), 50, 2.4);      // une explosion de feu, et une onde qui traverse toute la piste
           burst('feu', e.x, e.y, 1.5, 45, 3, 12, 2, 11, 0.6, 1.4, 1.3, 2.6, -8); lueur3d(boulG, souffleM, tx(e.x), 1.2, tz(e.y), 0.45, (m, k) => m.scale.setScalar(6 * (1 - k * k * 0.75))); flashes.push({ x: e.x, y: e.y, l: 0.35 }); ring(e.x, e.y, 420, 0xff5a20); }
+        if (areneId === 'bibliotheque') { burst('page', e.x, e.y, 2, 90, 2, 10, 2, 9, 0.8, 1.8, 1.2, 2.4, -4); ring(e.x, e.y, 420, VIOLET); }
         if (areneId === 'crypte') burst('eau', e.x, e.y, 0.4, 70, 2, 9, 3, 11, 0.6, 1.3, 0.8, 1.8, -15);
         burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
       case 'bond': burst('stone', e.x, e.y, 0.2, 30, 2, 7, 1, 6, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 60, 0xc0b8d0); secousse = Math.max(secousse, 8); break;
@@ -881,6 +944,7 @@ export function creerRendu(scene3d) {
       case 'etale': burst(e.q === 'poison' ? 'poison' : 'soie', e.x, e.y, 0.4, 46, 3, 11, 1, 4, 0.4, 0.8, 0.7, 1.4, -8); ring(e.x, e.y, e.r * 0.62, e.q === 'poison' ? VERT_POISON : 0xb8b6cc); break;
       case 'bossdie': if (areneId === 'crypte') { burst('sang', e.x, e.y, 1.8, 90, 1, 9, 1, 9, 0.8, 1.8, 0.8, 1.7, -10); burst('encre', e.x, e.y, 1.2, 60, 1, 8, 1, 6, 0.8, 1.6, 0.8, 1.8, -8); }
         if (areneId === 'amphitheatre') { burst('blood', e.x, e.y, 1.8, 70, 1, 7, 1, 8, 0.8, 1.6, 0.7, 1.5, -10); sable(tx(e.x), tz(e.y), 50, 2.2); decors.amphitheatre.acclamer(2.2); }
+        if (areneId === 'bibliotheque') { burst('page', e.x, e.y, 2, 150, 1, 9, 1, 10, 1, 2.4, 1.2, 2.6, -3); burst('encre', e.x, e.y, 1.4, 60, 1, 7, 1, 7, 0.8, 1.6, 0.8, 1.7, -9); }
         if (areneId === 'nid') burst('ichor', e.x, e.y, 1.8, 120, 1, 9, 1, 9, 0.8, 1.8, 0.7, 1.5, -10);   // puis comme les autres morts
 
       case 'pdie': burst('ember', e.x, e.y, 1.5, 140, 1, 8, 1, 8, 0.8, 1.8, 0.5, 1.1, -3); flashes.push({ x: e.x, y: e.y, l: 0.6 }); break;
@@ -921,6 +985,7 @@ export function creerRendu(scene3d) {
     if (GD === null && pret.gardien) preparerGardien();
     choisirArene(E.ar || 'arene_ep1');
     if (areneId === 'amphitheatre') decors.amphitheatre.colonnesBrisees(E.ca || 0, premier);
+    if (areneId === 'bibliotheque') { decors.bibliotheque.ranger(E.ca || 0, premier); decors.bibliotheque.trembler(E.b && (E.b.st === 'range' || E.b.st === 'cri')); }
     if (arcGarde) arcGarde.visible = false;
     const D = DECORS[areneId], eau = E.ea ? E.ea.n : 0, surface = eauY(eau);      // surface de l'eau (niveau 3)
     const me = E.j.find(j => j.id === moi) || E.j[0];
@@ -935,6 +1000,7 @@ export function creerRendu(scene3d) {
         large = 1;
         if (E.b && !(E.b.d > 0)) { visee = Math.max(pz - 5, Math.min(pz + 3.5, visee + (tz(E.b.y) - visee) * 0.4)); vers = Math.max(-4, Math.min(4, (tx(E.b.x) - px) * 0.22)); large = 1.7; }
       }
+      if (areneId === 'bibliotheque') { large = 1; visee = Math.min(visee, 7.5); if (E.b && !(E.b.d > 0) && E.b.st !== 'absent') { visee = Math.max(pz - 7, Math.min(pz + 3.5, visee + (tz(E.b.y) - 0.8 - visee) * 0.55)); vers = Math.max(-3, Math.min(3, (tx(E.b.x) - px) * 0.16)); } }
       recul += (large - recul) * Math.min(1, dt * 1.5);
       if (premier) { cx = px * 0.55; cz = visee; premier = false; }
       cx += (px * 0.55 + vers - cx) * Math.min(1, dt * 4); cz += (visee - cz) * Math.min(1, dt * 4);
@@ -952,6 +1018,7 @@ export function creerRendu(scene3d) {
     if (D) { torches.forEach((q, i) => lueur(q.L, i, Math.sin(t * (1.3 + (furie > 0.5 ? 2 : 0)) + i * 2))); decors[areneId].maj(t, furie, eau); }
     if (areneId === 'crypte') { if (Math.random() < dt * 7) part('eau', cx + rnd(-13, 13), 8, cz + rnd(-8, 8), 0, -4, 0, 1.2, 0.35, -9); }
     else if (areneId === 'amphitheatre') { if (Math.random() < dt * 6) part('sable', cx + rnd(-14, 14), rnd(0.2, 3), cz + rnd(-8, 8), rnd(0.8, 1.8), rnd(-0.1, 0.3), rnd(-0.2, 0.2), rnd(1.2, 2.4), 0.22, 0); }
+    else if (areneId === 'bibliotheque') { if (Math.random() < dt * (4 + furie * 7)) part(Math.random() < 0.4 ? 'page' : 'magic', cx + rnd(-14, 14), rnd(0.4, 6), cz + rnd(-9, 9), rnd(-0.5, 0.5), rnd(-0.35, 0.3), rnd(-0.4, 0.4), rnd(1.6, 3.2), rnd(0.25, 0.6), 0); }
     else if (D) { if (Math.random() < dt * 5) part('soie', cx + rnd(-13, 13), rnd(1, 7), cz + rnd(-8, 8), rnd(-0.2, 0.2), -0.25, rnd(-0.2, 0.2), rnd(2, 4), 0.22, 0); }
     else torches.forEach(q => { q.L.intensity = 2.1 + Math.sin(t * 13 + q.i * 3) * 0.3 + Math.sin(t * 31 + q.i) * 0.15; q.f.scale.set(1, 1 + Math.sin(t * 20 + q.i) * 0.25, 1); if (Math.random() < dt * 4) part('ember', q.x + rnd(-0.1, 0.1), 3.1, q.z + rnd(-0.1, 0.1), rnd(-0.2, 0.2), rnd(0.8, 1.6), rnd(-0.2, 0.2) + 0.3, rnd(0.8, 1.6), 0.35, 0.4); });
 
@@ -987,6 +1054,7 @@ export function creerRendu(scene3d) {
       else if (a.traine) { a.traine = false; a.corps.rotation.set(0, -ang + a.toupie, 0); a.corps.position.set(0, 0, 0); a.relev.position.y = 0.06; }
       else if (j.pr) { a.choc = Math.max(0, a.choc - dt * 4); a.corps.rotation.z = Math.sin(t * 38) * (0.05 + 0.12 * a.choc); a.relev.position.y = 0.06 - ys; } else if (a.corps.rotation.z) { a.corps.rotation.z = 0; a.relev.position.y = 0.06; }
       if (j.en > 0 && j.e === 'ok' && Math.random() < dt * 16) part('encre', px + rnd(-0.35, 0.35), rnd(1.4, 2), pz + rnd(-0.35, 0.35), 0, -0.5, 0, 0.5, rnd(0.5, 0.9), -6);      // aveuglé par l'encre
+      if (j.si > 0 && j.e === 'ok' && Math.random() < dt * 14) part('encre', px + rnd(-0.3, 0.3), rnd(1.9, 2.5), pz + rnd(-0.3, 0.3), 0, rnd(-0.6, 0.6), 0, 0.5, rnd(0.6, 1), 0);      // réduit au silence
       if (areneId === 'crypte' && j.mv && surface - ys > 0.08 && Math.random() < dt * 14) part('eau', px + rnd(-0.4, 0.4), surface + 0.05, pz + rnd(-0.4, 0.4), rnd(-0.8, 0.8), rnd(0.8, 2.2), rnd(-0.8, 0.8), 0.35, rnd(0.4, 0.7), -9);
       if (a.mixer) {
         const base = j.mv ? 'Walk' : 'Idle', ts = j.mv ? 1.3 : 1;
@@ -1029,7 +1097,8 @@ export function creerRendu(scene3d) {
         let o = petites.get(m.id);
         if (!o) { o = creerPetite(m.k); sc.add(o.gp); petites.set(m.id, o); }
         if (m.k === 'venimeuse' && Math.random() < dt * 9) part('poison', tx(m.x) + rnd(-0.3, 0.3), 0.7, tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.5, 1.2), 0, rnd(0.4, 0.8), 0.5, 0.4);
-        if (GLADIATEURS.includes(m.k)) majGladiateur(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
+        if (GRIMOIRES.includes(m.k)) { majGrimoire(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); if (m.ge && Math.random() < dt * 40) part('magic', tx(m.x) + Math.cos(m.f) * 0.8 + rnd(-0.5, 0.5), 1.9 + rnd(-0.5, 0.5), tz(m.y) + Math.sin(m.f) * 0.8 + rnd(-0.5, 0.5), 0, 0, 0, 0.25, rnd(0.5, 0.9), 0); }
+        else if (GLADIATEURS.includes(m.k)) majGladiateur(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
         else if (m.k === 'noye') { const ys = hautSol(m.x, m.y); majNoye(o, dt * (m.ra || 1), m, tx(m.x), ys, tz(m.y), surface - ys); if (surface - ys > 0.08 && Math.random() < dt * 5) part('eau', tx(m.x) + rnd(-0.4, 0.4), surface + 0.05, tz(m.y) + rnd(-0.4, 0.4), 0, rnd(0.6, 1.6), 0, 0.35, rnd(0.4, 0.7), -8); }
         else majPetite(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
         o.peau.emissive.setHex(m.hu ? 0x808080 : m.ra ? 0x4a2a80 : m.le ? 0x204060 : 0);
@@ -1063,7 +1132,8 @@ export function creerRendu(scene3d) {
     for (const id of [...petites.keys()]) if (!vm.has(id)) faireTomber(id);
     for (let i = mortes.length - 1; i >= 0; i--) {
       const c = mortes[i]; c.t += dt;
-      if (GLADIATEURS.includes(c.o.k)) majGladiateurMort(c.o, dt, c.x, c.z, c.f, c.t);
+      if (GRIMOIRES.includes(c.o.k)) majGrimoireMort(c.o, dt, c.x, c.z, c.f, c.t);
+      else if (GLADIATEURS.includes(c.o.k)) majGladiateurMort(c.o, dt, c.x, c.z, c.f, c.t);
       else if (c.o.k === 'noye') majNoyeMort(c.o, dt, c.x, hautSol(c.x * U + W / 2, c.z * U + H / 2), c.z, c.f, c.t); else majMorte(c.o, dt, c.x, c.z, c.f, c.t);
       if (c.t > 1.6) c.o.gp.position.y -= (c.t - 1.6) * 0.9;
       if (c.t > 2.2) { sc.remove(c.o.gp); c.o.liberer(); mortes.splice(i, 1); }
@@ -1073,8 +1143,8 @@ export function creerRendu(scene3d) {
     if (E.b && E.b.fe && !(E.b.d > 0) && E.b.z < 30 && Math.random() < dt * 30) part('feu', tx(E.b.x) + rnd(-1.4, 1.4), rnd(0.8, 3.4), tz(E.b.y) + rnd(-1.4, 1.4), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     if (E.b && E.b.sa && !(E.b.d > 0) && Math.random() < dt * 26) part('lumiere', tx(E.b.x) + rnd(-1.5, 1.5), rnd(0.3, 2.6), tz(E.b.y) + rnd(-1.5, 1.5), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     if (E.b && !(E.b.d > 0) && E.b.z < 30) fige(E.b, dt, 40, 1.8, 3.4);
-    const estM = !!E.b && E.b.k === 'matriarche', estP = !!E.b && E.b.k === 'pieuvre', estC = !!E.b && E.b.k === 'centaure';
-    const b = estM || estP || estC ? null : E.b;
+    const estM = !!E.b && E.b.k === 'matriarche', estP = !!E.b && E.b.k === 'pieuvre', estC = !!E.b && E.b.k === 'centaure', estA = !!E.b && E.b.k === 'archiviste';
+    const b = estM || estP || estC || estA ? null : E.b;
     Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
     let tele = null, piste = false;
     if (b) {
@@ -1129,6 +1199,9 @@ export function creerRendu(scene3d) {
     if (trace) trace.visible = false;
     if (eclat) eclat.visible = false;
     if (estC) imageCentaure(t, dt, E.b, E, moi);
+    if (archiviste && !estA) { archiviste.gp.visible = false; for (const q of archiviste.fil) q.visible = false; }
+    if (faux) faux.visible = false;
+    if (estA) imageArchiviste(t, dt, E.b, E, ordre);
     nuage(E.nu || [], t);
     imageTentacules(t, dt, E, surface);
     imageTraits(t, dt, E);
@@ -1162,22 +1235,23 @@ export function creerRendu(scene3d) {
     for (const z of E.z) {
       vz.add(z.id);
       if (z.k === 's') {
-        const o = solConsacre(z), R = z.r / U, u = o.userData; u.t += dt;
+        const o = solConsacre(z), R = z.r / U, u = o.userData; if (z.d > 0) { o.visible = false; continue; } o.visible = true; u.t += dt;
         const ouvre = Math.min(1, u.t / 0.25), fin = Math.min(1, z.t / 0.6);
         o.scale.set(R * ouvre, 1, R * ouvre);
         for (const m of u.m) m.material.opacity = m.userData.op * fin * (0.9 + 0.1 * Math.sin(t * 3));
-        if (Math.random() < dt * 30) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * R; part('lumiere', o.position.x + Math.cos(a) * d, 0.1, o.position.z + Math.sin(a) * d, 0, rnd(0.8, 2), 0, rnd(0.6, 1.2), rnd(0.4, 0.8), 0.2); }
+        if (Math.random() < dt * 30) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * R; part(z.mal ? 'magic' : 'lumiere', o.position.x + Math.cos(a) * d, 0.1, o.position.z + Math.sin(a) * d, 0, rnd(0.8, 2), 0, rnd(0.6, 1.2), rnd(0.4, 0.8), 0.2); }
         continue;
       }
       if (z.k === 'm') {
         const o = meteore(z), R = z.r / U; o.d = Math.max(0, Math.min(o.d - dt, z.d + 0.05));      // chute continue entre deux états reçus
         const k = Math.min(1, o.d / (z.dt || 1));
         o.bord.scale.setScalar(R); o.fond.scale.setScalar(Math.max(0.01, R * (1 - k)));
+        if (z.mal) { o.roche.children[1].scale.setScalar(1.12); o.roche.children[1].material = halosMal; }
         o.roche.position.set(tx(z.x) - MET_X * k, 0.6 + MET_H * k, tz(z.y)); o.roche.children[0].rotation.set(t * 6, t * 4, 0);
-        if (Math.random() < dt * 90) part('feu', o.roche.position.x + rnd(-0.6, 0.6), o.roche.position.y + rnd(0, 1), o.roche.position.z + rnd(-0.6, 0.6), rnd(-1, 1), rnd(0, 2), rnd(-1, 1), rnd(0.3, 0.7), rnd(0.8, 1.6), 0);
+        if (Math.random() < dt * 90) part(z.mal ? 'magic' : 'feu', o.roche.position.x + rnd(-0.6, 0.6), o.roche.position.y + rnd(0, 1), o.roche.position.z + rnd(-0.6, 0.6), rnd(-1, 1), rnd(0, 2), rnd(-1, 1), rnd(0.3, 0.7), rnd(0.8, 1.6), 0);
         continue;
       }
-      const o = zone(z.id); o.position.set(tx(z.x), 0.06, tz(z.y)); o.scale.setScalar(z.r / U);
+      const o = zone(z.id, z.mal); if (z.mal) { o.visible = z.d <= 0; if (z.d <= 0 && Math.random() < dt * 30) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * z.r; part('magic', tx(z.x + Math.cos(a) * d), 6, tz(z.y + Math.sin(a) * d), 0, -22, 0, 0.3, 0.8, 0); } } o.position.set(tx(z.x), 0.06, tz(z.y)); o.scale.setScalar(z.r / U);
       o.material.opacity = z.d > 0 ? 0.4 + 0.4 * Math.sin(t * 20) : 0.85;
       if (z.d <= 0 && Math.random() < dt * 40) { const a = rnd(0, 6.283), rr = Math.sqrt(Math.random()) * z.r; part('spark', tx(z.x + Math.cos(a) * rr), 6, tz(z.y + Math.sin(a) * rr), 0, -22, 0, 0.3, 0.5, 0); }
     }
@@ -1307,6 +1381,30 @@ export function creerRendu(scene3d) {
     }
   }
   let chute = 0, arcGarde = null;
+  // Archiviste : posture, livre et pages (archiviste.js), traînée du tourbillon copié, pages qui volent quand il se replie
+  function imageArchiviste(t, dt, b, E, ordre) {
+    if (!archiviste) { archiviste = creerArchiviste(); sc.add(archiviste.gp, ...archiviste.fil); }
+    const V = archiviste, mort = b.d > 0, x = tx(b.x), z = tz(b.y), av = Math.min(1, Math.max(0, 1 - b.tm / (b.td > 0 ? b.td : 1))), lu = b.lu && E.j.find(j => j.id === b.lu);
+    const teinte = id => COULEURS[Math.max(0, ordre.indexOf(id)) % COULEURS.length];
+    V.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, av, furie, teinte, lu && !mort ? { x: tx(lu.x), z: tz(lu.y) } : null);
+    V.gp.visible = b.st !== 'absent' && (!mort || b.d > 0.15);
+    V.peau.emissive.setHex(b.hu ? 0x503048 : b.ra && !mort ? 0x4a2a80 : b.le ? 0x203860 : 0);
+    if (!mort && !b.hu && !b.ra) V.peau.emissive.r += furie * (0.06 + 0.03 * Math.sin(t * 6)) + (b.cr ? 0.12 : 0);
+    bL.position.set(x + Math.cos(b.f) * 1.5, 4.2, z + Math.sin(b.f) * 1.5); bL.intensity = mort || b.st === 'absent' ? 0 : 1.3 + (b.st === 'incante' ? 1.1 + 0.3 * Math.sin(t * 16) : 0) + furie * 0.6; bL.color.setHex(0xa870ff).lerp(ROUGE, furie * 0.35);
+    if (mort) { if (Math.random() < dt * 40) part('page', x + rnd(-1, 1), rnd(0.3, 2), z + rnd(-1, 1), rnd(-1.5, 1.5), rnd(1, 4), rnd(-1.5, 1.5), rnd(0.6, 1.4), rnd(0.8, 1.7), -1); return; }
+    if (Math.random() < dt * 9) part('encre', x + rnd(-0.8, 0.8), 0.7, z + rnd(-0.8, 0.8), 0, -0.6, 0, 0.6, rnd(0.6, 1.1), -5);      // sa robe goutte
+    if (b.cr && Math.random() < dt * 34) part('red', x + rnd(-1.2, 1.2), rnd(0.6, 3), z + rnd(-1.2, 1.2), 0, rnd(1.5, 3), 0, rnd(0.3, 0.7), rnd(0.6, 1.2), 0.5);
+    if (b.st === 'incante' && Math.random() < dt * 50) { const a = rnd(0, 6.283); part('magic', x + Math.cos(a) * 2, rnd(0.3, 3), z + Math.sin(a) * 2, -Math.cos(a) * 3, rnd(0.5, 2), -Math.sin(a) * 3, 0.5, rnd(0.6, 1.1), 0); }
+    if (b.st === 'repli' && Math.random() < dt * 90 || b.st === 'entree' && Math.random() < dt * 60) { const a = t * 11 + rnd(0, 1.2), r = rnd(0.5, 1.8); part('page', x + Math.cos(a) * r, rnd(0.2, 3), z + Math.sin(a) * r, -Math.sin(a) * 5, rnd(0.5, 3), Math.cos(a) * 5, 0.5, rnd(1, 1.8), 0); }
+    if ((b.st === 'rate' || b.st === 'sonne') && Math.random() < dt * 40) { const q = t * 7 + (Math.random() * 3 | 0) * 2.094; part('gold', x + Math.cos(q) * 1.1, 4.7, z + Math.sin(q) * 1.1, 0, 0, 0, 0.35, 0.9, 0); }
+    if (b.st === 'charge') { secousse = Math.max(secousse, 4); if (Math.random() < dt * 90) part('page', x + rnd(-1, 1), rnd(0.2, 2.2), z + rnd(-1, 1), -Math.cos(b.f) * rnd(1, 5), rnd(0, 2), -Math.sin(b.f) * rnd(1, 5), rnd(0.4, 0.8), rnd(0.8, 1.5), -2); }
+    if (b.st === 'tourne') {      // cercle réellement balayé, d'après la zone envoyée par le serveur
+      const q = annonces.get('b0'), R = q ? q.userData.anneau.scale.x : 5;
+      if (!faux) { faux = arcLumiere(secteur(100, 5.2, 1)); faux.material.color.setHex(0xb070ff); sc.add(faux); }
+      faux.visible = true; faux.material.opacity = 0.38; faux.position.set(x, 1.3, z); faux.scale.setScalar(R / 5); faux.rotation.y = -t * 17;
+      if (Math.random() < dt * 70) { const a = rnd(0, 6.283); part(Math.random() < 0.5 ? 'page' : 'magic', x + Math.cos(a) * R * 0.8, rnd(0.3, 1.6), z + Math.sin(a) * R * 0.8, -Math.sin(a) * 6, rnd(0, 2), Math.cos(a) * 6, 0.4, rnd(0.7, 1.4), -2); }
+    }
+  }
   // Projectiles du niveau 4 et zones annoncées
   function imageTraits(t, dt, E) {
     const vz = new Set(), va = new Set();
@@ -1315,6 +1413,13 @@ export function creerRendu(scene3d) {
     for (const a of E.tr || []) {
       va.add(a.id); const o = trait(a); o.rotation.y = -a.a;
       if (a.k === 'lasso') continue;
+      if (areneId === 'bibliotheque') {
+        o.position.set(tx(a.x), 1.3, tz(a.y));
+        if (o.userData.pivot) o.userData.pivot.rotation.y = t * 17;
+        if (a.k === 'mot') o.children[0].rotation.x = t * 9;
+        if (Math.random() < dt * (a.k === 'mot' ? 22 : 55)) part(Math.random() < 0.4 ? 'encre' : 'magic', o.position.x + rnd(-0.2, 0.2), 1.3 + rnd(-0.2, 0.2), o.position.z + rnd(-0.2, 0.2), rnd(-0.4, 0.4), rnd(-0.2, 0.6), rnd(-0.4, 0.4), rnd(0.2, 0.4), rnd(0.4, 0.9), -1);
+        continue;
+      }
       if (a.k === 'hache') { o.position.set(tx(a.x), 1.35, tz(a.y)); o.rotation.y = -t * 21; if (Math.random() < dt * 50) sable(o.position.x, o.position.z, 1, 1); continue; }
       if (a.k === 'filet') { o.position.set(tx(a.x), 1.5, tz(a.y)); o.userData.t = (o.userData.t || 0) + dt; o.children[0].rotation.y = t * 9; o.scale.setScalar(Math.min(1.15, 0.35 + o.userData.t * 2.6)); }
       else { o.position.set(tx(a.x), 1.35, tz(a.y)); if (Math.random() < dt * 40) part('spark', o.position.x, 1.35, o.position.z, rnd(-0.4, 0.4), rnd(-0.2, 0.6), rnd(-0.4, 0.4), 0.25, 0.5, -2); }

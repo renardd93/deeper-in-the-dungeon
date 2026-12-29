@@ -341,7 +341,7 @@ function echantillonner() {
     // Charge du barbare : prédite comme la roulade, sinon elle partirait avec un temps de retard
     etat.cdCharge -= DT;
     const iC = etat.perso.pv.indexOf('charge'), pc = POUVOIRS.charge;
-    if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co) { e.charge = pc; etat.cdCharge = 0.6; }
+    if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co && !(p.si > 0)) { e.charge = pc; etat.cdCharge = 0.6; }
     const x0 = p.x, y0 = p.y; p.evRoll = 0;
     predire(p, e, srv.ar, srv.ca);
     if (p.evRoll && etat.stats.teleport) rendu.teleport(x0, y0, p.x, p.y);
@@ -359,7 +359,7 @@ function echantillonner() {
 
 // ---------- instantanés : prédiction + interpolation ----------
 // Un pas de prédiction, dans le même ordre que le serveur : les ralentissements et l'immobilisation s'écoulent d'abord
-function predire(p, e, ar, ca) { p.lent -= DT; p.imm -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar, ca)); if (e.charge && demarrerCharge(p, e.aim, e.charge.duree, e.charge.vitesse)) { p.res -= e.charge.cout; p.resD = 0.6; } }
+function predire(p, e, ar, ca) { p.lent -= DT; p.imm -= DT; p.si -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar, ca)); if (e.charge && demarrerCharge(p, e.aim, e.charge.duree, e.charge.vitesse)) { p.res -= e.charge.cout; p.resD = 0.6; } }
 
 function instantane(s) {
   const premier = !etat.dernier;
@@ -386,7 +386,7 @@ function instantane(s) {
   const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
-  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, si: j.si || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv };
   if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar, s.ca);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
@@ -417,8 +417,8 @@ function etatAffiche(rt) {
   const vol = av => b => { const a = av.get(b.id); return a ? { ...b, v: lerp(a.v, b.v, k) } : b; };
   const o = (s1.o || []).map(vol(o0)), n = (s1.n || []).map(vol(n0));
   let b = s1.b;
-  // En quittant le plafond, la Matriarche change de place d'un coup : on n'interpole pas ce passage
-  if (b && s0.b && s0.b.st !== 'plafond') b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
+  // En quittant le plafond, la Matriarche change de place d'un coup, comme l'Archiviste qui réapparaît : on n'interpole pas ce passage
+  if (b && s0.b && s0.b.st !== 'plafond' && s0.b.st !== 'absent') b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
   // Niveau 3 : niveau de l'eau, tentacules et boules d'encre
   const te0 = parId(s0.te || []), en0 = parId(s0.en || []);
   const te = (s1.te || []).map(b => { const a = te0.get(b.id); return a && a.st === b.st ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), t: lerp(a.t, b.t, k) } : b; });
@@ -442,6 +442,24 @@ function montrerParade(e) {
   rejouer(el, 'vu'); rejouer($('moi'), 'parfait');
 }
 const noms = new Map();
+const teinte = id => '#' + COULEURS[Math.max(0, etat.ordre.indexOf(id)) % 4].toString(16).padStart(6, '0');
+// Archiviste : les pages de son livre sous sa barre de vie, et au-dessus de lui le nom du pouvoir qu'il lance
+let nomSort = null;
+function majLivre(s, E) {
+  const b = s.b?.k === 'archiviste' && !(s.b.d > 0) ? s.b : null, box = $('livre');
+  box.hidden = !b;
+  const li = b?.li || [], cle = li.join('|') + '>' + (b?.so || '');
+  if (b && box.dataset.cle !== cle) {
+    box.dataset.cle = cle; box.innerHTML = '';
+    for (const [p, de] of li) { const d = document.createElement('span'); d.textContent = POUVOIRS[p].nom; d.style.setProperty('--c', teinte(de)); d.classList.toggle('actif', p === b.so); box.append(d); }
+  }
+  const q = b?.so && li.find(q => q[0] === b.so);
+  if (nomSort) nomSort.hidden = !q;
+  if (!q || !E.b) return;
+  if (!nomSort) { nomSort = document.createElement('span'); nomSort.className = 'sort'; $('noms').append(nomSort); }
+  const p = rendu.versEcran(E.b.x, E.b.y, 7.4);
+  nomSort.textContent = POUVOIRS[q[0]].nom; nomSort.style.color = teinte(q[1]); nomSort.style.left = p.x + 'px'; nomSort.style.top = Math.max(24, p.y) + 'px';
+}
 function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);
   const P = etat.perso;
@@ -473,7 +491,8 @@ function majHud(E, s) {
     }
     const rouladeEl = box.querySelector('.roulade');
     if (rouladeEl) rouladeEl.querySelector('.cd').style.height = Math.min(100, Math.max(0, (etat.pred?.rollCd || 0) / recharge * 100)) + '%';
-    [...box.querySelectorAll('.slot:not(.roulade)')].forEach((d, i) => { const c = P.cd[i] || 0, tot = P.pvc[i] || 1; d.querySelector('.cd').style.height = (c / tot * 100) + '%'; });
+    box.classList.toggle('muet', me?.si > 0 && me.e === 'ok');
+    [...box.querySelectorAll('.slot:not(.roulade)')].forEach((d, i) => { if (me?.si > 0) d.dataset.muet = Math.ceil(me.si); const c = P.cd[i] || 0, tot = P.pvc[i] || 1; d.querySelector('.cd').style.height = (c / tot * 100) + '%'; });
     const inv = $('inventaire'), cleI = JSON.stringify(P.inv);
     if (inv.dataset.cle !== cleI) {
       inv.dataset.cle = cleI; inv.innerHTML = '';
@@ -492,11 +511,12 @@ function majHud(E, s) {
   $('boss').classList.toggle('furie', furie); $('furie').classList.toggle('actif', furie);
   if ($('boss-nom').textContent !== nomBoss) $('boss-nom').textContent = nomBoss;
   if (s.b) $('boss-pv').style.width = (s.b.hp / s.b.hm * 100) + '%';
+  majLivre(s, E);
   // Alliés
   const al = $('allies');
   const autres = s.j.filter(j => j.id !== etat.moi);
   const inscrit = id => etat.salon?.joueurs.find(x => x.id === id), nomDe = id => inscrit(id)?.nom || '?';
-  const couleur = id => '#' + COULEURS[Math.max(0, etat.ordre.indexOf(id)) % 4].toString(16).padStart(6, '0');
+  const couleur = teinte;
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
@@ -531,6 +551,10 @@ function majHud(E, s) {
     else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;
     else if (s.b?.ga && !(s.b.d > 0)) aide = 'Un mirmillon couvre le centaure de son bouclier ! Passe de l\'autre côté.';
     else if (s.ea?.st === 'monte') aide = 'L\'eau monte ! Rejoins un îlot éclairé.';
+    else if (s.b?.lu === etat.moi && s.b.lu) aide = 'L\'Archiviste te lit ! Passe derrière un rayonnage pour casser le fil.';
+    else if (me.si > 0) aide = 'Réduit au silence ! Plus de pouvoirs, mais tu peux attaquer et esquiver.';
+    else if (s.b?.bo && !(s.b.d > 0)) aide = 'Brise son bouclier avant qu\'il n\'éclate !';
+    else if (s.b?.k === 'archiviste' && ['range', 'cri'].includes(s.b.st)) aide = 'Les rayonnages vont bouger ! Écarte-toi des emplacements marqués.';
   }
   // Encre de l'Engloutisseuse : l'écran se couvre, sauf un petit cercle autour de soi, puis s'éclaircit
   const encre = me && me.e === 'ok' ? Math.min(1, (me.en || 0) / 1.2) : 0;
