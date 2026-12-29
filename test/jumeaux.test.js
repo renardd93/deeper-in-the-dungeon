@@ -123,7 +123,7 @@ test('taille : elle fauche tout autour, sauf contre son flanc ouvert', () => {
 test('billot : la lame touche tout droit, puis reste coincée dans le sol', () => {
   const { P, A, j } = combat({ x: 380, y: 440 });
   seul(P, A, 'leve', 0.05, 380, 440); agir(P, 3);
-  assert.ok(j.hp <= j.st.pvMax - G.billot.degats * 0.9); assert.equal(A.st, 'plante'); assert.ok(A.tm > 1.5);
+  assert.ok(j.hp <= j.st.pvMax - G.billot.degats * 0.9); assert.equal(A.st, 'plante'); assert.ok(A.tm > G.billot.coince - 0.2);
   const x = A.x; agir(P, 20); assert.equal(A.x, x);
 });
 
