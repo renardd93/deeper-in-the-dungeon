@@ -166,7 +166,7 @@ function dangers(P) {
       const cle = 'b' + f.frere + ' ' + f.st, t = f.tm;
       if (f.st === 'marche') zone(cle, 0, 0.4, g.degatsContact * f.mult, (x, y, t) => f.r + 6 + JOUEUR + g[f.nom].vitesse * t - hyp(x - f.x, y - f.y), { su: true });
       else if (f.st === 'arme') zone(cle, t, t, g.taille.degats * f.mult, secteur(f.x, f.y, f.face + f.cote * g.taille.decale, g.taille.rayon, g.taille.angle));
-      else if (f.st === 'leve') zone(cle, t, t, g.billot.degats * f.mult, couloir(f.x, f.y, f.face, g.billot.longueur, g.billot.largeur / 2));
+      else if (f.st === 'leve') zone(cle, t, t, (f.plat ? g.harpon.servi.degats : g.billot.degats) * f.mult, couloir(f.x, f.y, f.face, g.billot.longueur, g.billot.largeur / 2));
       else if (f.st === 'vise') course(cle, f.x, f.y, f.face, distanceLibre(f.x, f.y, f.face, 0, P.arene), g.harpon.trait.rayon, t, g.harpon.trait.vitesse, 42 * f.mult);
       else if (f.st === 'amorce' || f.st === 'moulinet') zone('b1 moulinet', f.st === 'amorce' ? t : 0, f.st === 'amorce' ? t + 0.7 : Math.min(1, t), g.moulinet.degats * f.mult, (x, y) => g.moulinet.bout + JOUEUR - Math.abs(hyp(x - f.x, y - f.y) - g.moulinet.rayon));
       else if (f.st === 'fleau') zone(cle + f.coups, t, t, g.survivant.fleau.degats * f.mult, cercle(f.but.x, f.but.y, g.survivant.fleau.rayon));
@@ -341,11 +341,11 @@ function seDeplacer(P, j, ia, l, but) {
 
 // ---------- cibles ----------
 const vivants = b => b.freres.filter(f => !f.genoux && !f.mort);
-/** Jumeaux : pour finir ensemble, on frappe le mieux portant, et on se retient sur celui qui va tomber trop tôt */
+/** Jumeaux : pour finir ensemble, on frappe le mieux portant, et on se retient sur celui qui va tomber trop tôt ; pas la peine d'insister sur une plaie couverte */
 function avanceDe(P, f) {
   const autre = P.boss.freres[1 - f.frere];
   if (autre.genoux || autre.mort) return 0;
-  return cl((autre.hp - f.hp) / f.max * 900, -140, 260);
+  return cl((autre.hp - f.hp) / f.max * 900, -140, 260) + (f.couvert > 0.6 ? 220 : 0);
 }
 /** Où se mettre pour frapper un jumeau dans sa plaie, à la distance l */
 function devantFlanc(P, j, f, l) {
@@ -361,7 +361,8 @@ function choisirCible(P, j, ia) {
   for (const a of P.joueursActifs()) {
     const q = a.prise, bonus = a === j ? -900 : a.bot ? -350 : -450;
     if (a.cocon && a !== j) ajouter('k' + a.id, { x: a.x, y: a.y, r: a.r + 4 }, bonus, { urgent: true, ami: a.id });
-    if (!q || q.par === 'croc') continue;      // harponné par un jumeau : personne n'y peut rien, sauf lui
+    if (q && q.par === 'croc' && a !== j && q.o.servi) { const f = P.boss.freres[1]; ajouter('b1', f, a.bot ? -250 : -350, { urgent: true, boss: true, o: f }); }      // harpon servi : frapper Croc le fait lâcher
+    if (!q || q.par === 'croc') continue;      // sinon, un harponné ne compte que sur lui-même
     // La corde du centaure file avec lui : de loin, on vise son milieu en anticipant, à l'écart du joueur traîné
     const o = q.par === 'noye' ? q.o : q.par !== 'corde' ? { ...pointProche(q.o, j.x, j.y) } : corps ? pointCorde(P, j.x, j.y, j.id)
       : a !== j && { x: (P.boss.x + a.x) / 2, y: (P.boss.y + a.y) / 2, r: 8, suivi: P.boss.suivi };
@@ -471,7 +472,7 @@ function consommable(P, j) {
 // ---------- décision ----------
 // Distances de combat au corps à corps. Contre un boss, il reste au bord de sa portée, et recule encore quand il n'a plus de quoi
 // esquiver, sauf si le boss récupère
-const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise', 'fauche', 'plante', 'coince', 'hisse', 'coud', 'cousu', 'recoud']);
+const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise', 'fauche', 'plante', 'coince', 'hisse', 'tient', 'coud', 'cousu', 'recoud']);
 function auContact(P, j, c) {
   const s = j.st, bout = c.r + s.portee;
   if (!c.boss) return [c.r + 14, c.r + s.portee * 0.72];

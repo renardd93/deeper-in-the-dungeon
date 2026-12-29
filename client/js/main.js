@@ -476,8 +476,8 @@ function majJumeaux(s) {
   const seul = b.sv !== undefined;
   b.fr.forEach((f, i) => {
     const d = box.children[i], part = Math.max(0, f.hp / f.hm), o = b.fr[1 - i];
-    d.hidden = seul && i !== b.sv; d.className = 'jumeau' + (f.st === 'genoux' ? ' genoux' : '') + (b.so === (i ? 1 : 0) && b.sc === 'coud' ? ' soin' : '') + (f.gr ? ' grand' : '');
-    d.querySelector('span').textContent = JUMEAUX[i] + (seul ? f.gr ? ' et son frère' : ' recoud son frère' : f.st === 'genoux' ? ' à genoux' : '');
+    d.hidden = seul && i !== b.sv; d.className = 'jumeau' + (f.st === 'genoux' ? ' genoux' : '') + (b.so === (i ? 1 : 0) && b.sc === 'coud' ? ' soin' : '') + (f.gr ? ' grand' : '') + (f.cv ? ' couvert' : '');
+    d.querySelector('span').textContent = JUMEAUX[i] + (seul ? f.gr ? ' et son frère' : ' recoud son frère' : f.st === 'genoux' ? ' à genoux' : f.cv ? ' couvre sa plaie' : '');
     d.querySelector('i').style.width = part * 100 + '%';
     const r = d.querySelector('em'); r.hidden = seul || o.st === 'genoux' || f.st === 'genoux'; r.style.left = Math.max(0, o.hp / o.hm) * 100 + '%';
   });
@@ -569,10 +569,13 @@ function majHud(E, s) {
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
-    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = autres.find(j => j.e === 'ok' && j.pr);
+    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
     else if (me.ln) aide = `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.`;
-    else if (me.pr && s.ar === 'echafaud') aide = 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';
+    else if (me.pr && s.ar === 'echafaud') {
+      const f = s.b?.fr?.find(f => f.hi === me.id);
+      aide = f?.st === 'tient' ? autres.some(j => j.e === 'ok') ? 'Croc te tient sous la lame ! Tes alliés doivent le frapper pour qu\'il lâche.' : 'Croc te tient sous la lame !' : f?.se ? 'Harponné, et Couperet accourt ! Esquive juste avant d\'arriver sur Croc.' : 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';
+    } else if (servi) aide = `${nomDe(servi.id)} est harponné, Couperet va frapper ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} Croc pour qu'il lâche.`;
     else if (autres.some(j => j.e === 'ok' && j.ln)) aide = `${nomDe(autres.find(j => j.e === 'ok' && j.ln).id)} est encore enchaîné ! Aide à briser sa chaîne.`;
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
     else if (me.tr) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pris au lasso ! Un allié doit couper la corde pour te libérer.' : 'Pris au lasso ! Martèle Espace pour te libérer.';
@@ -584,6 +587,7 @@ function majHud(E, s) {
     else if (s.b?.sc === 'coud' && !(s.b.d > 0)) aide = `${JUMEAUX[s.b.so]} se fait recoudre ! Coupe le fil entre eux.`;
     else if (s.b?.sc === 'toupie' && !(s.b.d > 0)) aide = autres.some(j => j.e === 'ok') ? 'Recollés, ils craignent à peine les coups. Frappez-les des deux côtés opposés à la fois !' : 'Recollés, ils craignent à peine les coups. Frappe d\'un côté, puis vite du côté opposé !';
     else if (s.b?.k === 'jumeaux' && s.b.st === 'epuise' && !(s.b.d > 0)) aide = 'Sa plaie est à nu ! C\'est le moment de frapper.';
+    else if (couvert >= 0 && couvert !== false && s.b.su === undefined && !(s.b.d > 0)) aide = `${JUMEAUX[couvert]} couvre sa plaie ! Passe à ${JUMEAUX[1 - couvert]}.`;
     else if (s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.su === undefined && s.pt < 14) aide = 'Frappe leur flanc ouvert, là où le sol s\'éclaire. Il faut les finir ensemble.';
     else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;
     else if (s.b?.ga && !(s.b.d > 0)) aide = 'Un mirmillon couvre le centaure de son bouclier ! Passe de l\'autre côté.';

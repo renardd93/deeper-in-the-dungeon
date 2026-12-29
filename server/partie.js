@@ -239,6 +239,9 @@ export class Partie {
   // Joueurs debout qui ne sont pas dans un cocon ; s'il n'y en a aucun, tous les joueurs debout
   joueursLibres() { const l = this.joueursActifs(), libres = l.filter(j => !j.cocon); return libres.length ? libres : l; }
 
+  /** Condamné ameuté pendant l'exécution : le joueur enchaîné le plus proche */
+  proieDe(m) { return m.hargne ? [...this.joueurs.values()].filter(j => j.lien && j.etat === 'ok').sort((a, b) => hyp(a.x - m.x, a.y - m.y) - hyp(b.x - m.x, b.y - m.y))[0] : null; }
+
   plusProche(x, y) {
     let best = null, bd = 1e9;
     for (const j of this.joueurs.values()) {
@@ -329,7 +332,7 @@ export class Partie {
    */
   entamer(c, d, x, y) {
     let part = 1;
-    if (c.frere !== undefined) { part = partRecue(this, c, x, y); sentir(this, x, y, d); }
+    if (c.frere !== undefined) { part = partRecue(this, c, x, y); sentir(this, c, x, y, d, part); }
     c.hp -= d * part;
     if (c.hp > 0) return part;
     if (c.frere !== undefined ? abattre(this, c) : (this.tuerBoss(), true)) return 0;
@@ -1132,11 +1135,11 @@ export class Partie {
       if (s.gestes) { stepGladiateur(this, m, s, pas, mult, defi); continue; }
       if (m.illusion) { stepIllusion(this, m, pas, defi); continue; }
       if (s.tir) { stepGrimoire(this, m, s, pas, mult, defi); continue; }
-      const p = defi || this.plusProche(m.x, m.y);
+      const p = defi || this.proieDe(m) || this.plusProche(m.x, m.y);
       if (!p) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
       m.face = Math.atan2(dy, dx);
-      const v = s.vitesse * (m.lent > 0 ? 0.45 : 1);
+      const v = s.vitesse * (m.hargne || 1) * (m.lent > 0 ? 0.45 : 1);
       // Les araignées courent en zigzag tant qu'elles sont loin (plus dures à viser)
       if (s.zigzag && d > 70) m.face += Math.sin(this.temps * 5 + m.ph) * s.zigzag;
       if (d > m.r + p.r + 4 && m.hurt <= 0) { m.x += Math.cos(m.face) * v * pas; m.y += Math.sin(m.face) * v * pas; }
@@ -1285,7 +1288,7 @@ export class Partie {
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura
         bo: j.bouclier ? Math.max(1, Math.ceil(j.bouclier.pv)) : 0, au: j.aura ? 1 : 0, ra: this.passif(j) === 'aura_sacree' ? this.d.pouvoirs.passifs.aura_sacree.rayon : 0,
       })),
-      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m), ...illusionVue(m) })),      // ra : ralenti par une parade parfaite (rythme)
+      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, hg: m.hargne ? 1 : undefined, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m), ...illusionVue(m) })),      // ra : ralenti par une parade parfaite (rythme)
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: (b.st === 'cwind' || b.k === 'centaure') && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
         vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v), vo: b.voile ? 1 : undefined, ru: b.ruade > 0 ? 1 : undefined, ga: b.garde && gardeVisible(this) ? b.garde : undefined, lx: b.corde ? { j: b.corde.j.id, p: r2(Math.max(0, b.corde.hp / b.corde.max)) } : undefined,      // centaure : direction visée, angle de la hache, vitesse, tir voilé par le sable, ruade, joueur au bout du lasso et solidité de la corde, mirmillon qui le couvre
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b), ...jumeauxVus(this, b) },

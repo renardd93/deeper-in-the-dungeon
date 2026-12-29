@@ -50,7 +50,7 @@ function dansCoup(m, c, o) {
 /** pas : temps écoulé pour lui (ralenti par une parade parfaite) ; defi : le paladin qui l'a défié, ou null */
 export function stepGladiateur(P, m, s, pas, mult, defi) {
   const g = m.g || (m.g = { nom: '', duree: 1, repos: 0, filet: P.rnd(0.4, 1.6), sens: P.alea() < 0.5 ? -1 : 1 });
-  const ordre = defi ? null : signalDe(P, m), p = defi || ordre || P.plusProche(m.x, m.y);
+  const ordre = defi ? null : signalDe(P, m), p = defi || ordre || P.proieDe(m) || P.plusProche(m.x, m.y);
   g.repos -= pas; g.filet -= pas;
   if (!p) { m.geste = 0; return; }
   if (s.garde && !defi && couvrir(P, m, s, pas)) return;
@@ -63,7 +63,7 @@ export function stepGladiateur(P, m, s, pas, mult, defi) {
     const voulue = s.engage && (p.imm > 0.1 || d < s.engage * 1.7) ? s.engage : s.distance;
     const avance = d > voulue + 8 ? 1 : d < voulue - 22 ? -0.6 : 0, cote = avance === 1 ? 0 : s.tourne || 0;
     if (cote && horsMurs(m.x, m.y, P.arene, m.r + 14)) g.sens = dx * (P.arene.centre.y - m.y) - dy * (P.arene.centre.x - m.x) > 0 ? 1 : -1;      // dos au mur, il tourne vers le milieu
-    const v = s.vitesse * (ordre ? 1.8 : 1) * (m.lent > 0 ? 0.45 : 1) * (c ? 0.2 : 1) * pas;
+    const v = s.vitesse * (ordre ? 1.8 : m.hargne || 1) * (m.lent > 0 ? 0.45 : 1) * (c ? 0.2 : 1) * pas;
     m.x += (dx / d * avance - dy / d * cote * g.sens) * v; m.y += (dy / d * avance + dx / d * cote * g.sens) * v;
   }
   P.ecarter(m, s);

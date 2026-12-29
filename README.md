@@ -210,7 +210,7 @@ Réglages dans `data/episodes.json` : `grimoire`, `scelle` et `archiviste` dans 
 
 La place d'exécution, sous le donjon : un billot de fer au milieu, quatre potences qui arrêtent les projectiles et les courses, des cachots d'où sortent les condamnés.
 
-**Couperet** et **Croc** étaient cousus l'un à l'autre ; ils se sont arrachés. Chacun a sa barre de vie, où un trait clair montre où en est son frère. Leur **flanc ouvert** (là où le sol s'éclaire) prend tous les dégâts, le reste du corps le quart (`flanc`).
+**Couperet** et **Croc** étaient cousus l'un à l'autre ; ils se sont arrachés. Chacun a sa barre de vie, où un trait clair montre où en est son frère. Leur **flanc ouvert** (là où le sol s'éclaire) prend tous les dégâts, le reste du corps le quart (`flanc`). Trop frappé d'affilée, un jumeau **couvre sa plaie** quelques secondes (`flanc.couvre` : `seuil`, en secondes de coups de tout le groupe) : il faut passer à son frère. Ils ne sont jamais couverts tous les deux, ni quand ils sont sonnés ou que l'un est à genoux.
 
 **Il faut les finir ensemble.** Le premier à zéro tombe à genoux, et il reste 4 secondes pour achever l'autre (`sursis`). Sinon, le survivant recoud son frère contre lui : il récupère 35 % de sa vie, grandit, triple ses dégâts et gagne une attaque (`survivant`).
 
@@ -219,13 +219,14 @@ La place d'exécution, sous le donjon : un billot de fer au milieu, quatre poten
 | Couperet, la taille | il fauche en grand arc devant lui | se coller à son flanc ouvert |
 | Couperet, le billot | il abat sa lame droit devant, et elle reste coincée | s'écarter de côté, puis frapper |
 | Croc, le harpon | il tire vers lui le joueur touché | rouler au dernier moment, juste avant d'arriver sur lui : trop tôt, on ne se libère pas. S'il rate, son croc reste planté dans le mur |
+| Le harpon servi | si Couperet est libre quand le croc mord, il accourt et abat son billot sur la prise (`harpon.servi`) | s'arracher juste avant d'arriver sur Croc ; ensuite, les alliés doivent frapper Croc pour qu'il lâche |
 | Croc, le moulinet | il fait tourner sa chaîne ; seul le bout blesse | se coller à lui, ou rester loin |
 | La chaîne tendue (à deux) | ils traversent la salle avec leur chaîne tendue entre eux | rouler à travers ; si elle prend une potence, ils se cognent |
 | La fronde (à deux) | Croc fait tourner son frère, puis le lance | quitter le cercle annoncé ; Couperet reste assommé |
 | La tenaille (à deux) | ils foncent sur un joueur, un de chaque côté | s'écarter au dernier moment : ils se percutent |
 | Recollés (à deux) | dos contre dos, ils tournent sur eux-mêmes et craignent à peine les coups | les frapper des deux côtés opposés à la fois (seul : d'un côté, puis vite de l'autre) |
 | La couture (soin) | quand leurs vies sont trop proches, l'un recoud l'autre avec un fil | frapper le fil |
-| L'exécution (ultime, phase 2) | chaque joueur est enchaîné au billot et tiré dessous, pendant que la grande lame monte | briser sa chaîne, aider les autres, puis s'éloigner du billot |
+| L'exécution (ultime, phase 2) | chaque joueur est enchaîné au billot et tiré dessous, pendant que la grande lame monte et que des condamnés sortent des cachots pour s'en prendre aux enchaînés (`execution.condamnes`) | briser sa chaîne, aider les autres, puis s'éloigner du billot |
 | Le fléau fraternel (survivant) | il arrache le corps de son frère et l'abat trois fois au bout de sa chaîne | esquiver les trois coups : il s'épuise ensuite, plaie à nu |
 
 **Condamnés** : fers aux poignets, ils frappent de près. Certains font tourner leur **boulet** tout autour d'eux.

@@ -145,6 +145,56 @@ test('harpon : une roulade trop tôt ne sert à rien, au dernier moment elle lib
   assert.ok(!j.prise); assert.equal(B.st, 'sonne'); assert.equal(j.hp, hp); assert.equal(evs(P, 'echappe').length, 1);
 });
 
+test('plaie couverte : trop frappé d\'affilée, il la referme, et son frère découvre la sienne', () => {
+  const { P, b, A, B, j } = combat(), c = G.flanc.couvre, assez = c.seuil * j.st.degats / j.st.cadence, assommer = f => { P.entamer(f, assez * 1.05, f.x + Math.cos(flanc(f)) * 60, f.y + Math.sin(flanc(f)) * 60); P.step(DT); };
+  assommer(A); assert.ok(A.couvert > 0); assert.equal(evs(P, 'couvre').length, 1); assert.equal(P.instantane().b.fr[0].cv > 0, true);
+  const plein = fleche(P, B, flanc(B)), couvert = fleche(P, A, flanc(A)); assert.ok(Math.abs(couvert - plein * G.flanc.ailleurs) < 1e-6, `${plein} ${couvert}`);
+  assommer(B); assert.ok(B.couvert > 0 && A.couvert === 0, 'jamais les deux à la fois');
+  agir(P, Math.ceil(c.duree / DT) + 2); assert.equal(B.couvert, 0);
+  // Frappé de temps en temps, ou ailleurs que dans la plaie, il ne se couvre pas
+  for (let i = 0; i < 6; i++) { P.entamer(A, assez * 0.5, A.x + Math.cos(flanc(A)) * 60, A.y + Math.sin(flanc(A)) * 60); agir(P, Math.ceil(c.oubli * 0.6 / DT)); }
+  for (let i = 0; i < 5; i++) { P.entamer(A, 30, A.x - Math.cos(flanc(A)) * 60, A.y - Math.sin(flanc(A)) * 60); P.step(DT); }
+  assert.equal(A.couvert, 0);
+  // Sonné, il ne peut pas ; et le compte à rebours, comme une attaque à deux, rouvre la plaie
+  Object.assign(A, { st: 'sonne', tm: 9, td: 9, gx: 0, gy: 0 }); assommer(A); assert.equal(A.couvert, 0); figer(A); P.step(DT); assert.ok(A.couvert > 0);
+  B.hp = 0.1; P.entamer(B, 50, B.x, B.y); assert.ok(b.sursis > 0); assert.equal(A.couvert, 0); assommer(A); assert.equal(A.couvert, 0);
+});
+
+/** Croc a harponné j0 à la distance l, Couperet est libre */
+function servi({ n = 2, l = 300, furie = 0, perso } = {}) {
+  const q = combat({ n, perso, x: 580, y: 280 + l }), { P, b, A, B, j } = q; b.furie = furie;
+  if (q.k) Object.assign(q.k, { x: 860, y: 100 });
+  Object.assign(A, { x: 420, y: 330, st: 'marche', tm: 1, td: 1, cd: 1e9, cible: 'j0', cibleT: 1e9 });
+  seul(P, B, 'vise', 0.05, j.x, j.y); jusqua(P, () => j.prise);
+  return q;
+}
+test('harpon servi : Couperet accourt et abat son billot sur la prise', () => {
+  const { P, A, B, j } = servi(); assert.equal(evs(P, 'sert').length, 1); assert.equal(A.st, 'sert'); assert.equal(P.instantane().b.fr[1].se, 1);
+  j.st.pvMax = j.hp = 500; jusqua(P, () => B.st === 'tient'); assert.equal(j.hp, 500, 'Croc le garde pour son frère');
+  P.entree('j0', { seq: j.ack + 1, aim: 0, roll: true }); P.step(DT); assert.ok(j.prise, 'à ses pieds, il est trop tard');
+  jusqua(P, () => A.st === 'leve'); assert.ok(P.instantane().an.some(z => z.f === 'l'));
+  jusqua(P, () => A.st === 'plante'); assert.ok(500 - j.hp >= G.harpon.servi.degats * 0.9, String(j.hp)); assert.ok(!j.prise); assert.equal(B.st, 'rec'); assert.equal(B.tire, null);
+});
+test('harpon servi : libéré au dernier moment, ou par un allié qui frappe Croc, il échappe au billot', () => {
+  for (const perso of PERSOS) {
+    const q = servi({ perso }), { P, A, B, j } = q, hp = j.hp;
+    jusqua(P, () => hyp(j.x - B.x, j.y - B.y) - B.r - j.r < G.harpon.fenetre * 0.6);
+    P.entree('j0', { seq: j.ack + 1, aim: 0, roll: true }); P.step(DT); assert.ok(!j.prise, perso); assert.equal(B.st, 'sonne');
+    jusqua(P, () => ['plante', 'marche'].includes(A.st), { mx: 1, my: 1 }); assert.equal(A.plat, null); assert.ok(j.hp >= hp - 1, `${perso} ${j.hp}`);
+  }
+  const { P, A, B, j, k } = servi(); jusqua(P, () => B.st === 'tient'); const frappe = k.st.degats / k.st.cadence;
+  P.entamer(B, frappe * G.harpon.servi.lache * 0.5, B.x, B.y + 60); P.step(DT); assert.ok(j.prise, 'pas encore assez');
+  P.entamer(B, frappe * G.harpon.servi.lache * 0.6, B.x, B.y + 60); P.step(DT); assert.ok(!j.prise); assert.equal(B.st, 'sonne'); assert.equal(evs(P, 'echappe').length, 1);
+});
+test('harpon servi : de près comme de loin, la lame attend que la prise soit à leurs pieds', () => {
+  for (const l of [120, 200, 300, 380]) { const { P, A, B, j } = servi({ l }); j.st.pvMax = j.hp = 500; let tenu = 0; for (let i = 0; i < 200 && A.st !== 'plante'; i++) { agir(P, 1); if (B.st === 'tient') tenu += DT; } assert.ok(tenu >= G.harpon.servi.tenu * 0.8, `${l} ${tenu}`); assert.ok(500 - j.hp >= G.harpon.servi.degats * 0.9, `${l} ${j.hp}`); }
+});
+test('harpon servi : pas contre un joueur seul avant la phase 2, et Croc se débrouille si son frère tombe', () => {
+  assert.equal(evs(servi({ n: 1 }).P, 'sert').length, 0); assert.equal(evs(servi({ n: 1, furie: 1 }).P, 'sert').length, 1);
+  const { P, A, B, j } = servi(); j.st.pvMax = j.hp = 500; jusqua(P, () => B.st === 'tient'); A.hp = 0; P.step(DT); assert.ok(A.genoux);
+  jusqua(P, () => !j.prise); assert.ok(j.hp < 500); assert.equal(B.tire, null);
+});
+
 test('harpon raté : le croc reste planté dans le mur', () => {
   const { P, B } = combat({ x: 380, y: 580 });
   seul(P, B, 'vise', 0.05, 900, 280); jusqua(P, () => B.st === 'coince');
@@ -228,7 +278,7 @@ test('couture : seulement quand leurs vies sont proches', () => {
 // ---------- l'exécution ----------
 test('exécution : celui qui reste enchaîné meurt sur le coup, celui qu\'on a libéré peut fuir', () => {
   const { P, b, j, k } = combat({ n: 2, x: 480, y: 540 }); k.x = 300;
-  duo(P, 'execution'); jusqua(P, () => b.scene?.ph === 'tire');
+  duo(P, 'execution'); P.mobs = []; jusqua(P, () => b.scene?.ph === 'tire');
   assert.ok(j.lien && k.lien); assert.equal(P.instantane().j.filter(o => o.ln).length, 2);
   agir(P, Math.ceil(G.execution.tire / DT) + 3, { my: 1 });
   assert.ok(hyp(j.x - b.scene.x, j.y - b.scene.y) <= G.execution.court + 1, 'traîné jusqu\'au billot');
@@ -247,6 +297,14 @@ test('exécution : chaque personnage peut briser sa chaîne seul, sans récompen
     for (let i = 0; i < 300 && b.scene; i++) { agir(P, 1, { aim: Math.atan2(b.scene.y - j.y, b.scene.x - j.x), fire: true, my: j.lien ? 0 : 1 }); if (j.lien && b.scene) reste = b.scene.tm; }
     assert.equal(j.etat, 'ok', perso); assert.ok(reste > 0.4 && reste < G.execution.duree - G.execution.chaine + 0.5, `${perso} ${reste}`);
   }
+});
+
+test('exécution : les condamnés sortent et courent sur les joueurs enchaînés, puis se calment', () => {
+  const { P, b, j, k } = combat({ n: 2, x: 480, y: 540 }); k.x = 300; const c = G.execution.condamnes;
+  duo(P, 'execution'); assert.equal(P.mobs.length, c.nombre + c.parJoueurEnPlus); assert.ok(P.mobs.every(m => m.hargne === c.vitesse));
+  jusqua(P, () => b.scene?.ph === 'tire'); const m = P.mobs[0]; Object.assign(m, { x: k.x - 100, y: k.y }); k.lien = null;
+  assert.equal(P.proieDe(m), j, 'il va vers celui qui est encore enchaîné'); j.lien = null; assert.ok(!P.proieDe(m));
+  jusqua(P, () => !b.scene, {}, 400); assert.ok(P.mobs.every(m => !m.hargne));
 });
 
 test('chaîne et fil : leur résistance suit la force des joueurs, pas leur nombre de PV', () => {

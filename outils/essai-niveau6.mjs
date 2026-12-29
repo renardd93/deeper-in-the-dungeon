@@ -44,11 +44,11 @@ if (partie('a')) {
 P.attenteBoss = 0; P.phase === 'entree' && (P.phaseT = 99); await quand(() => P.boss); const b = P.boss, [A, B] = b.freres;
 const libre = (x, y, ax, ay, bx, by) => {      // chacun à sa place, sans rien faire
   place(x, y); b.scene = null; b.avant = 1e9; b.soinCd = b.execCd = 1e9; b.sursis = 0;
-  for (const [f, fx, fy] of [[A, ax, ay], [B, bx, by]]) Object.assign(f, { x: fx, y: fy, z: 0, st: 'marche', tm: 1, td: 1, cd: 1e9, face: Math.atan2(y - fy, x - fx), cible: j.id, cibleT: 99, tire: null, croc: null, lent: 0, fige: 0, hp: f.max * 0.9 });
+  for (const [f, fx, fy] of [[A, ax, ay], [B, bx, by]]) Object.assign(f, { x: fx, y: fy, z: 0, st: 'marche', tm: 1, td: 1, cd: 1e9, face: Math.atan2(y - fy, x - fx), cible: j.id, cibleT: 99, tire: null, croc: null, plat: null, usure: 0, couvert: 0, lent: 0, fige: 0, hp: f.max * 0.9 });
 };
 const agir = (f, nom) => { f.sac = [nom]; f.derniere = ''; f.cd = 0; };
 const duo = nom => { b.avant = nom === 'execution' || nom === 'couture' ? 1 : 0; if (nom === 'execution') { b.furie = 1; b.execCd = 0; } else if (nom === 'couture') { b.soinCd = 0; A.hp = A.max * 0.5; B.hp = B.max * 0.47; } else { b.sac = [nom]; b.derniere = ''; } };
-if (partie('b') || partie('c') || partie('d')) { P.mobs = []; await quand(() => A.st !== 'entree'); }
+if (partie('b') || partie('c') || partie('d') || partie('e')) { P.mobs = []; await quand(() => A.st !== 'entree'); }
 if (partie('b')) {
   libre(480, 400, 400, 250, 570, 250); await viser(480, 250); await pause(700); await photo('12_face'); libre(480, 330, 330, 280, 640, 300); await pause(700); await photo('13_marche');
   libre(480, 360, 400, 300, 760, 100); agir(A, 'taille'); await quand(() => A.st === 'arme'); await pause(550); await photo('14_taille'); await quand(() => A.st === 'fauche'); await pause(150); await photo('15_taille'); await pause(130); await photo('16_taille');
@@ -64,6 +64,13 @@ if (partie('c')) {
   libre(480, 440, 420, 220, 540, 220); duo('recolles'); await quand(() => b.scene?.ph === 'toupie'); await pause(500); await photo('40_recolles'); b.scene.recus.push({ a: 1.5, d: 60, t: P.temps + 1 }, { a: -1.6, d: 26, t: P.temps + 1 }); await pause(200); await photo('41_jauges'); await quand(() => b.scene?.ph === 'gronde' || !b.scene); await pause(400); await photo('42_gronde');
   libre(480, 420, 380, 260, 580, 260); duo('couture'); await quand(() => b.scene?.ph === 'coud'); await pause(500); await photo('43_couture'); if (b.scene?.fil) b.scene.fil.hp *= 0.3; await pause(300); await photo('44_couture'); if (b.scene?.fil) b.scene.fil.hp = 0; await pause(250); await photo('45_fil_coupe');
   libre(700, 470, 380, 260, 580, 260); duo('execution'); await quand(() => b.scene?.nom === 'execution'); await pause(300); await photo('46_execution'); await quand(() => b.scene?.ph === 'tire'); await pause(700); await photo('47_enchaine'); await pause(1600); await photo('48_tire'); if (j.lien) j.lien.hp *= 0.3; await pause(1500); await photo('49_tire'); j.lien = null; Object.assign(j, { x: 480, y: 480 }); await quand(() => b.scene?.tm < 0.06); await pause(110); await photo('50_lame'); await pause(500); await photo('51_lame');
+}
+if (partie('e')) {      // plaie couverte, harpon servi, condamnés ameutés
+  const plaie = f => { f.usure = 1e6; };
+  libre(480, 420, 400, 250, 570, 250); await viser(480, 250); await pause(600); A.usure = 55; await pause(350); await photo('80_vacille'); plaie(A); await pause(150); await photo('81_couvre'); await pause(250); await photo('82_couvre'); await pause(900); await photo('83_couvert');
+  plaie(B); await pause(900); await photo('84_autre'); A.x = 330; B.x = 640; A.y = B.y = 330; A.face = B.face = -Math.PI / 2; A.st = B.st = 'rec'; A.tm = B.tm = 5; plaie(A); await pause(1000); await photo('85_dos');
+  b.furie = 1; libre(660, 460, 250, 330, 420, 220); agir(B, 'harpon'); await quand(() => A.st === 'sert'); await pause(250); await photo('86_sert'); await quand(() => A.st === 'leve'); await pause(120); await photo('87_leve'); await quand(() => B.st === 'tient'); await pause(300); await photo('88_tient'); await quand(() => A.st === 'plante'); await pause(120); await photo('89_tombe'); await pause(500); await photo('90_apres');
+  libre(620, 480, 380, 260, 580, 260); duo('execution'); await pause(900); await photo('91_cachots'); await quand(() => b.scene?.ph === 'tire'); for (let i = 0; i < 4; i++) P.apparaitre('condamne', 1); for (const m of P.mobs) m.hargne = 1.9; await pause(1700); await photo('92_ameutes'); await pause(1200); await photo('93_ameutes'); await quand(() => !b.scene); await pause(200); await photo('94_lame');
 }
 if (partie('d')) {
   libre(480, 400, 380, 250, 590, 250); await pause(400); A.hp = 0; B.hp = B.max * 0.2; await pause(500); await photo('60_genoux'); await pause(1500); await photo('61_genoux');

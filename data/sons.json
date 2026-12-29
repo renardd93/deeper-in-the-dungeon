@@ -47,7 +47,7 @@
     },
     "jumeaux": {
       "jumeaux_eveil": 1, "jumeaux_pas": 0.28, "couperet_arme": 0.65, "couperet_fauche": 0.9, "couperet_billot": 1.05, "croc_vise": 0.6,
-      "croc_lance": 0.8, "croc_mord": 1, "croc_plante": 0.85, "croc_libere": 0.9, "chaine_file": 0.55, "chaine_tourne": 0.7,
+      "croc_lance": 0.8, "croc_mord": 1, "croc_plante": 0.85, "croc_libere": 0.9, "plaie_couverte": 0.95, "billot_appel": 1, "chaine_file": 0.55, "chaine_tourne": 0.7,
       "jumeaux_appel": 0.9, "jumeaux_ruee": 0.95, "fronde_part": 0.9, "corps_ecrase": 1.1, "jumeaux_cognent": 1.1, "jumeaux_recolle": 0.9,
       "jumeaux_separe": 1.05, "fil_recoud": 0.6, "fil_tranche": 1, "fers_ferment": 1, "chaine_coup": 0.8, "chaine_brisee": 1.1,
       "treuil": 0.8, "lame_tombe": 1.6, "jumeaux_genoux": 1.25, "sursis_bat": 1, "jumeaux_survivant": 1.1, "jumeaux_grandit": 1.4,

@@ -5,6 +5,7 @@
 // du moteur, et Partie.entamer() leur retire des PV en passant par partRecue :
 //   flanc ouvert   chacun a une plaie du côté où il était cousu à l'autre (gauche de Couperet, droite de Croc) : plein tarif de ce côté,
 //                  dégâts réduits partout ailleurs. Quand ils visent le même joueur, ils se placent pour que leurs plaies se regardent
+//   couvert        trop frappé d'affilée dans sa plaie, il la referme quelques secondes : il faut passer à son frère. Jamais les deux à la fois
 //
 // Comment ça finit :
 //   le premier à zéro tombe à genoux ; il reste « sursis » secondes pour mettre l'autre à zéro aussi, et c'est gagné
@@ -14,6 +15,8 @@
 // Chacun a son état (ETATS) tant qu'il agit seul : marche → attaque → rec → marche…
 //   Couperet  taille (arme → fauche) ; billot (leve → plante, la lame coincée dans le sol)
 //   Croc      harpon (vise → lance → hisse, ou coince dans un mur) ; moulinet (amorce → moulinet)
+//   harpon servi : Couperet accourt (sert → leve, f.plat) et abat son billot là où Croc tient sa prise (hisse → tient). Le harponné se libère
+//             avant d'arriver ; ensuite, seuls ses alliés peuvent encore faire lâcher Croc en le frappant
 //   survivant les quatre, et le fléau (arrache → fleau → epuise), plaie à découvert
 // Après quelques attaques, ils en font une à deux : une « scène » (SCENES) prend les deux corps en main, phase après phase :
 //   chaine    place → tend → court       la chaîne tendue entre eux balaie la salle ; prise dans une potence, ils se cognent
@@ -21,7 +24,7 @@
 //   tenaille  place → vise → ruent       des deux côtés à la fois ; si personne n'est resté entre eux, ils se rentrent dedans
 //   recolles  place → toupie → gronde    flanc contre flanc ; des coups venus de deux côtés opposés les séparent
 //   couture   place → coud               le soin
-//   execution place → tire               l'attaque ultime : chaque joueur enchaîné au billot doit briser sa chaîne avant la lame
+//   execution place → tire               l'attaque ultime : chaque joueur enchaîné au billot doit briser sa chaîne avant la lame, et des condamnés viennent l'en empêcher
 //   union     va → recoud                le survivant
 //
 // Pour ajouter une attaque à deux : ses valeurs avec un « poids », une entrée dans SCENES, au besoin sa zone au sol dans annoncesJumeaux,
@@ -57,6 +60,7 @@ export function creerJumeaux(P, c, pv) {
     frere: i, nom: NOMS[i], cote: i ? -1 : 1, x: x + (i ? 46 : -46), y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'entree', tm: g.entree, td: g.entree, vr: 0, face: QUART, mult: c.mult,
     hurt: 0, lent: 0, fige: 0, sacre: 0, feu: null, defi: null, cible: null, cibleT: 0, cd: 0.5 + i * 1.1, sac: [], derniere: '',
     genoux: false, mort: false, grand: false, ouvert: false,      // ouvert : le survivant sans son frère sur la poitrine
+    usure: 0, couvert: 0, plat: null,      // coups reçus dans la plaie, temps pendant lequel elle reste couverte, harpon servi : où abattre le billot
     croc: null, tire: null, lame: 0, px: 0, py: 0, gx: 0, gy: 0,      // croc en vol, joueur harponné, angle du moulinet, croc planté, élan après un choc
     fl: null, but: null, coups: 0,      // fléau : où gît le frère, où il va s'abattre, coups restants
   });
@@ -76,21 +80,36 @@ export function partRecue(P, f, x, y) {
   if (!debout(f)) return 0;
   if (f.grand) return f.ouvert ? g.survivant.plaie : g.survivant.recu;
   if (s && s.ph === 'toupie') return g.recolles.recu;
+  if (f.couvert > 0) return g.flanc.ailleurs;
   return x !== undefined && ecart(vers(f, { x, y }), flanc(f)) < g.flanc.angle / 2 ? 1 : g.flanc.ailleurs;
 }
 
-/** Recollés : retient de quel côté vient chaque coup (d : ses dégâts, avant réduction) */
-export function sentir(P, x, y, d) {
+/** Ce qu'un coup leur fait en plus de blesser (d : ses dégâts, avant réduction ; part : ce qui en est passé) */
+export function sentir(P, f, x, y, d, part) {
   const s = P.boss.scene;
-  if (s && s.ph === 'toupie' && x !== undefined) s.recus.push({ a: vers(s, { x, y }), d, t: P.temps });
+  if (s && s.ph === 'toupie' && x !== undefined) s.recus.push({ a: vers(s, { x, y }), d, t: P.temps });      // recollés : de quel côté il vient
+  if (part === 1) f.usure += d;
+  if (f.tire && f.tire.servi) f.tire.tient -= d;
+}
+// Ce qu'une plaie supporte : tant de secondes de coups de tout le groupe
+const seuilPlaie = (P, c) => Math.max(1, c.seuil * P.joueursActifs().reduce((n, j) => n + frappe(j), 0));
+// Trop frappé dans sa plaie, il la couvre ; son frère découvre alors la sienne. Pas quand il est à punir, ni quand le temps est compté
+const DECOUVERT = new Set(['sonne', 'coince', 'plante', 'tient']);
+function couvrir(P, b, f, g, dt) {
+  const c = g.flanc.couvre, autre = autreDe(b, f), assez = seuilPlaie(P, c);
+  f.couvert = DECOUVERT.has(f.st) ? 0 : Math.max(0, f.couvert - dt);
+  f.usure = Math.max(0, f.usure - assez / c.oubli * dt);
+  if (f.usure < assez || f.couvert > 0 || f.grand || b.sursis > 0 || b.scene || DECOUVERT.has(f.st) || !debout(autre)) return;
+  f.usure = 0; f.couvert = c.duree; autre.couvert = autre.usure = 0;
+  P.ev.push({ k: 'couvre', x: r1(f.x), y: r1(f.y), n: f.frere });
 }
 
 /** Un jumeau vient d'arriver à zéro. @returns vrai si le combat est gagné */
 export function abattre(P, f) {
   const b = P.boss, g = conf(P), autre = autreDe(b, f);
-  f.hp = 0; f.feu = null; f.defi = null;
+  f.hp = 0; f.feu = null; f.defi = null; f.plat = null;
   if (f.grand || !debout(autre)) { b.x = f.x; b.y = f.y; P.tuerBoss(); return true; }
-  relacher(P, f);
+  relacher(P, f); autre.couvert = 0;
   if (b.scene) finScene(P, b, g);
   f.genoux = true; f.z = 0; etat(f, 'genoux', g.sursis); b.sursis = g.sursis;
   P.ev.push({ k: 'genoux', x: r1(f.x), y: r1(f.y), n: f.frere });
@@ -105,7 +124,7 @@ function relacher(P, f) {
 /** Un joueur harponné appuie sur l'esquive : trop tôt, il s'épuise ; au dernier moment, il se libère et Croc bascule en arrière */
 export function sArracher(P, j) {
   const b = jumeaux(P), f = b && b.freres.find(f => f.tire === j.prise.o), c = conf(P).harpon;
-  if (!f || f.tire.trop > 0) return;
+  if (!f || f.tire.trop > 0 || f.st === 'tient') return;      // une fois à ses pieds, il est trop tard
   P.ev.push({ k: 'degage', id: j.id, x: r1(j.x), y: r1(j.y) });
   if (dist(f, j) - f.r - j.r > c.fenetre) { f.tire.trop = c.trop; return; }
   const a = vers(f, j) + (P.alea() < 0.5 ? 1 : -1) * 0.9;
@@ -167,7 +186,7 @@ function aller(P, f, x, y, v, dt) {
 /** Tourne sa plaie vers le joueur le plus proche : on l'a surpris */
 function offrir(P, f) { const p = P.plusProche(f.x, f.y); if (p) f.face = norme(vers(f, p) + f.cote * QUART); }
 /** Sonné, et projeté dans la direction a */
-function sonner(P, f, duree, a, force = 420) { etat(f, 'sonne', duree); f.gx = Math.cos(a) * force; f.gy = Math.sin(a) * force; f.z = 0; offrir(P, f); }
+function sonner(P, f, duree, a, force = 420) { etat(f, 'sonne', duree); f.plat = null; f.gx = Math.cos(a) * force; f.gy = Math.sin(a) * force; f.z = 0; offrir(P, f); }
 
 // Joueur visé : chacun le sien si possible ; il en change de temps en temps
 function cibler(P, b, f, g, dt) {
@@ -238,6 +257,7 @@ const ETATS = {
     f.cd -= dt;
     if (f.cd > 0 || ecart(f.face, vers(f, p)) > 0.6 || !b.sursis && attendDuo(P, b, g)) return;
     if (P.joueurs.size === 1 && !b.furie && debout(autre) && OCCUPE.has(autre.st)) return;      // contre un joueur seul, ils n'attaquent pas en même temps avant la phase 2
+    if (!f.frere && (autre.st === 'vise' || autre.st === 'lance') && peutServir(P, b, g, autre, f)) return;      // il attend de voir si le croc mord
     attaquer(P, b, g, f, p);
   },
   // Couperet : la taille
@@ -253,14 +273,24 @@ const ETATS = {
   fauche(P, b, g, f, p, dt, fini) { if (fini) reprendre(P, b, g, f); },
   // Couperet : le billot. Sa lame reste coincée dans le sol
   leve(P, b, g, f, p, dt, fini) {
-    const c = g.billot;
-    if (f.tm > c.verrou) { if (p) f.face = norme(tourner(f.face, vers(f, p), g.virage * 1.3 * dt)); } else f.vr = 1;
+    const c = g.billot, plat = f.plat;
+    if (plat) { f.vr = 1; f.face = norme(tourner(f.face, vers(f, plat), 9 * dt)); } else if (f.tm > c.verrou) { if (p) f.face = norme(tourner(f.face, vers(f, p), g.virage * 1.3 * dt)); } else f.vr = 1;
     if (!fini) return;
+    if (plat) { f.plat = null; const croc = autreDe(b, f); if (croc.st === 'tient') { for (const j of P.joueurs.values()) if (j.prise && j.prise.o === croc.tire) { lacher(P, j); j.inv = 0; } croc.tire = null; etat(croc, 'rec', g.harpon.recuperation); } }
     P.ev.push({ k: 'billot', x: r1(f.x + Math.cos(f.face) * c.longueur * 0.55), y: r1(f.y + Math.sin(f.face) * c.longueur * 0.55), a: r2(f.face), l: c.longueur, w: c.largeur });
-    toucher(P, f, dansCouloir(f.x, f.y, f.face, c.longueur, c.largeur / 2), c.degats, f.x, f.y);
+    toucher(P, f, dansCouloir(f.x, f.y, f.face, c.longueur, c.largeur / 2), plat ? g.harpon.servi.degats : c.degats, f.x, f.y);
     etat(f, 'plante', f.grand ? g.survivant.coince : c.coince);
   },
   plante(P, b, g, f, p, dt, fini) { if (fini) etat(f, 'rec', 0.45); },
+  // Couperet, harpon servi : il court se placer à côté de Croc, puis lève sa lame
+  sert(P, b, g, f, p, dt, fini) {
+    const c = g.harpon.servi, croc = autreDe(b, f), q = f.plat;
+    if (!croc.tire || croc.tire.servi !== f) { f.plat = null; reprendre(P, b, g, f); return; }      // la prise s'est échappée avant qu'il arrive
+    f.face = norme(tourner(f.face, vers(f, q.place), 9 * dt));
+    const proie = [...P.joueurs.values()].find(j => j.prise && j.prise.o === croc.tire), attente = croc.st === 'hisse' && proie ? (dist(croc, proie) - croc.r - proie.r) / c.tire : 0;
+    if ((aller(P, f, q.place.x, q.place.y, c.vitesse, dt) > 6 || attente > c.preparation - c.tenu) && !fini) return;      // la lame ne tombe qu'une fois la prise à leurs pieds depuis un moment
+    f.face = vers(f, q); etat(f, 'leve', c.preparation); f.vr = 1;
+  },
   // Croc : le harpon
   vise(P, b, g, f, p, dt, fini) {
     const c = g.harpon;
@@ -275,11 +305,13 @@ const ETATS = {
   hisse(P, b, g, f, p, dt, fini) {
     const c = g.harpon, t = f.tire, j = t && [...P.joueurs.values()].find(j => j.prise && j.prise.o === t);
     if (!j || fini) { relacher(P, f); etat(f, 'rec', c.recuperation); return; }
+    if (delivre(P, f, c, j)) return;
     t.trop -= dt;
-    const a = vers(j, f), reste = dist(f, j) - f.r - j.r - 4, pas = Math.min(Math.max(0, reste), c.tire * dt);
+    const a = vers(j, f), reste = dist(f, j) - f.r - j.r - 4, pas = Math.min(Math.max(0, reste), (t.servi ? c.servi.tire : c.tire) * dt);
     f.face = norme(a + Math.PI);
     j.x += Math.cos(a) * pas; j.y += Math.sin(a) * pas; j.kx = j.ky = 0; collision(j, P.arene);
     if (reste - pas > 2 && dist(f, j) - f.r - j.r - 4 > 2) return;
+    if (servant(b, f)) { P.ev.push({ k: 'croche', id: j.id, x: r1(j.x), y: r1(j.y) }); etat(f, 'tient', 3); return; }
     relacher(P, f);
     j.inv = 0;      // la prise ne le protège pas du coup qu'elle prépare
     P.ev.push({ k: 'croche', id: j.id, x: r1(j.x), y: r1(j.y) });
@@ -287,6 +319,17 @@ const ETATS = {
     etat(f, 'rec', c.recuperation);
   },
   coince(P, b, g, f, p, dt, fini) { if (fini) etat(f, 'rec', 0.45); },
+  // Croc tient sa prise à ses pieds, sous la lame de son frère (qui la relâche en frappant, voir leve)
+  tient(P, b, g, f, p, dt, fini) {
+    const c = g.harpon, j = f.tire && [...P.joueurs.values()].find(j => j.prise && j.prise.o === f.tire);
+    if (!j) { f.tire = null; etat(f, 'rec', c.recuperation); return; }
+    if (delivre(P, f, c, j)) return;
+    j.kx = j.ky = 0;
+    if (servant(b, f) && !fini) return;
+    relacher(P, f); j.inv = 0;      // personne n'est venu : il frappe lui-même
+    P.blesserJoueur(j, c.coup * f.mult, f.x, f.y);
+    etat(f, 'rec', c.recuperation);
+  },
   // Croc : le moulinet. Seul le bout de la chaîne blesse
   amorce(P, b, g, f, p, dt, fini) {
     f.lame += TOUR * g.moulinet.tours * 0.5 * dt;
@@ -327,9 +370,32 @@ function harponner(P, f, c, j, a) {
   if (j.etat !== 'ok' || j.prise || j.repit > 0 || j.cocon || f.croc !== a) return;
   a.pris = true;
   f.tire = { trop: 0 }; f.croc = null;
-  saisir(P, j, 'croc', f.tire, { duree: 4, debat: 1, degatsParSeconde: 0, repit: c.repit }, 1);
+  saisir(P, j, 'croc', f.tire, { duree: 6, debat: 1, degatsParSeconde: 0, repit: c.repit }, 1);
   etat(f, 'hisse', 3);
+  servir(P, P.boss, conf(P), f, j);
 }
+// Harpon servi : Couperet peut-il venir ? Contre un joueur seul, pas avant la phase 2, comme leurs autres attaques simultanées
+const peutServir = (P, b, g, croc, f) => !croc.grand && debout(f) && !b.scene && !(b.sursis > 0) && (P.joueurs.size > 1 || b.furie) && dist(f, croc) < g.harpon.servi.portee;
+const servant = (b, croc) => { const f = autreDe(b, croc); return croc.tire && croc.tire.servi === f && debout(f) && f.plat ? f : null; };
+function servir(P, b, g, croc, j) {
+  const f = autreDe(b, croc), c = g.harpon.servi;
+  if (croc.frere !== 1 || !peutServir(P, b, g, croc, f) || !['marche', 'rec', 'fauche'].includes(f.st)) return;
+  const a = vers(croc, j), l = croc.r + j.r + 4, q = { x: croc.x + Math.cos(a) * l, y: croc.y + Math.sin(a) * l };
+  q.place = [1, -1].map(e => borner(q.x + Math.cos(a + e * 1.25) * c.recul, q.y + Math.sin(a + e * 1.25) * c.recul, P.arene, f.r + 2)).sort((u, v) => dist(u, f) - dist(v, f) + (dist(v, q) - dist(u, q)) * 4)[0];
+  f.plat = q; croc.tire.servi = f; croc.tire.tient = c.lache * moyenne(P.joueursActifs().filter(k => k !== j).map(frappe));
+  etat(f, 'sert', 2);
+  P.ev.push({ k: 'sert', id: j.id, x: r1(f.x), y: r1(f.y) });
+}
+// Assez frappé par les autres, Croc lâche sa prise
+function delivre(P, f, c, j) {
+  const t = f.tire;
+  if (!t.servi || t.tient > 0 || P.joueursActifs().length < 2) return false;
+  relacher(P, f);
+  P.ev.push({ k: 'echappe', id: j.id, x: r1(j.x), y: r1(j.y) });
+  etat(f, 'sonne', c.trebuche); f.gx = f.gy = 0; offrir(P, f);
+  return true;
+}
+const moyenne = l => l.reduce((n, v) => n + v, 0) / (l.length || 1);
 // Raté : le croc reste planté dans le mur, et Croc au bout
 function planter(P, f, c, a) {
   if (f.croc !== a || a.pris) return;
@@ -348,6 +414,7 @@ const attendDuo = (P, b, g) => b.freres.every(debout) && (b.avant <= 0 || execut
 function commencer(P, b, g, nom) {
   const s = b.scene = { nom, ph: '', tm: 0, td: 1, vr: 0, touches: new Set(), p: null, a: 0, x: b.x, y: b.y }, p = cibleCommune(P, b);
   s.p = p && p.id; b.derniere = nom;
+  for (const f of b.freres) f.couvert = 0;
   P.ev.push({ k: 'duo', q: nom, x: r1(b.x), y: r1(b.y) });
   SCENES[nom].debut(P, b, g, g[nom], s, p);
 }
@@ -355,6 +422,7 @@ function commencer(P, b, g, nom) {
 function finScene(P, b, g) {
   b.scene = null; b.avant = b.furie ? g.furie.seuls : g.seuls;
   for (const j of P.joueurs.values()) j.lien = null;
+  for (const m of P.mobs) m.hargne = 0;
   for (const f of b.freres) if (debout(f)) { f.z = 0; collision(f, P.arene); if (!ETATS[f.st] || f.st === 'marche') reprendre(P, b, g, f); }
 }
 function reposer(P, b, g, duree) { for (const f of b.freres) etat(f, 'rec', duree); finScene(P, b, g); }
@@ -539,7 +607,7 @@ const SCENES = {
   },
   // L'attaque ultime : tout le monde au billot
   execution: {
-    debut(P, b, g, c, s) { const q = P.arene.billot || P.arene.centre; s.x = q.x; s.y = q.y; s.r = q.r || 100; phase(s, 'place', c.place); },
+    debut(P, b, g, c, s) { const q = P.arene.billot || P.arene.centre; s.x = q.x; s.y = q.y; s.r = q.r || 100; phase(s, 'place', c.place); ameuter(P, b, c.condamnes); },
     pas(P, b, g, c, s, dt, fini) {
       const buts = [-1, 1].map(e => ({ x: s.x + e * 150, y: s.y - 105 }));      // Couperet à l'ouest, Croc à l'est, tournés vers le sud : les plaies au milieu
       if (s.ph === 'place') {
@@ -591,6 +659,12 @@ const SCENES = {
     },
   },
 };
+// Exécution : les cachots s'ouvrent, et les condamnés s'en prennent aux joueurs enchaînés
+function ameuter(P, b, c) {
+  const type = P.confEpisode().boss.renforts?.monstre;
+  if (type) for (let i = 0; i < c.nombre + c.parJoueurEnPlus * (P.joueurs.size - 1); i++) P.apparaitre(type, b.mult);
+  for (const m of P.mobs) m.hargne = c.vitesse;
+}
 // Recollés : assez de coups venus de deux côtés opposés, dans un court laps de temps
 function cotesFrappes(P, c, s) {
   const seuls = P.joueurs.size === 1, t = P.temps - (seuls ? c.fenetreSeul : c.fenetre), assez = c.cote + c.coteParJoueurEnPlus * (P.joueurs.size - 1);
@@ -628,6 +702,7 @@ export function stepJumeaux(P, b, dt) {
     if (!debout(f)) continue;
     if (f.z < 30) P.bruler(f, dt);
     if (f.hp <= 0 && abattre(P, f)) return;
+    if (debout(f)) couvrir(P, b, f, g, dt);
   }
   b.soinCd -= dt; b.execCd -= dt;
   if (b.sursis > 0) {      // l'autre avait quelques secondes de plus à vivre
@@ -635,7 +710,7 @@ export function stepJumeaux(P, b, dt) {
     if (b.sursis <= 0) {
       const m = b.freres.find(f => f.genoux), s = autreDe(b, m);
       b.sursis = 0; m.genoux = false; m.mort = true; m.st = 'mort'; relacher(P, s); s.croc = null; s.z = 0;
-      b.survivant = s.frere; b.furie = 1; b.scene = null; b.execCd = 1e9;
+      b.survivant = s.frere; b.furie = 1; b.scene = null; b.execCd = 1e9; s.plat = null;
       commencer(P, b, g, 'union');
     }
   }
@@ -715,6 +790,7 @@ export function jumeauxVus(P, b) {
       x: r1(f.x), y: r1(f.y), z: r1(f.z), f: r2(f.face), hp: Math.ceil(Math.max(0, f.hp)), hm: f.max, st: fini && !f.mort ? 'meurt' : f.st, tm: r2(f.tm), td: f.td, vr: f.vr || undefined, r: Math.round(f.r),
       ha: f.st === 'amorce' || f.st === 'moulinet' ? r2(norme(f.lame)) : undefined, px: f.st === 'coince' ? r1(f.px) : undefined, py: f.st === 'coince' ? r1(f.py) : undefined,      // angle du moulinet, croc planté dans un mur
       hi: f.tire ? [...P.joueurs.values()].find(j => j.prise?.o === f.tire)?.id : undefined, gr: f.grand ? 1 : undefined, ou: f.ouvert ? 1 : undefined,      // joueur harponné, survivant grandi, plaie à nu
+      cv: f.couvert > 0 ? r2(f.couvert) : undefined, us: f.usure > 0 && !f.grand ? r2(Math.min(1, f.usure / seuilPlaie(P, g.flanc.couvre))) : undefined, se: f.tire?.servi ? 1 : undefined,      // plaie couverte, bientôt couverte (0 à 1), harpon servi à son frère
       fl: f.fl ? [r1(f.fl.x), r1(f.fl.y)] : undefined, fb: f.st === 'fleau' ? [r1(f.but.x), r1(f.but.y)] : undefined,
       hu: f.hurt > 0 ? 1 : 0, le: f.lent > 0 ? 1 : 0, fe: f.feu ? 1 : 0, sa: f.sacre > 0 ? 1 : 0, df: f.defi ? 1 : 0, ra: f.fige > 0 ? P.rythme(f) : undefined,
     })),

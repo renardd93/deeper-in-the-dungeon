@@ -1,6 +1,7 @@
 // Boss du niveau 6 : les jumeaux du bourreau, « les Arrachés ». Construits et animés en code (règles et attaques : server/jumeaux.js).
 // Deux frères siamois que leur hache a séparés : Couperet a gardé le bras droit et la hache-couperet, Croc le bras gauche et un croc de
 // boucher au bout d'une chaîne. Le flanc par lequel ils tenaient l'un à l'autre est une plaie béante, qui éclaire le sol : c'est là qu'on frappe.
+// Trop frappé, il plaque un carcan de cuir et de fer sur la plaie : plus de flammes ni de lueur, le temps qu'elle reste couverte.
 // Le survivant recoud son frère contre lui : une carcasse à deux têtes, dont l'une pend, éteinte. Pour le fléau, il l'arrache et le fait
 // tournoyer au bout de sa chaîne : on revoit alors le frère seul, plaie ouverte, et le mort qui vole.
 //
@@ -86,7 +87,15 @@ function construire(s, vivant) {
 }
 const geometries = {};
 const FLAMMES = [[0.05, 0.15, 0.8, 0.2, 0.9], [-0.1, 0.5, 0.9, 0.2, 0.8], [0.2, 0.6, 0.75, 0.17, 0.7]];      // x, y, longueur, largeur, inclinaison
-let geoFlamme = null, geoSol = null;
+let geoFlamme = null, geoSol = null, geoCarcan = null, carcanM = null;
+/** Carcan qui couvre la plaie : cuir bombé, trois bandes de fer rivetées, une chaîne en travers. Il regarde +Z, centré sur la plaie */
+function carcan() {
+  const f = new Forme(graine(91), 0.08);
+  f.boule([0, 0, 0], 0.8, [0.95, 1.12, 0.42], (x, y) => (Math.sin(x * 11 + y * 5) > 0.3 ? C.cuir : C.cuir2), { detail: 2, bosse: 0.04 });
+  for (const y of [-0.5, 0, 0.5]) { const l = Math.sqrt(1 - (y / 0.95) ** 2) * 0.8, pt = k => [k * l, y, 0.37 * Math.sqrt(Math.max(0.05, 1 - k * k * 0.85 - y * y * 0.8))]; for (let i = 0; i < 6; i++) f.tige(pt(-1 + i / 3), pt(-1 + (i + 1) / 3), 0.1, 0.1, i % 2 ? C.fer : C.fer2, { cotes: 5 }); for (const k of [-0.75, 0, 0.75]) { const [a, b, c] = pt(k); f.boule([a, b, c + 0.09], 0.085, [1, 1, 0.8], C.tranchant, { detail: 0 }); } }
+  chaine(f, [[-0.75, 0.75, 0.05], [-0.3, 0.3, 0.5], [0.25, -0.22, 0.5], [0.75, -0.75, 0.05]], 0.12, {});
+  return f.finir();
+}
 const lumineux = o => new T3.MeshBasicMaterial({ transparent: true, blending: T3.AdditiveBlending, depthWrite: false, side: T3.DoubleSide, fog: false, toneMapped: false, ...o });
 
 /** Un corps articulé. s et vivant : voir construire */
@@ -103,8 +112,10 @@ function creerCorps(s, vivant = 1) {
   const metal = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.45, metalness: 0.25, side: T3.DoubleSide, skinning: true }); metal.color.setScalar(1.6);
   const m = new T3.SkinnedMesh(geometries[cle], [peau, vif, metal]); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.add(o.bassin); m.bind(new T3.Skeleton(os, os.map(() => new T3.Matrix4())), new T3.Matrix4()); corps.add(m);
 
-  const flammes = []; let sol = null;
+  const flammes = []; let sol = null, plaque = null;
   if (s) {
+    if (!geoCarcan) { geoCarcan = carcan(); carcanM = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.55, metalness: 0.25, side: T3.DoubleSide }); carcanM.color.setScalar(1.6); }
+    plaque = new T3.Mesh(geoCarcan, carcanM); plaque.castShadow = true; plaque.frustumCulled = false; plaque.rotation.y = s > 0 ? Math.PI : 0; plaque.visible = false; o.torse.add(plaque);
     if (!geoFlamme) { geoFlamme = new T3.ConeGeometry(1, 1, 6, 1, true); geoFlamme.translate(0, 0.42, 0); }
     const fm = [0xd04008, 0x80480c].map(c => lumineux({ color: c, opacity: 0.55, toneMapped: true }));
     for (const [x, y, lo, la, ext] of FLAMMES) { const g = new T3.Group(); g.position.set(x, y, -s * 0.55); g.rotation.set(-s * ext, 0, 0); for (const k of [0, 1]) { const c = new T3.Mesh(geoFlamme, fm[k]); c.scale.set(la * (k ? 0.55 : 1), lo * (k ? 0.6 : 1), la * (k ? 0.55 : 1)); c.renderOrder = 5; g.add(c); } o.torse.add(g); flammes.push(g); }
@@ -149,14 +160,18 @@ function creerCorps(s, vivant = 1) {
       tourne('cuisseG', [0.12 + sC * 0.25 * sn, 0, 0.14 + p + sn * 0.7 * sA - fe * 0.6], Math.max(e, 0.5)); tourne('cuisseD', [-0.12 + sC * 0.25 * sn, 0, -0.1 + p * 0.6 - sn * 0.7 * sA + fe], Math.max(e, 0.5));
       tourne('tibiaG', [0, 0, -0.1 - p * 1.5 - Math.max(0, cs) * 0.9 * pas], Math.max(e, 0.5)); tourne('tibiaD', [0, 0, -p * 1.3 - Math.max(0, -cs) * 0.9 * pas - Math.max(0, fe) * 0.7], Math.max(e, 0.5));
     }
-    flammes.forEach((g, i) => { const k = (q.feu ?? 1) * (0.85 + 0.2 * Math.sin(t * 9 + i * 2.1) + 0.12 * Math.sin(t * 23 + i)); g.scale.set(1, Math.max(0.01, k), 1); });
-    if (sol) { sol.visible = (q.feu ?? 1) > 0.05; sol.material.opacity = 0.5 * (q.feu ?? 1) * (0.88 + 0.12 * Math.sin(t * 5)); }
+    const ferme = glisse('carcan', q.couvert ? 1 : 0, 1 - Math.exp(-dt * (q.couvert ? 16 : 9)));
+    if (plaque) { plaque.visible = ferme > 0.02; plaque.position.set(0.05, 0.42 + (1 - ferme) * 0.5, -s * (0.72 + (1 - ferme) * 0.8)); plaque.scale.setScalar(0.25 + 0.75 * ferme); }
+    const vie = (q.feu ?? 1) * (1 - ferme) * (1 - (q.presque || 0) * (0.35 + 0.35 * Math.sin(t * 26)));      // la plaie vacille quand il est sur le point de la couvrir
+    flammes.forEach((g, i) => { const k = vie * (0.85 + 0.2 * Math.sin(t * 9 + i * 2.1) + 0.12 * Math.sin(t * 23 + i)); g.scale.set(1, Math.max(0.01, k), 1); });
+    if (sol) { sol.visible = vie > 0.05; sol.material.opacity = 0.5 * vie * (0.88 + 0.12 * Math.sin(t * 5)); }
   }
   return {
     gp, maj, peau, o, s,
     /** Position, dans le monde, de sa main (ou de son flanc ouvert). À appeler après maj */
     main(K, v = new T3.Vector3()) { gp.updateMatrixWorld(true); return o['arme' + K].getWorldPosition(v); },
     flanc(v = new T3.Vector3()) { gp.updateMatrixWorld(true); return v.set(0.05, 0.42, -s * 0.75).applyMatrix4(o.torse.matrixWorld); },
+    carcan(oui) { if (plaque) plaque.visible = oui; },
     croc(oui) { o.armeG.scale.setScalar(oui ? 1 : 0.001); },
     surprise() { px = null; vx = vz = 0; },
   };
@@ -179,6 +194,8 @@ function posture(f, t, av, dep) {
     case 'vise': return { torse: [0, -0.35, 0.12], tete: [0, 0.3, 0], G: [0.55, 0, 2.5, 0.5, Math.sin(t * 15) * 1.1, 0, Math.cos(t * 15) * 1.1], tourne: true, plie: 0.45, fente: -0.15 };
     case 'lance': return { torse: [0, 0.4, -0.45], G: [0.05, 0, 1.75, 0.02], plie: 0.6, fente: 0.4, vif: 30 };
     case 'hisse': return { torse: [0, 0.2 + Math.sin(t * 11) * 0.3, 0.25], G: [0.2, 0, 1.25 - Math.sin(t * 11) * 0.35, 0.7 + Math.sin(t * 11) * 0.5], plie: 0.8, fente: -0.35, vif: 16 };
+    case 'tient': return { torse: [0, 0.15 + b * 0.02, -0.3], tete: [0, -0.3, 0.1], G: [0.1, 0, 0.95 + b * 0.03, 0.35], plie: 0.95, fente: 0.35, vif: 14 };
+    case 'sert': return { torse: [0, 0, -0.35], tete: [0, 0, 0.15], D: [0.2, 0, 2.7, 0.7, 0, 0, -1.45], plie: 0.5, vif: 12 };
     case 'coince': return { torse: [b * 0.04, 0.15, 0.42 + Math.max(0, Math.sin(t * 6)) * 0.16], tete: [0, 0, -0.35], G: [0.1, 0, 1.2, 0.05], plie: 1, fente: -0.5, vif: 12 };
     case 'amorce': case 'moulinet': return { torse: [Math.cos(f.ha || 0) * 0.1, 0, Math.sin(f.ha || 0) * 0.1 - 0.05], G: [0.5, 0, 2.75, 0.25], plie: 0.45, vif: 10 };
     case 'arrache': return { torse: [0, -0.7 + av * 1.1, 0.35 - av * 0.2], bras: [0.6, 0, 1.5 + av * 1.2, 0.8 - av * 0.6, ...HORS2], plie: 0.7, vif: 9, feu: 1.7 };
@@ -275,9 +292,11 @@ export function creerJumeaux() {
         K.gp.visible = true;
         if (b.sv >= 0 && !survit && b.sc === 'recoud') { const v = b.fr[b.sv], n = v.f - v.cote * QUART, k = lisse(avS * 2.5), h = 1.15; X = x + (tx(v.x) + Math.cos(n) * h - x) * k; Z = z + (tz(v.y) + Math.sin(n) * h - z) * k; face = v.f; q = { bassin: [0, 0, -1.42 * (1 - k)], y: -0.72 * (1 - k) + 0.1 * k, torse: [0, 0, -0.35], tete: [0.5, 0, -0.7], bras: [0.2, 0, 0.4, 0.2, 0, 0, -1.2], jambes: LIBRE, pied: false, vif: 20, feu: 0.6 * k }; }
       }
+      // Plaie couverte : il rabat d'abord son bras dessus, puis le carcan tient tout seul
+      if (f.cv && !f.gr) { u.cv = (u.cv || 0) + d; q.couvert = 1; if (u.cv < 0.45 && ['marche', 'rec', 'entree'].includes(f.st)) Object.assign(q, { D: undefined, G: undefined, bras: [-0.35, 0.6, 1.2, 1.35, 0, 0, -1.2], torse: [f.cote * -0.2, 0, -0.3], vif: 20 }); } else { u.cv = 0; q.presque = Math.max(0, (f.us || 0) - 0.55) / 0.45; }
       const tourneCroc = q.tourne; if (tourneCroc) q.G = Object.assign(q.G, { fixe: true });
       K.maj(d, t, X, Y, Z, face, q, ech);
-      const dehors = ['lance', 'hisse', 'coince', 'amorce', 'moulinet'].includes(f.st) || ['chaine', 'fronde'].includes(b.st) && i === 1 || f.ou;
+      const dehors = ['lance', 'hisse', 'tient', 'coince', 'amorce', 'moulinet'].includes(f.st) || ['chaine', 'fronde'].includes(b.st) && i === 1 || f.ou;
       if (K.s <= 0) K.croc(!dehors);
       vus[i] = { x: X, y: Y, z: Z, ech, corps: K, f: face };
       armer(f, i, K, x, z, u, t);
@@ -314,7 +333,7 @@ export function creerJumeaux() {
     if (f.st === 'coince' && f.px !== undefined) { arme.tracer(K.main('G', a), b2.set(tx(f.px), 1.4, tz(f.py)), 0.12 + 0.12 * Math.sin(t * 6)); poserCroc(b2.x, 1.4, b2.z, Math.atan2(b2.z - a.z, b2.x - a.x)); }
   }
   // Tout montrer une fois, pour préparer la carte graphique (voir chauffer dans rendu.js)
-  const montrer = () => { entier(1); entier(-1); for (const c of chaines) c.tracer(a.set(0, 1, 0), b2.set(2, 1, 0)); croc.visible = true; };
+  const montrer = () => { entier(1); entier(-1); for (const c of F) c.carcan(true); for (const c of chaines) c.tracer(a.set(0, 1, 0), b2.set(2, 1, 0)); croc.visible = true; };
   return { gp, maj, montrer, peaux: i => [F[i].peau, ...Object.values(entiers).map(e => e.peau)], poser() { for (const u of etats) { u.st = ''; u.grandi = 0; } for (const c of F) c.surprise(); } };
 }
 const RAYON_MOULINET = 138;      // data/episodes.json, jumeaux.moulinet.rayon

@@ -977,6 +977,8 @@ export function creerRendu(scene3d) {
         fissure(x0 * U + W / 2, z0 * U + H / 2, e.a, e.l); flashes.push({ x: e.x, y: e.y, l: 0.18 }); secousse = Math.max(secousse, 14); break; }
       case 'plante': for (let i = 0; i < 22; i++) { const q = e.ang + Math.PI + rnd(-1.1, 1.1), v = rnd(1, 6); part(i % 2 ? 'stone' : 'spark', tx(e.x), 1.4, tz(e.y), Math.cos(q) * v, rnd(0, 4), Math.sin(q) * v, rnd(0.3, 0.7), rnd(0.6, 1.4), -13); } ring(e.x, e.y, 40, 0xffe080); secousse = Math.max(secousse, 6); break;
       case 'croche': burst('blood', e.x, e.y, 1.2, 26, 1, 6, 1, 5, 0.4, 0.9, 0.6, 1.3, -13); flashes.push({ x: e.x, y: e.y, l: 0.12 }); secousse = Math.max(secousse, e.id === moi ? 13 : 5); break;
+      case 'couvre': burst('spark', e.x, e.y, 2, 26, 1, 6, 0.5, 4, 0.2, 0.5, 0.5, 1, -9); ring(e.x, e.y, 60, 0xb8c4d8); for (const f of dernierB?.fr || []) if (f.hp > 0 && f !== dernierB.fr[e.n]) ring(f.x, f.y, 95, 0xffa028); secousse = Math.max(secousse, 4); break;      // cercle orange : c'est l'autre qu'il faut frapper
+      case 'sert': ring(e.x, e.y, 80, 0xff5030); { const a = archers.get(e.id); if (a) ring((a.gp?.position.x ?? 0) * U + W / 2, (a.gp?.position.z ?? 0) * U + H / 2, 60, 0xff5030); } break;
       case 'echappe': burst('spark', e.x, e.y, 1.2, 26, 2, 7, 0.5, 5, 0.2, 0.6, 0.5, 1, -9); burst('lumiere', e.x, e.y, 1, 16, 1, 5, 0.5, 4, 0.3, 0.7, 0.6, 1.1, -5); ring(e.x, e.y, 60, 0xffe080); if (e.id === moi) secousse = Math.max(secousse, 5); break;
       case 'duo': for (const f of dernierB?.fr || []) if (f.hp > 0) ring(f.x, f.y, 70, 0xffa028); break;
       case 'fronde': burst('stone', e.x, e.y, 0.6, 18, 1, 6, 0, 3, 0.3, 0.6, 0.6, 1.2, -10); burst('spark', e.x, e.y, 1.6, 14, 2, 7, 0, 3, 0.2, 0.4, 0.5, 0.9, -7); secousse = Math.max(secousse, 7); break;
@@ -1170,7 +1172,7 @@ export function creerRendu(scene3d) {
         if (!o) { o = creerPetite(m.k); sc.add(o.gp); petites.set(m.id, o); }
         if (m.k === 'venimeuse' && Math.random() < dt * 9) part('poison', tx(m.x) + rnd(-0.3, 0.3), 0.7, tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.5, 1.2), 0, rnd(0.4, 0.8), 0.5, 0.4);
         if (GRIMOIRES.includes(m.k)) { majGrimoire(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); if (m.ge && Math.random() < dt * 40) part('magic', tx(m.x) + Math.cos(m.f) * 0.8 + rnd(-0.5, 0.5), 1.9 + rnd(-0.5, 0.5), tz(m.y) + Math.sin(m.f) * 0.8 + rnd(-0.5, 0.5), 0, 0, 0, 0.25, rnd(0.5, 0.9), 0); }
-        else if (CONDAMNES.includes(m.k)) { majCondamne(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); if (m.k === 'boulet' && !m.gk && Math.random() < dt * 6) part('stone', tx(m.x) - Math.cos(m.f) * 1.6, 0.1, tz(m.y) - Math.sin(m.f) * 1.6, rnd(-0.5, 0.5), rnd(0.4, 1.2), rnd(-0.5, 0.5), 0.3, rnd(0.4, 0.8), -8); }
+        else if (CONDAMNES.includes(m.k)) { majCondamne(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); if (m.hg && Math.random() < dt * 16) part('ember', tx(m.x) + rnd(-0.3, 0.3), rnd(0.8, 1.8), tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.8, 2), 0, rnd(0.3, 0.6), rnd(0.7, 1.2), 0.6); if (m.k === 'boulet' && !m.gk && Math.random() < dt * 6) part('stone', tx(m.x) - Math.cos(m.f) * 1.6, 0.1, tz(m.y) - Math.sin(m.f) * 1.6, rnd(-0.5, 0.5), rnd(0.4, 1.2), rnd(-0.5, 0.5), 0.3, rnd(0.4, 0.8), -8); }
         else if (GLADIATEURS.includes(m.k)) majGladiateur(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
         else if (m.k === 'noye') { const ys = hautSol(m.x, m.y); majNoye(o, dt * (m.ra || 1), m, tx(m.x), ys, tz(m.y), surface - ys); if (surface - ys > 0.08 && Math.random() < dt * 5) part('eau', tx(m.x) + rnd(-0.4, 0.4), surface + 0.05, tz(m.y) + rnd(-0.4, 0.4), 0, rnd(0.6, 1.6), 0, 0.35, rnd(0.4, 0.7), -8); }
         else majPetite(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
@@ -1518,16 +1520,17 @@ export function creerRendu(scene3d) {
       if (f.df && Math.random() < dt * 9) part('red', v.x + rnd(-0.2, 0.2), 4.2 * haut, v.z, 0, 0.6, 0, 0.35, 0.9, 0);
       if (!f.z) fige(f, dt, 26, 1.2, 3.2);
       // La plaie : braises et gouttes de sang du côté où l'on doit frapper
-      if (f.st !== 'toupie' && (!f.gr || f.ou) && Math.random() < dt * (f.ou ? 60 : 16)) part(Math.random() < 0.5 ? 'feu' : 'ember', fx + rnd(-0.3, 0.3), rnd(1.2, 2.6) * haut, fz + rnd(-0.3, 0.3), s * f.cote * rnd(0.3, 1.6), rnd(0.8, 2.4), -c * f.cote * rnd(0.3, 1.6), rnd(0.35, 0.8), rnd(0.5, 1.1), 0.8);
-      if (Math.random() < dt * 5) part('blood', fx, 1.4, fz, s * f.cote * 0.6, 0, -c * f.cote * 0.6, 0.6, rnd(0.6, 1.1), -9);
+      if (f.st !== 'toupie' && !f.cv && (!f.gr || f.ou) && Math.random() < dt * (f.ou ? 60 : 16)) part(Math.random() < 0.5 ? 'feu' : 'ember', fx + rnd(-0.3, 0.3), rnd(1.2, 2.6) * haut, fz + rnd(-0.3, 0.3), s * f.cote * rnd(0.3, 1.6), rnd(0.8, 2.4), -c * f.cote * rnd(0.3, 1.6), rnd(0.35, 0.8), rnd(0.5, 1.1), 0.8);
+      if (!f.cv && Math.random() < dt * 5) part('blood', fx, 1.4, fz, s * f.cote * 0.6, 0, -c * f.cote * 0.6, 0.6, rnd(0.6, 1.1), -9);
       if (f.st === 'fonce') { secousse = Math.max(secousse, 4); if (Math.random() < dt * 70) part('stone', v.x + rnd(-0.6, 0.6), 0.15, v.z + rnd(-0.6, 0.6), -c * rnd(1, 4), rnd(0.8, 3), -s * rnd(1, 4), rnd(0.3, 0.6), rnd(0.6, 1.3), -11); }
       if (f.st === 'traine' && Math.random() < dt * 70) part(Math.random() < 0.4 ? 'spark' : 'stone', v.x + rnd(-1, 1), 0.15, v.z + rnd(-1, 1), rnd(-2, 2), rnd(0.8, 3), rnd(-2, 2), rnd(0.3, 0.6), rnd(0.6, 1.2), -11);
       if ((f.st === 'tournoie' || f.st === 'vol') && Math.random() < dt * 60) part('blood', v.x, v.y + 1.2, v.z, rnd(-1, 1), rnd(-0.5, 1), rnd(-1, 1), rnd(0.3, 0.6), rnd(0.7, 1.4), -6);
       if ((f.st === 'sonne' || f.st === 'epuise') && Math.random() < dt * 40) { const q = t * 7 + (Math.random() * 3 | 0) * 2.094; part('gold', v.x + Math.cos(q) * 1.1, 4.4 * haut, v.z + Math.sin(q) * 1.1, 0, 0, 0, 0.35, 0.95, 0); }
       if (f.st === 'plante' && Math.random() < dt * 12) part('stone', v.x + c * 3, 0.2, v.z + s * 3, rnd(-1.5, 1.5), rnd(1, 3), rnd(-1.5, 1.5), 0.4, rnd(0.6, 1.2), -12);
       if (f.st === 'coince' && Math.random() < dt * 14) part('spark', tx(f.px), 1.4, tz(f.py), -c * rnd(0.5, 3), rnd(0, 2), -s * rnd(0.5, 3), 0.3, rnd(0.4, 0.8), -9);
-      if (f.st === 'hisse' && Math.random() < dt * 30) part('spark', v.x + c * 1.3, 2, v.z + s * 1.3, rnd(-1, 1), rnd(0, 2), rnd(-1, 1), 0.25, rnd(0.4, 0.7), -8);
+      if ((f.st === 'hisse' || f.st === 'tient') && Math.random() < dt * 30) part('spark', v.x + c * 1.3, 2, v.z + s * 1.3, rnd(-1, 1), rnd(0, 2), rnd(-1, 1), 0.25, rnd(0.4, 0.7), -8);
       if (f.st === 'moulinet' && Math.random() < dt * 80) { const d = 6.9; part('spark', v.x + Math.cos(f.ha) * d, 1.1, v.z + Math.sin(f.ha) * d, Math.sin(f.ha) * rnd(1, 5), rnd(0, 2), -Math.cos(f.ha) * rnd(1, 5), 0.25, rnd(0.5, 0.9), -7); }
+      if (f.st === 'sert' && Math.random() < dt * 40) part('stone', v.x - c, 0.15, v.z - s, rnd(-2, 2), rnd(0.8, 2.6), rnd(-2, 2), 0.35, rnd(0.6, 1.2), -11);
       if (f.st === 'cousu' && Math.random() < dt * 34) part('heal', v.x + rnd(-0.9, 0.9), rnd(0.4, 3), v.z + rnd(-0.9, 0.9), 0, rnd(1, 2.4), 0, rnd(0.4, 0.8), rnd(0.6, 1), 0.4);
       if (f.st === 'recoud') { if (Math.random() < dt * 50) part(Math.random() < 0.5 ? 'heal' : 'blood', v.x + rnd(-1.2, 1.2), rnd(0.5, 3.4), v.z + rnd(-1.2, 1.2), 0, rnd(1, 3), 0, rnd(0.4, 0.9), rnd(0.7, 1.3), 0.3); secousse = Math.max(secousse, 1.5); }
       if (f.st === 'enroule' && Math.random() < dt * 20) part('spark', v.x + c * 1.2, 1.8, v.z + s * 1.2, rnd(-1.5, 1.5), rnd(0, 2), rnd(-1.5, 1.5), 0.3, rnd(0.4, 0.8), -9);
