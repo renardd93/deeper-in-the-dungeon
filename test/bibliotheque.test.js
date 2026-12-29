@@ -1,0 +1,209 @@
+// Tests du niveau 5 : bibliothèque maudite, grimoires et Archiviste (sans réseau). Les valeurs viennent de data/episodes.json.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { chargerDonnees } from '../server/donnees.js';
+import { Partie } from '../server/partie.js';
+import { COPIES, dansZone, poser } from '../server/copies.js';
+import { ARENES, DT, RAYONNAGE, areneDe, collision, horsMurs, hyp, vueLibre } from '../shared/arene.js';
+
+const d = chargerDonnees(), AR = ARENES.bibliotheque, EP = d.episodes.episodes.find(e => e.arene === 'bibliotheque');
+const G = d.episodes.monstres.archiviste;
+const evs = (P, k) => P.ev.filter(e => e.k === k);
+const agir = (P, n, e = {}, id = 'j0') => { for (let i = 0; i < n; i++) { const j = P.joueurs.get(id); P.entree(id, { seq: j.ack + 1, aim: 0, ...(i ? { ...e, roll: false, pw: [] } : e) }); P.step(DT); } };
+const jusqua = (P, cond, e = {}, max = 400) => { for (let i = 0; i < max && !cond(); i++) agir(P, 1, e); assert.ok(cond(), String(cond)); };
+const hasard = s => () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+/** Partie face à l'Archiviste, qui flotte sans rien préparer, livre vide ; le premier joueur joue perso. Aucun grimoire n'arrive */
+function salle({ perso = 'archer', n = 1, x = 480, y = 400, alea = () => 0.5 } = {}) {
+  const P = new Partie(d, { episode: EP.numero, alea });
+  for (let i = 0; i < n; i++) P.ajouterJoueur('j' + i, 'J' + i, { perso: i ? 'archer' : perso, niveau: 1, choix: [] });
+  for (const j of P.joueurs.values()) j.lv.fait = true;
+  P.step(DT); if (!P.boss) P.creerBoss(P.confEpisode(), 1);
+  P.mobs = []; P.aSpawner = 0; P.spawnT = 1e9;
+  for (const j of P.joueurs.values()) { j.inv = 0; j.hp = j.st.pvMax; }
+  const j = P.joueurs.get('j0'); Object.assign(j, { x, y, res: j.st.ressourceMax });
+  if (n > 1) Object.assign(P.joueurs.get('j1'), { x: 860, y: 80 });
+  Object.assign(P.boss, { x: 480, y: 200, st: 'flotte', tm: 1e9, td: 1e9, cible: 'j0', livre: [], repliCd: 1e9 });
+  P.ev.length = 0;
+  return { P, j, a: P.joueurs.get('j1'), b: P.boss };
+}
+/** Lance une action de l'Archiviste par le chemin normal */
+const action = (P, nom) => { Object.assign(P.boss, { sac: [nom], derniere: '', st: 'flotte', tm: 0.001 }); P.step(DT); assert.equal(P.boss.derniere, nom); };
+/** Lui donne la page de ce pouvoir, avec les valeurs du personnage à qui il est, et la lui fait lancer */
+function copier(P, id, de = 'j0') {
+  const v = { ...d.pouvoirs.pouvoirs[id], id };
+  P.boss.livre = [{ p: id, de, v }]; P.boss.tirage = [];
+  action(P, 'copie');
+  return P.boss.livre[0];
+}
+
+// ---------- salle ----------
+test('bibliothèque : à chaque plan, départs et portes sont accessibles, aucun recoin fermé, l\'Archiviste passe partout', () => {
+  for (let k = 0; k < AR.plans.length; k++) for (const r of [12, G.rayon]) {
+    const ar = areneDe('bibliotheque', k), libre = (x, y) => { const p = { x, y, r }; collision(p, ar); return hyp(p.x - x, p.y - y) < 0.01; };
+    const vus = new Set(), file = [[AR.centre.x, AR.centre.y + 6]], cle = (x, y) => x + ',' + y;
+    while (file.length) { const [x, y] = file.pop(); if (vus.has(cle(x, y)) || !libre(x, y)) continue; vus.add(cle(x, y)); file.push([x + 8, y], [x - 8, y], [x, y + 8], [x, y - 8]); }
+    const l = [...vus].map(c => c.split(',').map(Number)), pres = q => l.some(([x, y]) => hyp(x - q.x, y - q.y) < 16);
+    assert.ok(l.length > 1500, `plan ${k}`);
+    if (r === 12) { if (!k) for (const q of AR.departs) assert.ok(pres(q), JSON.stringify(q)); for (const q of AR.portes) assert.ok(pres(q), JSON.stringify(q)); }
+    for (let x = 48; x < 912; x += 8) for (let y = -26; y < 590; y += 8) if (libre(x, y)) assert.ok(pres({ x, y }), `recoin fermé en ${x},${y}, plan ${k}, rayon ${r}`);
+  }
+});
+
+test('un rayonnage cache la vue sur toute sa longueur', () => {
+  for (let k = 0; k < AR.plans.length; k++) { const ar = areneDe('bibliotheque', k); for (const q of ar.rayons) for (const t of [-0.4, 0, 0.4]) {
+    const l = t * RAYONNAGE.longueur, x = q.x + Math.cos(q.a) * l, y = q.y + Math.sin(q.a) * l, nx = -Math.sin(q.a) * 45, ny = Math.cos(q.a) * 45;
+    assert.ok(!vueLibre(x + nx, y + ny, x - nx, y - ny, ar), `plan ${k}`);
+  } }
+});
+
+// ---------- déroulé ----------
+test('l\'Archiviste est là dès le début, et les grimoires arrivent pendant le combat', () => {
+  const P = new Partie(d, { episode: EP.numero, alea: hasard(5) });
+  P.ajouterJoueur('j0', 'J', { perso: 'archer', niveau: 1, choix: [] }); P.joueurs.get('j0').lv.fait = true;
+  const j = P.joueurs.get('j0'); let max = 0;
+  jusqua(P, () => P.boss, {}, 150); assert.equal(P.phase, 'boss'); assert.equal(P.boss.k, 'archiviste'); assert.equal(P.mobs.length, 0, 'aucune vague avant lui');
+  for (let i = 0; i < 30 * 25; i++) { j.hp = j.st.pvMax; agir(P, 1); max = Math.max(max, P.mobs.length); }
+  assert.ok(max > 0 && max <= Math.max(EP.vague.maxEnVie, EP.boss.renforts.maxEnVie), String(max)); assert.ok(P.mobs.every(m => ['grimoire', 'scelle'].includes(m.k)));
+});
+
+test('il commence le combat avec des pages prises aux joueurs, une par joueur à tour de rôle', () => {
+  const { P, b } = salle({ perso: 'mage', n: 3 });
+  Object.assign(b, { st: 'entree', tm: 0.01 }); P.step(DT);
+  assert.equal(b.livre.length, 3); assert.ok(new Set(b.livre.map(q => q.de)).size >= 2);
+  assert.equal(new Set(b.livre.map(q => q.p)).size, 3, 'jamais deux fois le même pouvoir');
+  for (const q of b.livre) assert.ok(P.joueurs.get(q.de).pv.some(v => v.id === q.p), 'un pouvoir que ce joueur possède vraiment');
+  assert.deepEqual(P.instantane().b.li, b.livre.map(q => [q.p, q.de]));
+});
+
+// ---------- lecture ----------
+test('lecture : si le fil tient, il copie un pouvoir du joueur avec ses améliorations et le lance aussitôt', () => {
+  const { P, j, b } = salle({ perso: 'mage' });
+  j.pv.length = 1; j.pv[0].souffle = 99; const id = j.pv[0].id;
+  action(P, 'lecture'); assert.equal(b.st, 'lecture'); assert.equal(P.instantane().b.lu, 'j0');
+  jusqua(P, () => evs(P, 'page').length); assert.equal(b.livre[0].p, id); assert.equal(b.livre[0].v.souffle, 99, 'avec les améliorations choisies au level up');
+  jusqua(P, () => evs(P, 'copie').length); assert.equal(evs(P, 'copie')[0].p, id);
+});
+
+test('lecture : un rayonnage ou la distance casse le fil, et il reste sans défense', () => {
+  for (const cas of ['rayonnage', 'distance']) {
+    const { P, j, b } = salle();
+    action(P, 'lecture'); agir(P, 5);
+    if (cas === 'rayonnage') { const q = P.arene.rayons[0]; b.x = q.x - Math.sin(q.a) * 60; b.y = q.y + Math.cos(q.a) * 60; j.x = q.x + Math.sin(q.a) * 60; j.y = q.y - Math.cos(q.a) * 60; } else { b.x = 100; b.y = 20; j.x = 860; j.y = 540; }
+    jusqua(P, () => evs(P, 'coupe').length, {}, 10); assert.equal(b.st, 'rate', cas); assert.equal(b.livre.length, 0); assert.ok(b.tm > 1);
+  }
+});
+
+// ---------- pouvoirs copiés ----------
+test('les seize pouvoirs des quatre personnages sont copiés, avec leurs valeurs', () => {
+  assert.deepEqual(Object.keys(COPIES).sort(), Object.keys(d.pouvoirs.pouvoirs).sort());
+  assert.deepEqual(Object.keys(G.pouvoirs).sort(), Object.keys(COPIES).sort());
+  assert.equal(Object.keys(COPIES).length, 16);
+});
+
+test('chaque pouvoir copié est annoncé, part, puis lui rend la main ; il blesse qui ne bouge pas, sauf ceux qui le protègent', () => {
+  const PROTEGE = ['cri_de_guerre', 'bouclier_sacre'];
+  for (const id of Object.keys(COPIES)) {
+    const { P, j, b } = salle({ y: id === 'sol_consacre' ? 270 : 330, alea: hasard(id.length) });      // le sol consacré ne part que sous lui
+    copier(P, id); jusqua(P, () => b.st === 'incante'); assert.equal(P.instantane().b.so, id); assert.equal(evs(P, 'incante')[0].de, 'j0');
+    let touche = false;
+    jusqua(P, () => { touche ||= j.hp < j.st.pvMax; j.inv = 0; return evs(P, 'copie').length && ['flotte', 'rec', 'sonne'].includes(b.st); });
+    for (let i = 0; i < 110 && !touche; i++) { b.tm = 1e9; agir(P, 1); touche ||= j.hp < j.st.pvMax; }
+    if (!PROTEGE.includes(id)) assert.ok(touche, id);
+    assert.ok(Number.isFinite(b.x + b.y + b.hp), id);
+  }
+});
+
+test('le rayonnage arrête la chaîne d\'éclairs : il reste sans défense', () => {
+  const { P, j, b } = salle({ perso: 'mage' });
+  copier(P, 'chaine_eclairs'); jusqua(P, () => b.st === 'incante');
+  const q = P.arene.rayons[0]; b.x = q.x - Math.sin(q.a) * 60; b.y = q.y + Math.cos(q.a) * 60; j.x = q.x + Math.sin(q.a) * 60; j.y = q.y - Math.cos(q.a) * 60;
+  jusqua(P, () => b.st === 'rate'); assert.equal(j.hp, j.st.pvMax);
+});
+
+test('bouclier copié : brisé à temps il l\'étourdit, sinon il éclate autour de lui', () => {
+  for (const brise of [true, false]) {
+    const { P, j, b } = salle({ y: 290 });
+    copier(P, 'bouclier_sacre'); jusqua(P, () => b.bouclier); const pv = b.hp; assert.ok(P.instantane().b.bo > 0.9);
+    b.hp -= 10; assert.equal(b.hp, pv, 'il encaisse d\'abord');
+    if (brise) { b.st = 'rec'; b.tm = 1; b.hp -= b.bouclier.pv; P.step(DT); assert.equal(b.st, 'sonne'); assert.equal(b.bouclier, null); assert.equal(evs(P, 'fend').length, 1); } else {
+      jusqua(P, () => { b.st = 'flotte'; b.tm = 1e9; j.x = b.x; j.y = b.y + 60; j.inv = 0; if (!b.bouclier) return j.hp < j.st.pvMax; j.hp = j.st.pvMax; return false; }, {}, 600); assert.equal(evs(P, 'fend').length, 0);
+    }
+  }
+});
+
+test('une parade parfaite sur un pouvoir copié arrache la page et rend son pouvoir au joueur', () => {
+  const { P, j, b } = salle({ y: 300 }), page = copier(P, 'nova_de_givre');
+  j.pv[0] = { ...page.v }; j.cds[0] = 9;
+  jusqua(P, () => b.st === 'incante' && b.tm < 0.09); j.x = b.x; j.y = b.y + 80; j.inv = 0;
+  agir(P, 1, { roll: true, mx: 1 }); jusqua(P, () => evs(P, 'parfait').length, { mx: 1 }, 12);
+  assert.equal(evs(P, 'arrache')[0].p, 'nova_de_givre'); assert.equal(b.livre.length, 0); assert.ok(j.cds[0] <= 0); assert.equal(j.hp, j.st.pvMax);
+});
+
+// ---------- ce qui est à lui ----------
+test('silence : plus de pouvoirs pendant quelques secondes, mais on attaque et on esquive ; sortir du cercle suffit', () => {
+  const { P, j } = salle();
+  action(P, 'silence'); jusqua(P, () => evs(P, 'muet').length); assert.equal(evs(P, 'muet')[0].id, 'j0'); assert.ok(P.instantane().j[0].si > 0);
+  j.res = j.st.ressourceMax; agir(P, 1, { pw: [true] }); assert.equal(evs(P, 'pouvoir').length, 0);
+  agir(P, 12, { fire: true }); assert.ok(P.fleches.length || evs(P, 'shoot').length, 'il tire encore');
+  j.silence = 0; j.cds.fill(0); agir(P, 1, { pw: [true] }); assert.equal(evs(P, 'pouvoir').length, 1);
+  const s = salle(); action(s.P, 'silence'); jusqua(s.P, () => s.b.vr); s.j.x += G.silence.rayon + 40; jusqua(s.P, () => evs(s.P, 'magie').length); assert.equal(evs(s.P, 'muet').length, 0);
+});
+
+test('ratures : elles traversent toute la salle, l\'une après l\'autre, et se devancent', () => {
+  const { P, j } = salle({ alea: hasard(2) });
+  action(P, 'ratures'); jusqua(P, () => P.sorts.some(z => z.q === 'rature'));
+  const l = P.sorts.filter(z => z.q === 'rature'); assert.equal(l.length, G.ratures.nombre); assert.equal(P.instantane().an.length >= l.length, true);
+  for (const z of l) { assert.ok(dansZone(z, j)); for (const f of [2, z.l - 2]) assert.ok(!horsMurs(z.x + Math.cos(z.a) * f, z.y + Math.sin(z.a) * f, P.arene, 0)); }
+  assert.ok(l[1].t > l[0].t); jusqua(P, () => evs(P, 'magie').length); assert.ok(j.hp < j.st.pvMax);
+});
+
+test('repli : il se défait en pages quand on reste au contact, devient intouchable, puis réapparaît hors des murs et des rayonnages', () => {
+  for (let k = 0; k < 12; k++) {
+    const { P, j, b } = salle({ y: 250, alea: hasard(k) });
+    b.repliCd = 0; b.pres = G.repli.patience; P.step(DT); assert.equal(b.st, 'repli'); j.x = 480; j.y = 500;
+    jusqua(P, () => b.st === 'absent'); assert.ok(b.z > 30, 'intouchable'); jusqua(P, () => b.st === 'retour'); assert.equal(b.z, 0);
+    assert.ok(!horsMurs(b.x, b.y, P.arene, b.r)); assert.ok(P.arene.piliers.every(o => hyp(o.x - b.x, o.y - b.y) >= o.r + b.r));
+  }
+});
+
+test('rangement : les rayonnages glissent aux emplacements annoncés et blessent qui s\'y trouve, sans enfermer personne', () => {
+  const { P, j, b } = salle(), avant = P.arene.rayons.map(q => q.x + ',' + q.y).join();
+  b.hp = b.max * G.chapitres[0] - 1; b.st = 'rec'; b.tm = 1; P.step(DT); assert.equal(b.st, 'range');
+  const an = P.instantane().an; assert.ok(an.length >= AR.plans[1].length);
+  const q = areneDe('bibliotheque', 1).rayons[0]; j.x = q.x; j.y = q.y; j.inv = 0;
+  jusqua(P, () => evs(P, 'range').length, {}, 100); assert.notEqual(P.arene.rayons.map(q => q.x + ',' + q.y).join(), avant); assert.ok(j.hp < j.st.pvMax);
+  agir(P, 5); assert.ok(P.arene.piliers.every(o => hyp(o.x - j.x, o.y - j.y) >= o.r + j.r - 0.5), 'repoussé hors du meuble');
+});
+
+test('phase 2 : il lit tout ce qui lui manque, puis enchaîne deux pouvoirs copiés', () => {
+  const { P, j, b } = salle({ perso: 'mage', alea: hasard(4) });
+  b.hp = b.max * G.furie.seuil - 1; b.st = 'rec'; b.tm = 1; P.step(DT);
+  assert.equal(b.st, 'cri'); assert.equal(evs(P, 'furie').length, 1); assert.equal(b.livre.length, Math.min(G.pages, j.pv.length)); assert.ok(P.mobs.length >= EP.boss.renforts.furie.entree);
+  P.mobs = []; jusqua(P, () => b.st === 'flotte'); b.livre = ['volee', 'fleche_percante'].map(p => ({ p, de: 'j0', v: { ...d.pouvoirs.pouvoirs[p], id: p } })); P.ev.length = 0; j.hp = j.st.pvMax = 9999;
+  Object.assign(j, { x: 480, y: 400 }); Object.assign(b, { x: 480, y: 200, repliCd: 99 }); action(P, 'copie');
+  jusqua(P, () => { j.x = 480; j.y = b.y + 200; return evs(P, 'copie').length === 2 || b.st === 'rec'; }); assert.equal(evs(P, 'copie').length, 2); assert.notEqual(evs(P, 'copie')[0].p, evs(P, 'copie')[1].p);
+});
+
+// ---------- grimoires ----------
+test('grimoire : il vole au-dessus des rayonnages, ne tire qu\'à découvert, et un rayonnage arrête son mot', () => {
+  const { P, j } = salle(), q = P.arene.rayons[0], m = P.ajouterMob('grimoire', q.x, q.y); m.cd = 0; P.boss.x = 860; P.boss.y = 60;
+  P.step(DT); assert.ok(hyp(m.x - q.x, m.y - q.y) < 8, 'le meuble ne le repousse pas');
+  j.x = q.x + Math.sin(q.a) * 40; j.y = q.y - Math.cos(q.a) * 40; m.x = q.x - Math.sin(q.a) * 60; m.y = q.y + Math.cos(q.a) * 60; m.vol.attente = 0; P.step(DT); assert.ok(!(m.geste > 0), 'il ne voit personne');
+  jusqua(P, () => evs(P, 'lance').some(e => e.q === 'mot'), {}, 600); jusqua(P, () => j.hp < j.st.pvMax || evs(P, 'tombe').length, {}, 200);
+});
+
+test('grimoire scellé : à sa mort, sa malédiction réduit au silence qui reste dessous', () => {
+  const { P, j } = salle({ x: 200, y: 500 }), m = P.ajouterMob('scelle', 200, 470); P.boss.x = 860; P.boss.y = 60;
+  m.hp = 0; P.step(DT); assert.ok(P.sorts.some(z => z.q === 'malediction')); assert.equal(j.silence > 0, false); jusqua(P, () => j.silence > 0, {}, 90);
+});
+
+test('ses propres attaques détruisent ses livres', () => {
+  const { P } = salle({ x: 100, y: 500 }), m = P.ajouterMob('grimoire', 700, 300); m.hp = 30;
+  poser(P, { q: 'rature', x: m.x, y: m.y, l: 80, t: 0.01, degats: 20 }); P.step(DT); P.step(DT); assert.equal(P.mobs.length, 0);
+});
+
+test('à la fin du combat, il ne reste ni sort ni silence, et son livre se referme', () => {
+  const { P, j, b } = salle(); poser(P, { q: 'rature', x: j.x, y: j.y, l: 80, t: 0.5, degats: 20 });
+  b.hp = 0; P.step(DT); assert.ok(b.dead > 0); agir(P, 40); assert.equal(P.sorts.length, 0); assert.equal(j.hp, j.st.pvMax);
+});
