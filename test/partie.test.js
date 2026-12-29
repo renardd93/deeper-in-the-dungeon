@@ -77,7 +77,7 @@ test('joueur à terre relevé par un allié qui maintient la touche', () => {
   b.inv = 0; P.blesserJoueur(b, 1000, 0, 0);
   assert.equal(b.etat, 'aterre');
   a.x = b.x + 20; a.y = b.y;
-  for (let i = 1; i <= 30 * 3; i++) { P.entree('j0', { seq: i, rel: true, aim: 0 }); P.step(DT); }
+  for (let i = 1; i <= 30 * (d.episodes.regles.tempsRelever + 0.5); i++) { P.entree('j0', { seq: i, rel: true, aim: 0 }); P.step(DT); }
   assert.equal(b.etat, 'ok');
   assert.ok(b.hp > 0);
 });
