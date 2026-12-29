@@ -56,7 +56,7 @@ Dans le salon, l'hôte peut compléter le groupe avec des bots, jusqu'à 4 parti
 - Un ami qui rejoint un salon plein prend la place d'un bot, même en plein combat.
 - L'épisode est perdu quand tous les joueurs sont morts, même s'il reste des bots debout.
 
-Réglages dans `data/bots.json` : `reaction` (secondes, au plus rapide et au plus lent), `inattention` (part des dangers vus en retard), `visee` (écart en radians), `marge` (distance gardée autour des dangers, en pixels) et `noms`.
+Réglages dans `data/bots.json` : `reaction` (secondes, au plus rapide et au plus lent), `inattention` (part des dangers vus en retard), `visee` (écart en radians), `marge` (distance gardée autour des dangers, en pixels), `repere` (niveau 5 : secondes pour trouver le vrai Archiviste parmi ses illusions) et `noms`.
 
 ### Parade parfaite
 
@@ -192,6 +192,8 @@ Une **parade parfaite** sur un pouvoir copié arrache la page de son livre, et s
 | Repli | on le colle trop longtemps ou il ne voit plus personne : il se défait en pages, qui coupent autour de lui, et réapparaît ailleurs | s'écarter dès qu'il se défait |
 
 **Phase 2**, à mi-vie : il lit d'un coup ce qui lui manque (huit pages au plus), des grimoires sortent des murs, et il lance ses pouvoirs copiés deux par deux.
+
+**Illusions**, en phase 2 : il disparaît, puis revient au milieu de deux doubles de lui-même (un de plus par allié), dispersés dans la salle. Chacun ne tient qu'une page de son livre et lance ce pouvoir quand vient son tour, annoncé au sol, avec des dégâts réduits de moitié. Tant qu'il en reste, l'Archiviste se comporte comme eux : seule son **ombre** le trahit. Un coup de joueur efface une illusion, mais elle éclate en encre un instant plus tard ; de près, il faut s'écarter. Arracher la page qu'elle tient l'efface sans éclat. Réglages : `illusion` dans `archiviste` (`premiere` : secondes après le début de la phase 2 ; `recharge` : temps minimum entre deux sortilèges ; `absence` ; `nombre` et `parJoueurEnPlus` ; `entre` : pause entre les sorts de deux illusions), et `illusion` dans `monstres` (`force` : part de ses dégâts ; `eclat` : l'encre qui éclate).
 
 **Grimoires volants** : fragiles, ils passent au-dessus des rayonnages et tirent de loin un mot d'encre. Le grimoire scellé, plus rare, en tire trois, et sa mort laisse un petit cercle de silence. Les attaques de l'Archiviste les détruisent aussi.
 

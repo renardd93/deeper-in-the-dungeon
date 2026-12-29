@@ -18,7 +18,7 @@ import { stepGladiateur, stepTraits, traitsVus, gestesVus, passeBouclier, gardeD
 import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, couperCorde } from './centaure.js';
 import { stepGrimoire, maudire } from './grimoires.js';
 import { stepSorts } from './copies.js';
-import { creerArchiviste, stepArchiviste, annoncesArchiviste, archivisteVu, sortsVus } from './archiviste.js';
+import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -955,7 +955,7 @@ export class Partie {
   }
 
   stepApparitions(dt) {
-    const c = this.confEpisode(), n = Math.max(1, this.joueurs.size);
+    const c = this.confEpisode(), n = Math.max(1, this.joueurs.size), vivants = this.mobs.filter(m => !m.illusion).length;
     this.spawnT -= dt;
     if (this.phase === 'entree') {      // le temps de lire le titre de l'épisode, puis le boss et les premiers monstres entrent ensemble
       this.attenteBoss -= dt;
@@ -964,12 +964,12 @@ export class Partie {
       const r = c.boss.renforts, p = r && this.boss.furie ? { ...r, ...r.furie } : r;
       if (this.aSpawner > 0) {      // la vague arrive peu à peu pendant le combat ; les renforts prennent le relais une fois qu'elle est épuisée
         const max = Math.max(c.vague.maxEnVie, p ? p.maxEnVie : 0) + (n - 1);
-        if (this.spawnT <= 0 && this.mobs.length < max) { this.spawnT = c.vague.intervalle; this.aSpawner--; this.apparaitre(c.vague.monstre, c.mult); }
+        if (this.spawnT <= 0 && vivants < max) { this.spawnT = c.vague.intervalle; this.aSpawner--; this.apparaitre(c.vague.monstre, c.mult); }
         return;
       }
       if (!p) return;
       const max = p.maxEnVie + (n - 1);
-      if (this.spawnT <= 0 && this.mobs.length < max) { this.spawnT = p.intervalle / (1 + (p.hateParJoueurEnPlus || 0) * (n - 1)); this.apparaitre(p.monstre, c.mult); }
+      if (this.spawnT <= 0 && vivants < max) { this.spawnT = p.intervalle / (1 + (p.hateParJoueurEnPlus || 0) * (n - 1)); this.apparaitre(p.monstre, c.mult); }
     }
   }
 
@@ -1077,9 +1077,11 @@ export class Partie {
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i], s = this.d.episodes.monstres[m.k || 'squelette'];
       this.bruler(m, dt);
+      if (m.efface) { this.ev.push({ k: 'efface', x: r1(m.x), y: r1(m.y), id: m.id }); this.mobs.splice(i, 1); continue; }      // illusion dont la page a été arrachée
       if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k, me: m.melee || undefined }); this.mobs.splice(i, 1);
         if (s.nuage && this.phase !== 'victoire') this.nuage(m.x, m.y, s.nuage, mult);
         if (s.malediction && this.phase !== 'victoire') maudire(this, m.x, m.y, s.malediction);
+        if (s.eclat && this.phase !== 'victoire') eclater(this, m.x, m.y, s.eclat, mult);
         if (m.bombe) m.bombe.m = null;      // tué mèche allumée : elle finit de brûler au sol
         else if (s.explosion && this.phase !== 'victoire') this.amorcer(m.x, m.y, s.explosion, s.explosion.delaiMort, mult, null, m.id);
         continue;
@@ -1091,6 +1093,7 @@ export class Partie {
       const defi = this.defiePar(m, dt);
       if (m.k === 'noye') { stepNoye(this, m, s, pas, mult, defi); continue; }
       if (s.gestes) { stepGladiateur(this, m, s, pas, mult, defi); continue; }
+      if (m.illusion) { stepIllusion(this, m, pas, defi); continue; }
       if (s.tir) { stepGrimoire(this, m, s, pas, mult, defi); continue; }
       const p = defi || this.plusProche(m.x, m.y);
       if (!p) continue;
@@ -1243,7 +1246,7 @@ export class Partie {
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura
         bo: j.bouclier ? Math.max(1, Math.ceil(j.bouclier.pv)) : 0, au: j.aura ? 1 : 0, ra: this.passif(j) === 'aura_sacree' ? this.d.pouvoirs.passifs.aura_sacree.rayon : 0,
       })),
-      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m) })),      // ra : ralenti par une parade parfaite (rythme)
+      m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m), ...illusionVue(m) })),      // ra : ralenti par une parade parfaite (rythme)
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: (b.st === 'cwind' || b.k === 'centaure') && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
         vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v), vo: b.voile ? 1 : undefined, ru: b.ruade > 0 ? 1 : undefined, ga: b.garde && gardeVisible(this) ? b.garde : undefined, lx: b.corde ? { j: b.corde.j.id, p: r2(Math.max(0, b.corde.hp / b.corde.max)) } : undefined,      // centaure : direction visée, angle de la hache, vitesse, tir voilé par le sable, ruade, joueur au bout du lasso et solidité de la corde, mirmillon qui le couvre
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b) },

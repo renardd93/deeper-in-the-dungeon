@@ -28,8 +28,8 @@ export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_
 // Événements volontairement muets. Niveau 4 : Eymeric a retiré ces sons, l'arène était trop bruyante
 // (« hache » : la double hache s'entend déjà à chaque passage de la lame)
 // (« shoot », « coup », « roll », « tp » : les gestes du joueur local s'entendent sans attendre le serveur, voir geste ; ceux des autres sont muets)
-// (« chut » : l'Archiviste le dit en entrant dans cet état, voir ETATS)
-export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp', 'chut'];
+// (« chut » : l'Archiviste le dit en entrant dans cet état, voir ETATS ; « efface » : une illusion s'en va avec lui, ou avec la page qu'on lui arrache)
+export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp', 'chut', 'efface'];
 
 /**
  * Événements d'un personnage : on n'entend que ceux du sien, à la demande d'Eymeric. Valeur : les champs qui disent à qui il est.
@@ -54,7 +54,7 @@ export const COPIES = {
   part: { volee: 'volee', fleche_percante: 'fleche_percante', pluie_de_fleches: 'pluie_de_fleches', tourbillon: 'tourbillon', charge: 'charge', cri_de_guerre: 'cri_de_guerre', boule_de_feu: 'boule_de_feu', bouclier_sacre: 'bouclier_sacre', marteau_de_lumiere: 'marteau_de_lumiere', defi: 'defi' },      // quand il le lance
   tombe: { fracas: 'fracas', nova_de_givre: 'nova_de_givre', boule_de_feu: 'explosion', meteore: 'meteore_tombe', sol_consacre: 'sol_consacre', bouclier_sacre: 'explosion', defi_eclat: 'fracas', rate: 'rate' },      // quand il fait effet
 };
-const MAGIES = { rature: 'rature', silence: 'silence_tombe', malediction: 'silence_tombe', pages: 'pages_coupent' };      // ses propres sorts
+const MAGIES = { rature: 'rature', silence: 'silence_tombe', malediction: 'silence_tombe', pages: 'pages_coupent', illusion: 'illusion_eclate' };      // ses propres sorts
 const COPIE = { vitesse: 0.8, vol: 1.7 };
 export const EVENEMENTS = {
   // joueurs
@@ -83,7 +83,7 @@ export const EVENEMENTS = {
     if (S.lieu === 'centaure') S.jouer('foule_acclame', { retard: 0.5 }); else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit', archiviste: 'archiviste_eveil' }[S.lieu]);
   },
   hit: (e, S) => { S.la(S.monstre + '_touche'); if (e.id !== undefined && (e.de || e.me) && S.mien) S.la('coup_porte'); },      // sans auteur : l'explosion d'un squelette
-  mobdie: (e, S) => { S.la(S.monstre + '_mort'); if (S.lieu === 'centaure') S.jouer('foule_acclame', { vol: 0.45, ecart: 4 }); },
+  mobdie: (e, S) => { S.la(e.m === 'illusion' ? 'illusion_dechiree' : S.monstre + '_mort'); if (S.lieu === 'centaure') S.jouer('foule_acclame', { vol: 0.45, ecart: 4 }); },
   amorce: (e, S) => S.la('meche'),
   explose: (e, S) => S.la('explosion'),
   // tous les boss
@@ -143,7 +143,10 @@ export const EVENEMENTS = {
   arrache: (e, S) => S.la('page_arrachee', { varie: 0 }),
   muet: (e, S) => S.la('silence_tombe', { ecart: 0.3, vol: 0.7 }),
   repli: (e, S) => S.la('archiviste_repli'),
-  retour: (e, S) => S.la('archiviste_retour'),
+  // Quand il revient au milieu de ses illusions (i), un seul son pour tous, au centre de la salle : l'oreille ne doit pas dire où est le vrai
+  retour: (e, S) => S.la(e.i ? '' : 'archiviste_retour'),
+  mirage: (e, S) => S.la('archiviste_mirage', { varie: 0 }),
+  dedouble: (e, S) => S.la('archiviste_retour', { vol: 1.2 }),
   fend: (e, S) => S.la('copie_brisee'),
   gronde: (e, S) => S.la('archiviste_ordonne'),
   range: (e, S) => S.jouer('rayonnages_glissent', { varie: 0 }),

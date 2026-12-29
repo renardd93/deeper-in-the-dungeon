@@ -72,10 +72,29 @@ function dangers(P) {
     l.push({ cle, poids, fond: couloir(x, y, a, longueur, demi), quand: (px, py) => depart + Math.max(0, (px - x) * C + (py - y) * S - demi) / vitesse });
   };
 
+  // Pouvoir copié par l'Archiviste ou l'une de ses illusions (q), tel qu'il est annoncé au sol. Hors de leur vue, on ne risque pas la foudre
+  const enVue = (q, portee) => (x, y) => (hyp(x - q.x, y - q.y) < portee && vueLibre(q.x, q.y, x, y, P.arene) ? 24 : -24);
+  const copie = (debut, q, g) => {
+    const f = q.illusion ? M.illusion.force : 1;
+    if (q.st === 'tourne') zone(debut + ' tourne', 0, Math.min(1, q.tm), q.moulin.c.degats * f, (x, y, t) => q.moulin.l + JOUEUR + q.moulin.c.vitesse * 0.6 * t - hyp(x - q.x, y - q.y));
+    else if (q.st === 'charge') course(debut + ' charge', q.x, q.y, q.face, hyp(q.tx - q.x, q.ty - q.y) + q.r, q.r, 0, q.elan.v, q.elan.c.degats * f);
+    else if (q.st === 'incante') {
+      const { p, v } = q.page, c = g.pouvoirs[p], poids = (c.degats || c.trait?.degats || c.eclat?.degats || 20) * f, cle = debut + ' ' + p;
+      for (const [i, z] of annoncer(P, q, c, q.page).entries()) {
+        if (p === 'fleche_percante') course(cle, z.x, z.y, z.a, z.l, z.w / 2, q.tm, c.vitesse, poids);
+        else if (p === 'charge') course(cle, z.x, z.y, z.a, z.l, q.r, q.tm, v.vitesse * c.vitesse, poids);
+        else if (p === 'fleche_glacante') course(cle, z.x, z.y, z.a, z.l, c.trait.rayon, q.tm, c.trait.vitesse, poids);
+        else if (p === 'chaine_eclairs') zone(cle, q.tm, q.tm, poids, enVue(q, c.portee), { pour: q.cible, attendu: true });
+        else { const t = q.tm + (p === 'fracas' ? i * c.intervalle : p === 'boule_de_feu' ? hyp(z.x - q.x, z.y - q.y) / (v.vitesse * c.vitesse) : 0); zone(cle + i, t, t, poids, forme(z)); }
+      }
+    }
+  };
+
   for (const o of P.bombes) zone('o' + o.id, o.t, o.t, o.degats, cercle(o.x, o.y, o.r));
   for (const m of P.mobs) {
     const s = M[m.k];
     if (m.hp <= 0 || m.bombe || m.tient) continue;
+    if (m.illusion) { if (!(m.z > 30)) copie('i' + m.id, m, M.archiviste); continue; }
     if (s.gestes) {      // gladiateur : sans danger tant qu'il ne prépare rien
       const c = m.geste > 0 && s.gestes[m.g.nom];
       if (!c) continue;
@@ -135,24 +154,11 @@ function dangers(P) {
     if (['galop', 'arc', 'tir', 'poussiere', 'rattrape', 'elan'].includes(b.st)) contact();
     if (b.ruade > 0) zone('b ruade', b.ruade, b.ruade, g.ruade.degats * b.mult + 8, secteur(b.x, b.y, b.face + Math.PI, g.ruade.rayon, g.ruade.angle));
   } else if (b.k === 'archiviste') {
-    // Hors de sa vue, on ne risque ni la lecture ni la foudre
-    const enVue = portee => (x, y) => (hyp(x - b.x, y - b.y) < portee && vueLibre(b.x, b.y, x, y, P.arene) ? 24 : -24);
     if (b.st === 'flotte') approche();
-    else if (b.st === 'lecture') zone('b lecture', b.tm, b.tm, 15, enVue(g.lecture.portee), { pour: b.lu });
+    else if (b.st === 'lecture') zone('b lecture', b.tm, b.tm, 15, enVue(b, g.lecture.portee), { pour: b.lu });
     else if (b.st === 'chut') zone('b chut', b.tm, b.tm, 18, cercle(b.tx, b.ty, g.silence.rayon));
     else if (b.st === 'range' || b.st === 'cri') for (const [i, z] of futurs(P).entries()) zone('b range' + i, b.tm, b.tm, g.rangement.degats, forme(z));
-    else if (b.st === 'tourne') zone('b tourne', 0, Math.min(1, b.tm), b.moulin.c.degats, (x, y, t) => b.moulin.l + JOUEUR + b.moulin.c.vitesse * 0.6 * t - hyp(x - b.x, y - b.y));
-    else if (b.st === 'charge') course('b charge', b.x, b.y, b.face, hyp(b.tx - b.x, b.ty - b.y) + b.r, b.r, 0, b.elan.v, b.elan.c.degats);
-    else if (b.st === 'incante') {      // un pouvoir copié, tel qu'il est annoncé au sol
-      const { p, v } = b.page, c = g.pouvoirs[p], poids = c.degats || c.trait?.degats || c.eclat?.degats || 20, cle = 'b ' + p;
-      for (const [i, z] of annoncer(P, b, c, b.page).entries()) {
-        if (p === 'fleche_percante') course(cle, z.x, z.y, z.a, z.l, z.w / 2, b.tm, c.vitesse, poids);
-        else if (p === 'charge') course(cle, z.x, z.y, z.a, z.l, b.r, b.tm, v.vitesse * c.vitesse, poids);
-        else if (p === 'fleche_glacante') course(cle, z.x, z.y, z.a, z.l, c.trait.rayon, b.tm, c.trait.vitesse, poids);
-        else if (p === 'chaine_eclairs') zone(cle, b.tm, b.tm, poids, enVue(c.portee), { pour: b.cible, attendu: true });
-        else { const t = b.tm + (p === 'fracas' ? i * c.intervalle : p === 'boule_de_feu' ? hyp(z.x - b.x, z.y - b.y) / (v.vitesse * c.vitesse) : 0); zone(cle + i, t, t, poids, forme(z)); }
-      }
-    }
+    else copie('b', b, g);
   }
   return l;
 }
@@ -331,9 +337,15 @@ function choisirCible(P, j, ia) {
       : a !== j && { x: (P.boss.x + a.x) / 2, y: (P.boss.y + a.y) / 2, r: 8, suivi: P.boss.suivi };
     if (o) ajouter('u' + a.id, o, bonus, { urgent: true });
   }
+  // Illusions de l'Archiviste : le temps de repérer l'ombre du vrai, il s'en prend au plus proche. Ensuite, au corps à corps, il préfère
+  // le vrai à une illusion qui lui éclaterait dessus ; de loin, il efface celles qui sont à sa portée, l'encre ne l'atteint pas
+  const mirage = P.boss?.mirages && P.mobs.some(m => m.illusion);
+  if (mirage && ia.mirage !== P.boss.mirages) { ia.mirage = P.boss.mirages; ia.repere = P.temps + P.rnd(...P.d.bots.repere); }
+  const doute = mirage && P.temps < ia.repere;
   if (!l.length || j.prise) for (const m of P.mobs) {
-    if (m.hp <= 0) continue;
+    if (m.hp <= 0 || m.efface || m.z > 30) continue;
     let note = 0;
+    if (m.illusion && corps && !doute) note += 70;
     if (P.d.episodes.monstres[m.k].explosion) note += corps ? 90 : allies.some(a => dist(a, m) < 95) ? 60 : -60;      // de loin, avant qu'il n'approche ; au contact, en dernier
     if (passeBouclier(P, m, j.x, j.y) < 1) note += corps ? 50 : 130;
     if (allies.some(a => !a.bot && dist(a, m) < 75)) note -= 40;      // celui qui s'en prend à un joueur
@@ -341,7 +353,7 @@ function choisirCible(P, j, ia) {
   }
   if (!l.length) for (const o of P.oeufs) if (o.hp > 0 && o.vol <= 0.15) ajouter(o.id, o, -30 + (allies.some(a => a.ia && a.ia.cible === o.id) ? 150 : 0));
   for (const T of P.tentacules) if (touchable(T) && (T.st === 'pose' || T.st === 'rate')) { const q = pointProche(T, j.x, j.y); ajouter('T' + T.id, q, corps ? -20 : 40); }
-  if (b) ajouter('b', b, (corps ? 20 : 0) + (gardeDevant(P, j.x, j.y) ? (corps ? 60 : 130) : 0), { boss: true });      // couvert par un mirmillon : autre chose d'abord
+  if (b) ajouter('b', b, (corps && !mirage ? 20 : 0) + (gardeDevant(P, j.x, j.y) ? (corps ? 60 : 130) : 0), { boss: true });      // couvert par un mirmillon : autre chose d'abord
   if (!corps) for (const c of l) if (!vueLibre(j.x, j.y, c.x, c.y, P.arene)) c.note += 160;
   return l.sort((c1, c2) => c1.note - c2.note)[0] || null;
 }
@@ -435,7 +447,7 @@ function auContact(P, j, c) {
   return pret ? [Math.min(c.r + 27, bout - 26), bout - 14] : [bout + 14, bout + 50];
 }
 
-const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0 });
+const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0, mirage: 0, repere: 0 });      // mirage, repere : quand il aura trouvé le vrai Archiviste parmi ses illusions
 
 function jouer(P, j, l, dt) {
   const ia = j.ia, corps = auCorps(P, j), s = j.st, at = attaqueDe(P, j), e = { seq: ++ia.seq, mx: 0, my: 0, aim: j.aim, fire: false, roll: false, pw: [], use: -1, rel: true, ax: 0, ay: 0 };

@@ -214,3 +214,71 @@ test('à la fin du combat, il ne reste ni sort ni silence, et son livre se refer
   const { P, j, b } = salle(); poser(P, { q: 'rature', x: j.x, y: j.y, l: 80, t: 0.5, degats: 20 });
   b.hp = 0; P.step(DT); assert.ok(b.dead > 0); agir(P, 40); assert.equal(P.sorts.length, 0); assert.equal(j.hp, j.st.pvMax);
 });
+
+// ---------- illusions ----------
+/** Phase 2, avec ces pages dans son livre ; il disparaît puis revient au milieu de ses illusions */
+function mirage(o = {}, ids = ['volee', 'meteore', 'boule_de_feu']) {
+  const s = salle({ alea: hasard(11), ...o }), { P, b } = s;
+  b.furie = 1; b.chapitre = 9; b.livre = ids.map(id => ({ p: id, de: 'j0', v: { ...d.pouvoirs.pouvoirs[id], id } })); b.mirageCd = 0; b.tm = 0.001;
+  P.step(DT); assert.equal(b.st, 'repli'); assert.equal(evs(P, 'mirage').length, 1);
+  jusqua(P, () => evs(P, 'dedouble').length);
+  return { ...s, l: P.mobs.filter(m => m.illusion) };
+}
+const I = d.episodes.monstres.illusion;
+
+test('illusions : seulement en phase 2, une de plus par joueur, dispersées et chacune avec une seule page de son livre', () => {
+  const { P: Q, b: c } = salle(); c.livre = [{ p: 'volee', de: 'j0', v: { ...d.pouvoirs.pouvoirs.volee, id: 'volee' } }]; c.mirageCd = 0; c.tm = 0.001; Q.step(DT); assert.equal(evs(Q, 'mirage').length, 0, 'pas en phase 1');
+  for (const n of [1, 3]) {
+    const { P, b, l } = mirage({ n });
+    assert.equal(l.length, G.illusion.nombre + G.illusion.parJoueurEnPlus * (n - 1)); assert.ok(b.z < 30);
+    for (const m of l) { assert.equal(m.livre.length, 1); assert.ok(b.livre.includes(m.livre[0])); assert.equal(m.mult, b.mult * I.force); }
+    const tous = [b, ...l]; for (const m of tous) { for (const o of tous) if (o !== m) assert.ok(hyp(m.x - o.x, m.y - o.y) > 90); for (const j of P.joueursActifs()) assert.ok(hyp(m.x - j.x, m.y - j.y) > 80); }
+    assert.ok(b.mirageCd > G.illusion.recharge - 3);
+  }
+});
+
+test('illusions : elles lancent leur sort une seule à la fois, annoncé au sol, avec des dégâts réduits', () => {
+  const { P, j, b, l } = mirage(); const lanceurs = new Set(), occupee = m => ['incante', 'salve', 'tourne', 'charge'].includes(m.st);
+  for (let i = 0; i < 30 * 15; i++) {
+    Object.assign(b, { st: 'rec', tm: 9 }); j.hp = j.st.pvMax; agir(P, 1);
+    const q = l.filter(occupee); assert.ok(q.length <= 1); for (const m of q) lanceurs.add(m.id);
+    if (q[0]?.st === 'incante' && q[0].page.p === 'volee') { const z = P.instantane().an.find(z => z.id.startsWith('i' + q[0].id)); assert.ok(z && z.f === 's'); }
+  }
+  assert.equal(lanceurs.size, l.length, 'chacune à son tour');
+  const m = l[0], v = b.livre.find(q => q.p === 'volee'); P.traits = []; COPIES.volee.jeter(P, m, G.pouvoirs.volee, v); assert.equal(P.traits[0].degats, G.pouvoirs.volee.trait.degats * b.mult * I.force);
+});
+
+test('illusions : un coup de joueur en efface une, qui éclate en encre après un instant ; les attaques du boss ne leur font rien', () => {
+  const { P, j, b, l } = mirage(); Object.assign(b, { st: 'rec', tm: 99 });
+  poser(P, { q: 'pages', x: l[0].x, y: l[0].y, l: 60, t: 0.001, degats: 10 }); agir(P, 2); assert.ok(P.mobs.includes(l[0]));
+  Object.assign(l[0], { st: 'flotte', x: 300, y: 300 }); Object.assign(j, { x: 300, y: 350, hp: j.st.pvMax, inv: 0 }); P.ev.length = 0; l[0].hp -= 1; agir(P, 2);
+  assert.ok(!P.mobs.includes(l[0])); assert.ok(P.mobs.includes(l[1]), 'les autres restent'); assert.equal(evs(P, 'mobdie')[0].m, 'illusion');
+  const z = P.sorts.find(z => z.q === 'illusion'); assert.ok(z && Math.abs(z.td - I.eclat.delai) < 1e-9); assert.equal(j.hp, j.st.pvMax, 'il a le temps de s\'écarter');
+  Object.assign(l[1], { st: 'rec', tm: 99 }); P.traits = []; Object.assign(j, { x: z.x, y: z.y }); jusqua(P, () => !P.sorts.includes(z)); assert.ok(j.hp < j.st.pvMax && j.hp > j.st.pvMax - I.eclat.degats - 1);
+});
+
+test('illusions : une flèche suffit, et frapper le vrai n\'en efface aucune', () => {
+  const { P, j, b, l } = mirage(); Object.assign(b, { st: 'rec', tm: 99, x: 700, y: 100 }); for (const m of l) Object.assign(m, { st: 'rec', tm: 99 });
+  Object.assign(l[0], { x: 480, y: 250 }); Object.assign(l[1], { x: 200, y: 100 }); Object.assign(j, { x: 480, y: 400 });
+  const pv = b.hp; b.hp -= 50; agir(P, 1); assert.equal(b.hp, pv - 50); assert.equal(P.mobs.filter(m => m.illusion).length, 2); assert.equal(b.st, 'rec');
+  jusqua(P, () => !P.mobs.includes(l[0]), { aim: -Math.PI / 2, fire: true }, 90);
+});
+
+test('illusions : tant qu\'il en reste, le vrai ne lance que des pouvoirs copiés ; rien dans le jeu ne le désigne', () => {
+  const { P, j, b, l } = mirage({}, ['volee', 'meteore', 'cri_de_guerre', 'bouclier_sacre']);
+  for (const m of l) assert.ok(!['cri_de_guerre', 'bouclier_sacre'].includes(m.livre[0].p));
+  let sorts = 0;
+  for (let i = 0; i < 30 * 12; i++) { j.hp = j.st.pvMax; b.repliCd = b.mirageCd = 99; agir(P, 1); assert.ok(!['vise', 'biffe', 'chut', 'lecture'].includes(b.st), b.st); if (b.st === 'incante') { sorts++; assert.ok(['volee', 'meteore'].includes(b.page.p)); } }
+  assert.ok(sorts); assert.equal(b.cri > 0 || !!b.bouclier, false);
+  const s = P.instantane(), v = s.m.find(m => m.k === 'illusion'); for (const c of ['st', 'tm', 'li']) assert.ok(v[c] !== undefined, c);
+});
+
+test('illusions : arracher la page efface celles qui la tenaient ; à la fois suivante, les anciennes laissent la place', () => {
+  const { P, b, l } = mirage({}, ['volee', 'meteore']); const page = l[0].livre[0], tient = l.filter(m => m.livre[0] === page);
+  Object.assign(P.joueurs.get('j0'), { parade: { x: 0, y: 0, t: 1, gain: false }, inv: 0 });
+  poser(P, { q: page.p, x: 0, y: 0, l: 40, t: 0.001, degats: 5, page }); agir(P, 2);
+  assert.ok(!b.livre.includes(page)); for (const m of tient) assert.ok(!P.mobs.includes(m)); assert.ok(!P.sorts.some(z => z.q === 'illusion'), 'sans éclat');
+  const avant = P.mobs.filter(m => m.illusion); P.ev.length = 0; Object.assign(b, { st: 'flotte', tm: 0.001, mirageCd: 0, ancre: null, cri: 0 }); jusqua(P, () => evs(P, 'dedouble').length);
+  for (const m of avant) assert.ok(!P.mobs.includes(m)); assert.equal(P.mobs.filter(m => m.illusion).length, G.illusion.nombre);
+  P.tuerBoss(); agir(P, 3); assert.ok(!P.mobs.some(m => m.illusion)); assert.equal(P.sorts.length, 0);
+});

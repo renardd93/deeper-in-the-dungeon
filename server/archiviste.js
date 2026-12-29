@@ -8,6 +8,9 @@
 //   page       une parade parfaite sur un pouvoir copié l'arrache de son livre (copies.js)
 //   rangement  à certains seuils de vie, les rayonnages glissent jusqu'au plan suivant (shared/arene.js) et écrasent qui s'y trouve
 //   phase 2    à mi-vie : il lit tout ce qui lui manquait, et lance ses pouvoirs copiés deux par deux
+//   illusions  en phase 2, il disparaît et revient au milieu de ses doubles. Chacun tient une page de son livre et la lance à son tour.
+//              Tant qu'il en reste, lui aussi se contente de ses pouvoirs copiés : seule son ombre le trahit. Un coup de joueur efface
+//              une illusion, qui éclate en encre
 //
 // États : entree → flotte (il se tient à distance de sa cible) → attaque → rec (il souffle, livre baissé) → flotte…
 //   incante → (salve, tourne, charge)   un pouvoir copié
@@ -23,7 +26,7 @@
 import { hyp, cl, collision, vueLibre, distanceLibre, horsMurs, dansPilier, areneDe, RAYONNAGE } from '../shared/arene.js';
 import { tourner } from './partie.js';
 import { lancerTrait, norme } from './gladiateurs.js';
-import { COPIES, annoncer, poser, parer, faireTaire, dansZone, cibles, etat, force, vers, dist } from './copies.js';
+import { COPIES, annoncer, poser, parer, faireTaire, dansZone, cibles, etat, force, vers, dist, livres } from './copies.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -38,7 +41,8 @@ export function creerArchiviste(P, c, pv) {
     hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult, furie: 0, vr: 0, sac: [], derniere: '', sens: 1,
     livre: [], tirage: [], page: null, buts: null, apres: null, copies: 1, lu: null, salve: null, moulin: null, elan: null, touches: new Set(),      // page : pouvoir copié en cours ; apres : celui qu'il lancera en réapparaissant ; copies : pouvoirs à lancer avant de souffler ; lu : joueur qu'il lit
     bouclier: null, cri: 0, criForce: 0, criArmure: 0, hate: 1, ancre: null,
-    pres: 0, cache: 0, repliCd: g.repli.recharge, chapitre: 0 };      // pres : temps passé avec un joueur au contact ; cache : sans voir sa cible
+    pres: 0, cache: 0, repliCd: g.repli.recharge, chapitre: 0,      // pres : temps passé avec un joueur au contact ; cache : sans voir sa cible
+    mirage: false, mirageCd: 0, mirages: 0, tourT: 0 };      // mirage : il va réapparaître avec des illusions ; mirages : combien de fois il l'a fait ; tourT : temps avant le sort de l'illusion suivante
   // Tout ce qui le blesse passe par là : le bouclier copié encaisse d'abord, le cri de guerre et le défi copiés l'endurcissent
   let hp = pv;
   Object.defineProperty(b, 'hp', { enumerable: true, get: () => hp, set(v) { hp = v < hp && v !== 0 ? hp - encaisser(P, b, hp - v) : v; } });
@@ -75,7 +79,7 @@ function lireTous(P, b, n) {
 
 // ---------- choix d'une attaque ----------
 const ACTIONS = {
-  copie: { possible: (P, b, g, p) => jouables(P, b, g, p).length > 0, debut(P, b, g, p) { b.copies = b.furie ? g.furie.copies : 1; ouvrir(P, b, g, p); } },
+  copie: { possible: (P, b, g, p) => jouables(P, b, g, p).length > 0, debut(P, b, g, p) { b.copies = b.furie && !masque(P) ? g.furie.copies : 1; ouvrir(P, b, g, p); } },
   plumes: { possible: (P, b, g, p) => vueLibre(b.x, b.y, p.x, p.y, P.arene), debut: (P, b, g) => etat(b, 'vise', g.plumes.preparation * hate(b, g)) },
   ratures: { debut: (P, b, g) => etat(b, 'biffe', g.ratures.preparation * hate(b, g)) },
   silence: { possible: (P, b, g, p) => !(p.silence > 0), debut(P, b, g, p) { b.tx = p.x; b.ty = p.y; etat(b, 'chut', g.silence.preparation); P.ev.push({ k: 'chut', x: r1(p.x), y: r1(p.y) }); } },
@@ -88,10 +92,11 @@ const hate = (b, g) => (b.furie ? g.furie.hate : 1);      // en phase 2, il pré
 const voit = (P, b, j) => vueLibre(b.x, b.y, j.x, j.y, P.arene);
 const aPortee = (P, b, g) => P.joueursActifs().filter(j => aLire(b, j).length && dist(b, j) < g.lecture.portee * 0.85 && voit(P, b, j));
 /** Pages dont il peut se servir maintenant contre p */
-const jouables = (P, b, g, p) => b.livre.filter(q => !(q.pret > P.temps) && !(COPIES[q.p].vue && !voit(P, b, p)) && !(q.p === 'charge' && distanceLibre(b.x, b.y, vers(b, p), b.r, P.arene) < 120));
+const jouables = (P, b, g, p) => (masque(P) ? tenables(b) : b.livre).filter(q => !((b.illusion ? b.pret : q.pret) > P.temps) && !(COPIES[q.p].vue && !voit(P, b, p)) && !(q.p === 'charge' && distanceLibre(b.x, b.y, vers(b, p), b.r, P.arene) < 120));
 
 // Tirage « au sac », comme les autres boss : chaque action passe avant qu'une revienne ; deux copies de suite sont permises, ce sont d'autres pages
 function choisirAction(P, b, g, p) {
+  if (masque(P) && ACTIONS.copie.possible(P, b, g, p)) return 'copie';      // au milieu de ses illusions, il fait comme elles tant qu'il le peut
   const possible = a => (a !== b.derniere || a === 'copie') && (!ACTIONS[a].possible || ACTIONS[a].possible(P, b, g, p));
   for (let essai = 0; essai < 2; essai++) {
     const ok = b.sac.filter(possible);
@@ -155,6 +160,78 @@ function reapparaitre(P, b, g, p) {
   if (mieux) { b.x = mieux.x; b.y = mieux.y; }
 }
 
+// ---------- illusions ----------
+export const illusions = P => P.mobs.filter(m => m.k === 'illusion');
+const masque = P => P.mobs.some(m => m.k === 'illusion');
+// Pages qu'une illusion peut tenir : pas ce qui ne protège que lui
+const A_LUI = new Set(['cri_de_guerre', 'bouclier_sacre']);
+const tenables = b => b.livre.filter(q => !A_LUI.has(q.p));
+
+/** Il se défait en pages ; à son retour, il ne sera plus seul (dedoubler) */
+function disparaitre(P, b, g) {
+  replier(P, b, g);
+  b.mirage = true; b.mirageCd = g.illusion.recharge;
+  P.ev.push({ k: 'mirage', x: r1(b.x), y: r1(b.y) });
+}
+// Des places loin les unes des autres et des joueurs, aux quatre coins de la salle
+function places(P, n, r) {
+  const ar = P.arene, joueurs = P.joueursActifs(), essais = [], l = [];
+  while (essais.length < 60) {
+    const q = { x: P.rnd(ar.murs.x0, ar.murs.x1), y: P.rnd(ar.murs.y0, ar.murs.y1) };
+    if (!horsMurs(q.x, q.y, ar, r + 12) && !ar.piliers.some(o => dist(o, q) < o.r + r + 4)) essais.push(q);
+  }
+  const note = q => Math.min(170, ...joueurs.map(j => dist(j, q))) * 1.5 + Math.min(320, ...l.map(o => dist(o, q)));
+  while (l.length < n) { const q = essais.reduce((a, b) => (note(b) > note(a) ? b : a)); l.push(q); essais.splice(essais.indexOf(q), 1); }
+  return l;
+}
+/** Lui et ses illusions réapparaissent en même temps. Celles qui restaient de la fois d'avant s'effacent */
+function dedoubler(P, b, g) {
+  const s = P.d.episodes.monstres.illusion, n = g.illusion.nombre + g.illusion.parJoueurEnPlus * (nb(P) - 1), l = places(P, n + 1, b.r), actifs = P.joueursActifs();
+  P.mobs = P.mobs.filter(m => m.k !== 'illusion' || void P.ev.push({ k: 'efface', x: r1(m.x), y: r1(m.y), id: m.id }));
+  b.mirage = false; b.mirages++; b.tourT = P.rnd(...g.illusion.entre);
+  Object.assign(b, l.splice(Math.floor(P.alea() * l.length), 1)[0]);
+  // Chacune sa page, au hasard ; s'il n'y en a pas assez, plusieurs tiennent la même
+  let sac = [];
+  for (const [i, q] of l.entries()) {
+    if (!sac.length) sac = [...tenables(b)];
+    if (!sac.length) break;
+    const page = sac.splice(Math.floor(P.alea() * sac.length), 1)[0], m = P.ajouterMob('illusion', q.x, q.y);
+    Object.assign(m, { illusion: true, efface: false, z: 0, pret: 0, cible: actifs.length ? actifs[i % actifs.length].id : null, mult: b.mult * s.force, furie: 0, vr: 0, sens: P.alea() < 0.5 ? -1 : 1, dernier: 0,
+      livre: [page], tirage: [], page: null, buts: null, apres: null, copies: 1, salve: null, moulin: null, elan: null, touches: new Set(), bouclier: null, cri: 0, criForce: 0, criArmure: 0, hate: 1, ancre: null, pres: 0, cache: 0, repliCd: 0 });
+    const p = P.joueurs.get(m.cible); if (p) m.face = vers(m, p);
+    etat(m, 'retour', g.repli.retour);
+    P.ev.push({ k: 'retour', x: r1(m.x), y: r1(m.y), i: 1 });
+  }
+}
+// Une seule illusion lance son sort à la fois : celle qui attend depuis le plus longtemps, parmi celles qui peuvent
+function tourDeRole(P, b, g, dt) {
+  const l = illusions(P);
+  if (!l.length || l.some(m => m.st !== 'flotte' && m.st !== 'rec' && m.st !== 'rate' && m.st !== 'sonne') || (b.tourT -= dt) > 0) return;
+  const pretes = l.filter(m => { const p = P.joueurs.get(m.cible); return m.st === 'flotte' && p?.etat === 'ok' && jouables(P, m, g, p).length; }).sort((m, o) => m.dernier - o.dernier);
+  if (!pretes.length) { b.tourT = 0.2; return; }
+  const m = pretes[0];
+  m.dernier = P.temps; m.copies = 1; b.tourT = P.rnd(...g.illusion.entre);
+  ouvrir(P, m, g, P.joueurs.get(m.cible));
+}
+/** Une illusion : elle flotte comme lui, sans rien faire tant que ce n'est pas son tour. dt : temps écoulé pour elle ; defi : le paladin qui l'a défiée */
+export function stepIllusion(P, m, dt, defi) {
+  const g = conf(P);
+  let p = defi || P.joueurs.get(m.cible);
+  if (!p || p.etat !== 'ok') p = P.plusProche(m.x, m.y);
+  m.cible = p ? p.id : null;
+  if (m.ancre && !(m.ancre.q ? P.sorts.includes(m.ancre) : (m.ancre.t -= dt) > 0)) m.ancre = null;
+  m.cri -= dt;
+  flotter(P, m, g, p, dt);
+  if (m.st === 'flotte') for (const o of [P.boss, ...illusions(P)]) if (o && o !== m && o.z < 30) { const d = dist(m, o) || 1, l = m.r * 2 + 24; if (d < l) { m.x += (m.x - o.x) / d * (l - d) * 0.1; m.y += (m.y - o.y) / d * (l - d) * 0.1; } }
+  collision(m, P.arene);
+  m.tm -= dt;
+  if (m.st === 'rec' || m.st === 'rate' || m.st === 'sonne') { if (m.tm <= 0) etat(m, 'flotte', 0); }
+  else if (m.st !== 'flotte') ETATS[m.st].pas(P, m, g, p, dt, m.tm <= 0);
+  m.r = m.z < 30 ? P.d.episodes.monstres.illusion.rayon : -1e6;      // défaite en pages, rien ne peut la toucher
+}
+/** Effacée par un joueur : l'encre dont elle était faite éclate un instant plus tard */
+export function eclater(P, x, y, c, mult) { poser(P, { q: 'illusion', x, y, l: c.rayon, t: c.delai, degats: c.degats * mult }); }
+
 // ---------- rangement des rayonnages ----------
 /** Couloirs que les rayonnages du plan suivant vont occuper */
 export const futurs = P => areneDe(P.arene.id, P.brisees + 1).rayons.map(({ x, y, a }) => ({ f: 'l', x: x - Math.cos(a) * RAYONNAGE.longueur / 2, y: y - Math.sin(a) * RAYONNAGE.longueur / 2, a, l: RAYONNAGE.longueur, w: RAYONNAGE.epaisseur }));
@@ -177,6 +254,7 @@ const ETATS = {
     vitesse: g => g.vitesse, contact: true,
     pas(P, b, g, p, dt, fini) {
       if (!p) { b.tm = Math.max(b.tm, 0.3); return; }
+      if (fini && b.furie && b.mirageCd <= 0 && !b.ancre && !b.bouclier && !(b.cri > 0) && tenables(b).length) return disparaitre(P, b, g);
       if (b.repliCd <= 0 && !b.ancre && (b.pres >= g.repli.patience || b.cache >= g.repli.cache)) return replier(P, b, g);
       if (!fini) return;
       const a = choisirAction(P, b, g, p);
@@ -197,7 +275,7 @@ const ETATS = {
       if (!b.vr && b.tm > (c.verrou || 0.2)) { if (p) e.vise?.(P, b, c, p); }
       else if (!b.vr) { b.vr = 1; b.buts = e.buts ? e.buts(P, b, c) : null; }
       if (!fini) return;
-      if (c.recharge) b.page.pret = P.temps + c.recharge;      // ses protections ne s'enchaînent pas
+      if (c.recharge) (b.illusion ? b : b.page).pret = P.temps + c.recharge;      // ses protections ne s'enchaînent pas
       P.ev.push({ k: 'copie', x: r1(b.x), y: r1(b.y), p: b.page.p, ang: r2(b.face) });
       if (!e.jeter(P, b, c, b.page, p)) finir(P, b, g, g.copie.recuperation);
     },
@@ -223,7 +301,7 @@ const ETATS = {
     pas(P, b, g, p, dt, fini) {
       const { page, l, c } = b.moulin;
       for (const j of P.joueurs.values()) { const touche = o => dist(b, o) < l + JOUEUR; if (!parer(P, j, touche, page) && j.etat === 'ok' && touche(j)) P.blesserJoueur(j, c.degats * force(b), b.x, b.y); }
-      for (const m of P.mobs) if (dist(b, m) < l + m.r) m.hp -= 60 * dt;
+      for (const m of livres(P)) if (dist(b, m) < l + m.r) m.hp -= 60 * dt;
       if (!fini) return;
       b.moulin = null; finir(P, b, g, g.copie.recuperation);
     },
@@ -234,7 +312,7 @@ const ETATS = {
       const { page, c, v } = b.elan, reste = hyp(b.tx - b.x, b.ty - b.y), pas = Math.min(reste, v * (b.lent > 0 ? 0.6 : 1) * dt);
       b.x += Math.cos(b.face) * pas; b.y += Math.sin(b.face) * pas;
       for (const j of P.joueurs.values()) { const touche = o => dist(b, o) < b.r + JOUEUR; if (!b.touches.has(j) && (parer(P, j, touche, page) || j.etat === 'ok' && touche(j) && P.blesserJoueur(j, c.degats * force(b), b.x, b.y))) b.touches.add(j); }
-      for (const m of P.mobs) if (!b.touches.has(m) && dist(b, m) < b.r + m.r) { b.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
+      for (const m of livres(P)) if (!b.touches.has(m) && dist(b, m) < b.r + m.r) { b.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
       if (reste - pas > 0.01) return;
       b.elan = null;
       if (!b.mur) return finir(P, b, g, g.copie.recuperation);
@@ -287,15 +365,18 @@ const ETATS = {
       if (proche && dist(b, j) > proche) { b.apres = page; replier(P, b, g); } else incanter(P, b, g, page);
     },
   },
-  repli: { tourne: 0, pas(P, b, g, p, dt, fini) { if (!fini) return; b.z = 99; etat(b, 'absent', g.repli.absence); } },
+  repli: { tourne: 0, pas(P, b, g, p, dt, fini) { if (!fini) return; b.z = 99; etat(b, 'absent', b.mirage ? g.illusion.absence : g.repli.absence); } },
   absent: {
     tourne: 0,
     pas(P, b, g, p, dt, fini) {
       if (!fini) return;
-      reapparaitre(P, b, g, p); b.z = 0;
+      const mirage = b.mirage;
+      if (mirage) dedoubler(P, b, g); else reapparaitre(P, b, g, p);
+      b.z = 0;
       if (p) b.face = vers(b, p);
       etat(b, 'retour', g.repli.retour);
-      P.ev.push({ k: 'retour', x: r1(b.x), y: r1(b.y) });
+      P.ev.push({ k: 'retour', x: r1(b.x), y: r1(b.y), i: b.illusion || mirage ? 1 : undefined });
+      if (mirage) P.ev.push({ k: 'dedouble', x: r1(P.arene.centre.x), y: r1(P.arene.centre.y) });      // un seul son, au centre : il ne dit pas où est le vrai
     },
   },
   retour: {
@@ -317,7 +398,7 @@ const ETATS = {
 
 // Mi-vie : il lit d'un coup tout ce qui lui manque, les livres s'envolent des murs et les rayonnages changent de place
 function dechainer(P, b, g) {
-  b.furie = 1; b.sac = []; b.tirage = [];
+  b.furie = 1; b.sac = []; b.tirage = []; b.mirageCd = g.illusion.premiere;
   etat(b, 'cri', g.furie.cri);
   P.ev.push({ k: 'furie', x: r1(b.x), y: r1(b.y) });
   lireTous(P, b, g.pages);
@@ -347,13 +428,14 @@ export function stepArchiviste(P, b, dt) {
   let p = P.joueurs.get(b.cible);
   if (!p || p.etat !== 'ok') { p = P.plusProche(b.x, b.y); b.cible = p ? p.id : null; }
   if (b.ancre && !(b.ancre.q ? P.sorts.includes(b.ancre) : (b.ancre.t -= dt) > 0)) b.ancre = null;      // un sort au sol, ou un simple délai
-  b.cri -= dt; b.repliCd -= dt; if (b.cri <= 0) b.hate = 1;
+  b.cri -= dt; b.repliCd -= dt; b.mirageCd -= dt; if (b.cri <= 0) b.hate = 1;
   // Seuils de vie : il attend d'avoir fini ce qu'il faisait
   if (b.st === 'flotte' || b.st === 'rec') {
     if (!b.furie && b.hp <= b.max * g.furie.seuil) { b.chapitre = Math.max(b.chapitre, 1); dechainer(P, b, g); }
     else if (b.chapitre < g.chapitres.length && b.hp <= b.max * g.chapitres[b.chapitre] && (b.chapitre < 1 || b.furie)) { b.chapitre++; b.ancre = null; etat(b, 'range', g.rangement.preparation); P.ev.push({ k: 'gronde', x: r1(b.x), y: r1(b.y) }); }
   }
   if (b.bouclier) protege(P, b, g, dt);
+  tourDeRole(P, b, g, dt);
   b.pres = b.z < 30 && P.joueursActifs().some(j => dist(b, j) < g.repli.portee) ? b.pres + dt : Math.max(0, b.pres - dt * 2);
   b.cache = p && b.z < 30 && !voit(P, b, p) ? b.cache + dt : 0;
   flotter(P, b, g, p, dt);
@@ -385,19 +467,25 @@ export function annoncesArchiviste(P) {
   for (const a of P.traits) if (a.but) l.push({ id: 't' + a.id, f: 'c', x: r1(a.but.x), y: r1(a.but.y), a: 0, l: Math.round(a.but.l), k: r2(cl(1 - reste(a) / a.but.t, 0, 1)), v: 1 });      // boules de feu en vol
   const b = P.boss;
   if (!b || b.k !== 'archiviste' || b.dead > 0) return l;
-  const g = conf(P), k = r2(b.td > 0 ? cl(1 - b.tm / b.td, 0, 1) : 1), ajouter = (z, i, plus) => l.push({ id: 'b' + i, f: z.f, x: r1(z.x), y: r1(z.y), a: r2(z.a || 0), l: Math.round(z.l), w: z.w, o: z.o && r2(z.o), c: z.c, k, v: b.vr, ...plus });
+  for (const m of [b, ...illusions(P)]) annoncesDe(P, m, l);
+  return l;
+}
+function annoncesDe(P, b, l) {
+  const g = conf(P), k = r2(b.td > 0 ? cl(1 - b.tm / b.td, 0, 1) : 1), ajouter = (z, i, plus) => l.push({ id: (b.illusion ? 'i' + b.id + '_' : 'b') + i, f: z.f, x: r1(z.x), y: r1(z.y), a: r2(z.a || 0), l: Math.round(z.l), w: z.w, o: z.o && r2(z.o), c: z.c, k, v: b.vr, ...plus });
   if (b.st === 'incante') annoncer(P, b, g.pouvoirs[b.page.p], b.page).forEach((z, i) => ajouter(z, i));
   else if (b.st === 'tourne') ajouter({ f: 'c', x: b.x, y: b.y, l: b.moulin.l }, 0, { k: 1, v: 1 });
   else if (b.st === 'charge') ajouter({ f: 'l', x: b.x, y: b.y, a: b.face, l: hyp(b.tx - b.x, b.ty - b.y) + b.r, w: b.r * 2 }, 0, { k: 1, v: 1 });
   else if (b.st === 'chut') ajouter({ f: 'c', x: b.tx, y: b.ty, l: g.silence.rayon }, 0);
   else if (b.st === 'range' || b.st === 'cri') futurs(P).forEach((z, i) => ajouter(z, i, { v: 1 }));
-  return l;
 }
 
+const enCours = b => (b.page && ['incante', 'salve', 'tourne', 'charge'].includes(b.st) && !(b.st === 'salve' && b.salve?.k === 'plume') ? b.page.p : undefined);
+/** Une illusion se montre comme lui : mêmes champs, une seule page dans son livre */
+export const illusionVue = m => (m.k === 'illusion' ? { st: m.st, tm: r2(m.tm), td: m.td, li: m.livre.map(q => [q.p, q.de]), so: enCours(m), cr: m.cri > 0 ? 1 : undefined } : undefined);
 /** Ce que les navigateurs montrent de lui : livre ouvert (li : [pouvoir, joueur]), pouvoir en cours (so), joueur qu'il lit (lu), bouclier (bo), cri (cr) */
 export function archivisteVu(b) {
   if (b.k !== 'archiviste') return undefined;
-  return { li: b.livre.map(q => [q.p, q.de]), so: b.page && ['incante', 'salve', 'tourne', 'charge'].includes(b.st) && !(b.st === 'salve' && b.salve?.k === 'plume') ? b.page.p : undefined, lu: b.lu || undefined, bo: b.bouclier ? r2(Math.max(0.02, b.bouclier.pv / b.bouclier.max)) : undefined, cr: b.cri > 0 ? 1 : undefined };
+  return { li: b.livre.map(q => [q.p, q.de]), so: enCours(b), lu: b.lu || undefined, bo: b.bouclier ? r2(Math.max(0.02, b.bouclier.pv / b.bouclier.max)) : undefined, cr: b.cri > 0 ? 1 : undefined };
 }
 /** Sorts au sol, pour ceux que le navigateur dessine comme les zones des joueurs (pluie, météore, sol consacré) */
 export const sortsVus = P => P.sorts.filter(z => ['pluie_de_fleches', 'meteore', 'sol_consacre'].includes(z.q)).map(z => ({ id: 's' + z.id, k: { meteore: 'm', sol_consacre: 's' }[z.q], x: r1(z.x), y: r1(z.y), r: Math.round(z.l), d: z.t > 0 ? r2(z.t) : 0, dt: z.td, t: z.q === 'sol_consacre' ? r2(Math.max(0, z.tenue)) : undefined, mal: 1 }));

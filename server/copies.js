@@ -25,13 +25,16 @@ export function etat(b, st, duree) { b.st = st; b.tm = b.td = duree; b.vr = 0; }
 export const force = b => b.mult * (b.cri > 0 ? 1 + b.criForce : 1);
 
 // ---------- pages du livre ----------
-/** Une parade parfaite de j arrache cette page ; celui à qui elle était retrouve aussitôt son pouvoir */
+/** Ce que ses propres attaques abîment au passage : ses grimoires, pas ses illusions (seuls les joueurs les effacent) */
+export const livres = P => P.mobs.filter(m => m.k !== 'illusion');
+/** Une parade parfaite de j arrache cette page ; celui à qui elle était retrouve aussitôt son pouvoir, et les illusions qui la tenaient s'effacent */
 function arracher(P, page, j) {
   const b = P.boss, i = page && b && b.livre ? b.livre.indexOf(page) : -1;
   if (i < 0) return;
   b.livre.splice(i, 1);
   const o = P.joueurs.get(page.de), k = o ? o.pv.findIndex(p => p.id === page.p) : -1;
   if (k >= 0) o.cds[k] = 0;
+  for (const m of P.mobs) if (m.k === 'illusion' && m.livre[0] === page) m.efface = true;
   P.ev.push({ k: 'arrache', x: r1(b.x), y: r1(b.y), id: j.id, p: page.p });
 }
 /** Parade parfaite contre l'Archiviste (mêmes règles que Partie.parfaite) ; page : celle d'où vient le coup, s'il est copié */
@@ -72,7 +75,7 @@ function frapper(P, z) {
     z.effet?.(P, j, z);
   }
   // Ses livres ne sont pas à l'abri de ses propres attaques
-  if (z.degats) for (const m of P.mobs) if (dansZone(z, m, m.r - JOUEUR)) { m.hp -= 40; m.hurt = 0.15; }
+  if (z.degats) for (const m of livres(P)) if (dansZone(z, m, m.r - JOUEUR)) { m.hp -= 40; m.hurt = 0.15; }
 }
 
 export function stepSorts(P, dt) {
@@ -105,7 +108,7 @@ const pousser = (P, j, a, v) => { if (j.etat === 'ok' && !j.prise) { j.kx = Math
 function transpercer(P, a, l, demi) {
   const z = { f: 'l', x: a.x - Math.cos(a.ang) * l, y: a.y - Math.sin(a.ang) * l, a: a.ang, l, w: demi * 2 }, touche = o => dansZone(z, o);
   for (const j of P.joueurs.values()) if (!a.touches.has(j) && (parer(P, j, touche, a.page) || j.etat === 'ok' && touche(j) && P.blesserJoueur(j, a.degats, a.x - a.vx * 0.05, a.y - a.vy * 0.05))) a.touches.add(j);
-  for (const m of P.mobs) if (!a.touches.has(m) && dansZone(z, m)) { a.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
+  for (const m of livres(P)) if (!a.touches.has(m) && dansZone(z, m)) { a.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
 }
 function volerPercante(P, a, dt) {
   const l = hyp(a.vx, a.vy) * dt;

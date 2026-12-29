@@ -410,7 +410,7 @@ function etatAffiche(rt) {
   // Téléportation du mage : on n'interpole pas le saut, il disparaît d'un endroit pour apparaître à l'autre
   const saute = (a, b) => b.ro > a.ro && PERSOS[b.p]?.roulade.type === 'teleportation';
   const j = s1.j.map(b => { const a = m0.get(b.id); return a && !saute(a, b) ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });
-  const m = s1.m.map(b => { const a = mm0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), f: lerpA(a.f, b.f, k) } : b; });
+  const m = s1.m.map(b => { const a = mm0.get(b.id); return a && a.st !== 'absent' ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), f: lerpA(a.f, b.f, k) } : b; });
   const f = s1.f.map(b => { const a = f0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   // Niveau 2 : jets de toile, œufs et nappes (seul le temps de vol restant est interpolé)
   const p = (s1.p || []).map(b => { const a = p0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
@@ -444,22 +444,25 @@ function montrerParade(e) {
 const noms = new Map();
 const teinte = id => '#' + COULEURS[Math.max(0, etat.ordre.indexOf(id)) % 4].toString(16).padStart(6, '0');
 // Archiviste : les pages de son livre sous sa barre de vie, et au-dessus de lui le nom du pouvoir qu'il lance
-let nomSort = null;
+// Ses illusions ont le même au-dessus d'elles : tant qu'il en reste, sa page en cours ne s'allume pas dans la liste, elle dirait laquelle est lui
+const nomsSort = [];
 function majLivre(s, E) {
   const b = s.b?.k === 'archiviste' && !(s.b.d > 0) ? s.b : null, box = $('livre');
   box.hidden = !b;
-  const li = b?.li || [], cle = li.join('|') + '>' + (b?.so || '');
+  const l = b ? E.m.filter(m => m.k === 'illusion') : [], li = b?.li || [], so = l.length ? '' : b?.so || '', cle = li.join('|') + '>' + so;
   if (b && box.dataset.cle !== cle) {
     box.dataset.cle = cle; box.innerHTML = '';
-    for (const [p, de] of li) { const d = document.createElement('span'); d.textContent = POUVOIRS[p].nom; d.style.setProperty('--c', teinte(de)); d.classList.toggle('actif', p === b.so); box.append(d); }
+    for (const [p, de] of li) { const d = document.createElement('span'); d.textContent = POUVOIRS[p].nom; d.style.setProperty('--c', teinte(de)); d.classList.toggle('actif', p === so); box.append(d); }
   }
-  const q = b?.so && li.find(q => q[0] === b.so);
-  if (nomSort) nomSort.hidden = !q;
-  if (!q || !E.b) return;
-  if (!nomSort) { nomSort = document.createElement('span'); nomSort.className = 'sort'; $('noms').append(nomSort); }
-  const p = rendu.versEcran(E.b.x, E.b.y, 7.4);
-  nomSort.textContent = POUVOIRS[q[0]].nom; nomSort.style.color = teinte(q[1]); nomSort.style.left = p.x + 'px'; nomSort.style.top = p.y + 'px';
-  nomSort.hidden = p.y < 150;      // sous sa barre de vie, il se mélangerait au livre, où la page est déjà allumée
+  const lancent = b && E.b ? [{ ...E.b, so: b.so, li }, ...l].filter(o => o.so) : [];
+  for (let i = 0; i < Math.max(lancent.length, nomsSort.length); i++) {
+    const o = lancent[i], q = o && o.li.find(q => q[0] === o.so);
+    if (!nomsSort[i]) { nomsSort[i] = document.createElement('span'); nomsSort[i].className = 'sort'; $('noms').append(nomsSort[i]); }
+    const el = nomsSort[i]; el.hidden = !q; if (!q) continue;
+    const p = rendu.versEcran(o.x, o.y, 7.4);
+    el.textContent = POUVOIRS[q[0]].nom; el.style.color = teinte(q[1]); el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
+    el.hidden = p.y < 150;      // sous sa barre de vie, il se mélangerait au livre, où la page est déjà allumée
+  }
 }
 function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);
@@ -554,6 +557,7 @@ function majHud(E, s) {
     else if (s.ea?.st === 'monte') aide = 'L\'eau monte ! Rejoins un îlot éclairé.';
     else if (s.b?.lu === etat.moi && s.b.lu) aide = 'L\'Archiviste te lit ! Passe derrière un rayonnage pour casser le fil.';
     else if (me.si > 0) aide = 'Réduit au silence ! Plus de pouvoirs, mais tu peux attaquer et esquiver.';
+    else if (s.m.some(m => m.k === 'illusion')) aide = 'Lequel est le vrai Vélin ? Lui seul a une ombre.';
     else if (s.b?.bo && !(s.b.d > 0)) aide = 'Brise son bouclier avant qu\'il n\'éclate !';
     else if (s.b?.k === 'archiviste' && ['range', 'cri'].includes(s.b.st)) aide = 'Les rayonnages vont bouger ! Écarte-toi des emplacements marqués.';
   }

@@ -76,6 +76,15 @@ function texturePage() {
   return (texPage = new T3.CanvasTexture(c));
 }
 
+// Tache d'ombre : pleine au centre, fondue au bord
+let texOmbre = null;
+function textureOmbre() {
+  if (texOmbre) return texOmbre;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createRadialGradient(64, 64, 8, 64, 64, 64);
+  d.addColorStop(0, 'rgba(255,255,255,0.92)'); d.addColorStop(0.7, 'rgba(255,255,255,0.85)'); d.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = d; g.fillRect(0, 0, 128, 128);
+  return (texOmbre = new T3.CanvasTexture(c));
+}
+
 const REPOS = { haut: 0.55, penche: 0.12, roule: 0, tete: 0, brasG: 0.95, ecartG: 0.35, coudeG: 0.9, brasD: 0.45, ecartD: 0.45, coudeD: 0.7, livreH: 1.55, livreX: 1.0, livreI: 0.55, ouvre: 1, taille: 1, large: 1 };
 const POSES = {
   entree: { haut: 0.9, brasG: 1.9, ecartG: 0.9, brasD: 1.9, ecartD: 0.9, coudeG: 0.3, coudeD: 0.3, tete: 0.2, livreH: 2.3 },
@@ -98,7 +107,8 @@ Object.assign(POSES, { sonne: POSES.rate, cri: POSES.range, entre: POSES.incante
 const DEUX = { livreH: 0.035, haut: 0.02 };      // tremblement quand il est sans défense
 const PAGES = 8;
 
-export function creerArchiviste() {
+/** illusion : son double de papier et d'encre, en tout point pareil à lui, mais sans ombre */
+export function creerArchiviste(illusion = false) {
   geometrie = geometrie || construire(); geoLivre = geoLivre || construireLivre();
   const gp = new T3.Group(), corps = new T3.Group(); gp.add(corps); corps.scale.setScalar(1.42);
   const peau = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.75, metalness: 0, skinning: true, side: T3.DoubleSide }); peau.color.setScalar(1.6);
@@ -118,6 +128,9 @@ export function creerArchiviste() {
   const bulle = new T3.Mesh(new T3.IcosahedronGeometry(1, 2), new T3.MeshBasicMaterial({ color: couleur(0xc890ff), transparent: true, opacity: 0.2, blending: T3.AdditiveBlending, depthWrite: false, fog: false })); bulle.visible = false; gp.add(bulle);
   // Fil d'encre de la lecture : cœur noir et halo violet, posés le long d'une corde qui ondule
   const FIL = 34, filG = new T3.IcosahedronGeometry(1, 0), fil = [new T3.MeshBasicMaterial({ color: 0x120820 }), new T3.MeshBasicMaterial({ color: couleur(0xa050ff), transparent: true, opacity: 0.55, blending: T3.AdditiveBlending, depthWrite: false, fog: false })].map(mt => { const q = new T3.InstancedMesh(filG, mt, FIL); q.frustumCulled = false; q.visible = false; return q; });
+
+  // Son ombre, bien nette au sol : c'est à elle qu'on le reconnaît parmi ses illusions
+  const ombre = new T3.Mesh(new T3.CircleGeometry(2.5, 40), new T3.MeshBasicMaterial({ map: textureOmbre(), transparent: true, depthWrite: false, color: 0x000000 })); ombre.rotation.x = -Math.PI / 2; ombre.position.y = 0.035; ombre.renderOrder = 1; gp.add(ombre);
 
   const P = { ...REPOS }, violet = new T3.Color(0xa468ff), rouge = new T3.Color(0xff3058), M4 = new T3.Matrix4(), blanc = new T3.Color(0xffffff);
   let t = Math.random() * 10, toupie = 0, px = null, pz = 0, vx = 0, vz = 0, choc = 0;
@@ -156,10 +169,12 @@ export function creerArchiviste() {
       q.rotation.set(-0.85, 0, Math.sin(t * 2 + i) * 0.16 * (1 - u.k)); q.material.color.setHex(teinte(e[1])).lerp(blanc, 0.18).multiplyScalar(0.72 + u.k * (0.5 + 0.2 * Math.sin(t * 18)));      // face à la caméra
     });
     livreM.emissive.setHex(0x5a2aa0).multiplyScalar(mort ? 0 : lueur ? 0.9 + 0.3 * Math.sin(t * 16) : 0.22);
+    ombre.scale.setScalar(Math.max(0.01, Math.min(1, P.taille * P.large))); ombre.material.opacity = mort ? 0.4 : 1;
     bulle.visible = !!b.bo && !mort; if (bulle.visible) { bulle.position.y = 2.6; bulle.scale.set(2.35, 3.0, 2.35).multiplyScalar(1 + Math.sin(t * 5) * 0.015 + choc * 0.05); bulle.rotation.y = t * 0.6; bulle.material.opacity = 0.09 + 0.2 * b.bo + choc * 0.25; }
     // Fil d'encre : il s'épaissit à mesure que la lecture avance
     for (const q of fil) q.visible = !!cible && !mort;
     if (cible && !mort) { const dx = cible.x - x, dz = cible.z - z, l = Math.hypot(dx, dz) || 1; for (let i = 0; i < FIL; i++) { const u = (i + 0.5 + (t * 3) % 1) / FIL, e = Math.sin(u * Math.PI), w = Math.sin(u * 9 - t * 9) * 0.28 * e, h = 3.1 + (1.35 - 3.1) * u + Math.sin(u * 7 + t * 6) * 0.2 * e, r = 0.055 + 0.075 * av + 0.03 * Math.sin(u * 30 - t * 24); fil.forEach((q, n) => { const g = r * (n ? 2.3 : 1); q.setMatrixAt(i, M4.makeScale(g, g, g).setPosition(x + dx * u - dz / l * w, h, z + dz * u + dx / l * w)); }); } for (const q of fil) q.instanceMatrix.needsUpdate = true; }
   }
+  if (illusion) { ombre.visible = false; gp.traverse(q => { q.castShadow = false; }); }
   return { gp, fil, peau, maj, frapper() { choc = 1; } };
 }
