@@ -1,7 +1,7 @@
 // Client : écrans (accueil, salon, level up), connexion WebSocket, entrées clavier/souris,
 // prédiction du joueur local + réconciliation, interpolation des autres entités, HUD.
 
-import { DT, bougerJoueur, demarrerCharge, areneDe } from '/shared/arene.js';
+import { DT, bougerJoueur, demarrerCharge, areneDe, ARENES } from '/shared/arene.js';
 import { creerRendu, COULEURS } from './rendu.js';
 import { creerCompteur } from './fps.js';
 import { creerSons, reglageSon } from './sons.js';
@@ -433,7 +433,7 @@ function etatAffiche(rt) {
   if (b?.fr && s0.b?.fr && s0.b.sc === b.sc) b.tm = lerp(s0.b.tm, b.tm, k);
   if (b?.fr && s0.b?.sx !== undefined && b.sx !== undefined) { b.sx = lerp(s0.b.sx, b.sx, k); b.sy = lerp(s0.b.sy, b.sy, k); }
   if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
-  return { ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu };
+  return { ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu, pg: s1.pg };
 }
 
 // ---------- HUD ----------
@@ -487,6 +487,15 @@ function majJumeaux(s) {
   const t = $('sursis'), lie = b.sc === 'tire' && s.j.find(j => j.ln); t.hidden = b.su === undefined && !lie; t.classList.toggle('chaine', !!lie); if (t.hidden) return;
   if (lie) { t.querySelector('b').textContent = `Brisez la chaîne${lie.id === etat.moi ? '' : ' ' + de(nomDe(lie.id))} ! ${Math.ceil(b.tm)}`; t.querySelector('i').style.width = lie.ln[3] * 100 + '%'; return; }
   t.querySelector('b').textContent = 'Achevez ' + JUMEAUX[b.fr.findIndex(f => f.st !== 'genoux')] + ' ! ' + Math.ceil(b.su); t.querySelector('i').style.width = b.su / b.ma * 100 + '%';
+}
+/** Niveau 6 : le piège qui va prendre ce joueur, s'il y en a un */
+function piege(s, p) {
+  const g = s.pg, ar = g && ARENES[s.ar];
+  if (!g) return '';
+  if (ar.trappes.some((z, i) => g.tr[i] > 0 && Math.abs(p.x - z.x) < z.l + 6 && Math.abs(p.y - z.y) < z.l + 6)) return 'La trappe cède ! Écarte-toi.';
+  if (g.co && Math.hypot(p.x - ar.noeud.x, p.y - ar.noeud.y) < g.co) return 'La corde du gibet va te prendre ! Sors du cercle.';
+  if (g.rk < 1) return 'Les rigoles vont prendre feu ! Roule à travers les flammes, ou passe par le billot.';
+  return '';
 }
 function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);
@@ -547,7 +556,7 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pr ? ' · agrippé' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pe ? ' · pendu' : j.pr ? ' · agrippé' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
@@ -572,10 +581,13 @@ function majHud(E, s) {
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
-    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), lie = autres.find(j => j.e === 'ok' && j.ln), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
+    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), lie = autres.find(j => j.e === 'ok' && j.ln), pendu = autres.find(j => j.e === 'ok' && j.pe), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
     else if (me.ln) aide = !autres.some(j => j.e === 'ok') ? `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.` : 'Enchaîné au billot ! Frappe ta chaîne avec tes alliés, avant que la lame tombe.';
     else if (lie) aide = `Aide à briser la chaîne ${de(nomDe(lie.id))}, avant que la lame tombe !`;
+    else if (me.pe) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pendu au gibet ! Un allié doit couper la corde pour te libérer.' : 'Pendu au gibet ! Martèle Espace pour te libérer.';
+    else if (pendu) aide = `${nomDe(pendu.id)} est pendu au gibet ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} la corde.`;
+    else if (me.fo) aide = 'Tombé dans une trappe ! Tu peux encore viser et attaquer.';
     else if (me.pr && s.ar === 'echafaud') {
       const f = s.b?.fr?.find(f => f.hi === me.id);
       aide = f?.st === 'tient' ? autres.some(j => j.e === 'ok') ? 'Croc te tient sous la lame ! Tes alliés doivent le frapper pour qu\'il lâche.' : 'Croc te tient sous la lame !' : f?.se ? 'Harponné, et Couperet accourt ! Esquive juste avant d\'arriver sur Croc.' : 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';
@@ -587,6 +599,7 @@ function majHud(E, s) {
     else if (me.im) aide = 'Englué ! Tu peux encore viser et attaquer. Esquive la prochaine salve, sinon c\'est le cocon.';
     else if (emballe) aide = `${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} le cocon ${de(nomDe(emballe.id))} pour l'ouvrir !`;
     else if (agrippe?.tr) aide = `${nomDe(agrippe.id)} est traîné au lasso ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} la corde.`;
+    else if (piege(s, p)) aide = piege(s, p);
     else if (s.b?.sc === 'coud' && !(s.b.d > 0)) aide = `${JUMEAUX[s.b.so]} se fait recoudre ! Coupe le fil entre eux.`;
     else if (s.b?.sc === 'toupie' && !(s.b.d > 0)) aide = autres.some(j => j.e === 'ok') ? 'Recollés, ils craignent à peine les coups. Frappez-les des deux côtés opposés à la fois !' : 'Recollés, ils craignent à peine les coups. Frappe d\'un côté, puis vite du côté opposé !';
     else if (s.b?.k === 'jumeaux' && s.b.st === 'epuise' && !(s.b.d > 0)) aide = 'Sa plaie est à nu ! C\'est le moment de frapper.';
@@ -633,6 +646,8 @@ if (banc) { $('accueil').hidden = true; $('banc').hidden = false; }
 const sons = banc ? null : creerSons({
   reglages: await fetch('/data/sons.json').then(r => r.json()).catch(e => { console.warn('data/sons.json illisible, volumes par défaut : ' + e.message); return {}; }),
   ecran: rendu.versEcran, mouille: (x, y, n) => eauY(n) - solY(x, y) > 0.08,
+  // Niveau 6 : le point le plus proche des rigoles en feu
+  brasier: (l, p) => l.map(i => { const z = ARENES.echafaud.rigoles[i], C = Math.cos(z.a), S = Math.sin(z.a), u = Math.max(0, Math.min(z.l, (p.x - z.x) * C + (p.y - z.y) * S)); return { x: z.x + C * u, y: z.y + S * u }; }).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0],
 });
 if (sons) {
   sons.preparerArene((episodesJ.episodes.find(e => e.numero === profil.episode) || episodesJ.episodes[0]).arene);

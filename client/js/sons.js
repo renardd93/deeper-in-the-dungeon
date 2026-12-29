@@ -40,7 +40,7 @@ export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup',
 export const PERSONNAGES = {
   spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
   soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'], rendu: ['id'],
-  croche: ['id'], echappe: ['id'], enchaine: ['id'], brisee: ['id'],
+  croche: ['id'], echappe: ['id'], enchaine: ['id'], brisee: ['id'], fosse: ['id'],
 };
 export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
 // Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
@@ -116,11 +116,11 @@ export const EVENEMENTS = {
   jaillit: (e, S) => S.la('tentacule_jaillit'),
   claque: (e, S) => S.jouer('tentacule_claque', { x: (e.x + e.x2) / 2, y: (e.y + e.y2) / 2 }),
   tranche: (e, S) => S.la('tentacule_tranchee'),
-  entaille: (e, S) => S.la(S.lieu === 'jumeaux' ? 'chaine_coup' : e.q === 'corde' ? 'corde_coup' : 'tentacule_touche', { ecart: 0.07 }),
+  entaille: (e, S) => S.la(e.q === 'corde' ? 'corde_coup' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'tentacule_touche', { ecart: 0.07 }),
   encre: (e, S) => S.la('pieuvre_crache'),
   tache: (e, S) => S.la('encre_tache'),
   maree: (e, S) => { if (e.st === 'monte') S.jouer('maree_monte'); if (e.st === 'descend') S.jouer('maree_descend'); },
-  agrippe: (e, S) => S.la(S.lieu === 'centaure' || S.lieu === 'jumeaux' ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
+  agrippe: (e, S) => S.la(e.q === 'noeud' ? 'noeud_serre' : S.lieu === 'centaure' || S.lieu === 'jumeaux' ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
   degage: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_coup' : !S.mien ? '' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'pas_eau', { vol: 1.5 }),
   lache: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_casse' : S.lieu === 'jumeaux' ? '' : 'tentacule_sort', { vol: 0.8 }),
   // Centaure et gladiateurs (voir aussi SILENCES)
@@ -174,6 +174,12 @@ export const EVENEMENTS = {
   coupefil: (e, S) => S.la('fil_tranche'),
   designe: (e, S) => S.la('croc_vise', { retard: 0.4 }),
   enchaine: (e, S) => S.la('fers_ferment'),
+  grince: (e, S) => S.la('trappe_grince'),
+  trappe: (e, S) => S.la('trappe_ouvre'),
+  fosse: (e, S) => S.la('trappe_chute'),
+  couve: (e, S) => S.la('rigole_couve', { varie: 0 }),
+  flambe: (e, S) => S.la('rigole_flambe'),
+  coupenoeud: (e, S) => S.la('corde_casse', { vol: 1.2 }),
   brisee: (e, S) => S.la('chaine_brisee'),
   lame: (e, S) => S.la('lame_tombe', { varie: 0 }),
   genoux: (e, S) => S.la('jumeaux_genoux', { varie: 0 }),
@@ -189,8 +195,9 @@ export const EVENEMENTS = {
  * @param reglages   contenu de data/sons.json
  * @param ecran      (x, y) → position à l'écran en pixels, pour placer un son à gauche ou à droite
  * @param mouille    (x, y, niveau) → vrai si l'eau de la crypte recouvre cet endroit
+ * @param brasier    (rigoles en feu, point) → l'endroit en feu le plus proche (niveau 6)
  */
-export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 }), mouille = () => false }) {
+export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 }), mouille = () => false, brasier }) {
   const R = { general: 1, groupes: {}, portee: {}, volumes: {}, echo: {}, ...reglages }, VOLUMES = Object.assign({}, ...Object.values(R.volumes));      // rangés par boss dans le fichier
   const prefs = (() => { try { return { volume: 0.8, muet: false, ...JSON.parse(localStorage.getItem(CLE)) }; } catch { return { volume: 0.8, muet: false }; } })();
   const banque = new Map(), echos = {}, abonnes = new Set(), joues = {};
@@ -417,6 +424,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     // Nappe de poison la plus proche
     let n = null, nd = 1e9; for (const o of E.n || []) if (o.k === 'poison' && !(o.v > 0)) { const d = hyp(o.x - oreille.x, o.y - oreille.y); if (d < nd) { nd = d; n = o; } }
     if (n) tenir('poison', 'poison', { x: n.x, y: n.y, fondu: 0.3 });
+    if (E.pg?.rk >= 1 && brasier) tenir('rigole_brule', 'rigoles', { ...brasier(E.pg.ri, oreille), fondu: 0.35 });
     // Tentacules
     suivre(suivis.te, E.te, T => T.st, (T, a) => { const q = { x: T.x, y: T.y }; if (TENTACULES[T.st]) jouer(TENTACULES[T.st], q); });
     for (const T of E.te || []) { if (T.st === 'tourne') tenir('tentacule_balaye', 'te' + T.id, { x: T.x, y: T.y }); if (T.st === 'remous') tenir('remous', 'te' + T.id, { x: T.x, y: T.y }); }

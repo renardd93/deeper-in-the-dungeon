@@ -7,6 +7,7 @@
 import * as T3 from 'three';
 import { W, H, ARENES } from '/shared/arene.js';
 import { Forme, graine } from './formes.js';
+import { creerPieges } from './pieges.js';
 
 const U = 20, tx = x => (x - W / 2) / U, tz = y => (y - H / 2) / U;
 const AR = ARENES.echafaud, M = AR.murs, X0 = tx(M.x0), X1 = tx(M.x1), Z0 = tz(M.y0), Z1 = tz(M.y1);
@@ -58,10 +59,9 @@ export function creerEchafaud() {
   for (let i = 0; i < 24; i++) trait(i / 24 * TOUR, BR * 0.67, BR - 0.14, 0.07, -0.009, i % 2 ? C.fer2 : C.rouille);      // barreaux
   rond(0, BR * 0.62, -0.01, 0x35302f); for (let i = 0; i < 5; i++) { const a = al() * TOUR, d = al.entre(0, 1.2); trait(a, d, d + al.entre(1, 2.2), 0.028, -0.004, C.noir); }      // entailles laissées par la lame
   rond(0, 0.7, -0.005, C.tache2); for (let i = 0; i < 8; i++) trait(i / 8 * TOUR + 0.2, 0.4, al.entre(1.4, 2.9), 0.09, -0.006, C.tache);
-  // Rigoles : elles partent des potences et des portes vers le billot
+  // Rigoles : elles partent des potences et des murs vers le billot. En phase 2, elles prennent feu (pieges.js)
   const rigole = (x, z) => { const dx = BX - x, dz = BZ - z, l = Math.hypot(dx, dz) - BR - 0.4, a = Math.atan2(dz, dx), c = Math.cos(a), s = Math.sin(a), w = 0.17, q = (u, v, y) => [x + c * u - s * v, y, z + s * u + c * v]; plat([q(0.8, -w - 0.08, -0.016), q(l, -w - 0.08, -0.016), q(l, w + 0.08, -0.016), q(0.8, w + 0.08, -0.016)], C.pierre2); plat([q(0.8, -w, -0.01), q(l, -w, -0.01), q(l, w, -0.01), q(0.8, w, -0.01)], C.rigole); };
-  for (const p of AR.piliers) rigole(tx(p.x), tz(p.y));
-  rigole(0, Z0 + 0.2);
+  for (const q of AR.rigoles) rigole(tx(q.x), tz(q.y));
   // Paille et os, à plat
   for (let i = 0; i < 90; i++) { const c = i % 6, x = [-14.5, 14.5, X0 + 1.4, X1 - 1.4, -10, 9][c] + al.entre(-1.6, 1.6), z = [Z0 + 1, Z0 + 1, 8, -8, 13, 4][c] + al.entre(-1.4, 1.4), a = al() * TOUR, l = al.entre(0.25, 0.5); if (x < X0 + 0.3 || x > X1 - 0.3 || z < Z0 + 0.3) continue; sol.tige([x - Math.cos(a) * l, 0.01, z - Math.sin(a) * l], [x + Math.cos(a) * l, 0.02, z + Math.sin(a) * l], 0.02, 0.012, i % 9 ? 0x7a6636 : C.os, { cotes: 3 }); }
 
@@ -122,15 +122,13 @@ export function creerEchafaud() {
   // ---------- potences ----------
   // Un gros poteau (l'obstacle), un bras vers l'extérieur et ce qui y pend : corde ou cage. Rien n'avance vers le milieu de la salle
   AR.piliers.forEach((p, i) => {
-    const x = tx(p.x), z = tz(p.y), s = x < 0 ? -1 : 1, r = p.r / U, h = 4.3;
+    const x = tx(p.x), z = tz(p.y), s = x < 0 ? -1 : 1, r = p.r / U, h = p.pend === 'corde' ? 5.2 : 4.3;      // le gibet est plus haut : son bras ne doit pas cacher un pendu
     pierre.tige([x, 0, z], [x, 0.34, z], r + 0.02, r * 0.92, C.pierre3, { cotes: 9 }); pierre.tige([x, 0.32, z], [x, 0.56, z], r * 0.82, r * 0.74, C.pierre, { cotes: 9 });
     boite(bois, x, h / 2 + 0.3, z, 0.74, h, 0.74, C.bois, 0.06 * (i - 1)); for (const y of [0.95, 2.7]) boite(fer, x, y, z, 0.84, 0.2, 0.84, C.fer2, 0.06 * (i - 1));
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) bois.tige([x + dx * 0.78, 0.5, z + dz * 0.78], [x + dx * 0.3, 1.7, z + dz * 0.3], 0.13, 0.11, C.bois2, { cotes: 4 });
     boite(bois, x + s * 1.1, h + 0.25, z, 3.1, 0.42, 0.46, C.bois3); bois.tige([x + s * 0.3, h - 1.1, z], [x + s * 1.45, h + 0.1, z], 0.13, 0.13, C.bois2, { cotes: 4 });
     const bx = x + s * 2.25;
-    if (p.pend === 'corde') {      // corde et son nœud
-      bois.tige([bx, h + 0.1, z], [bx, 2.9, z], 0.05, 0.05, C.corde, { cotes: 5 }); bois.tige([bx, 2.95, z], [bx, 2.45, z], 0.1, 0.1, C.corde, { cotes: 6 }); bois.geo(new T3.TorusGeometry(0.34, 0.05, 4, 10).scale(0.8, 1.15, 1), new T3.Matrix4().makeRotationY(Math.PI / 2).setPosition(bx, 2.08, z), C.corde);
-    } else {      // cage à gibet
+    if (p.pend === 'cage') {      // cage à gibet ; la corde de l'autre potence bouge : voir pieges.js
       chaine(fer, [bx, h + 0.1, z], [bx, 3.35, z], 0, 0.1); const pts = [[3.3, 0.04], [3.0, 0.42], [2.2, 0.5], [1.4, 0.44], [1.05, 0.2]];
       for (let k = 0; k < 7; k++) { const a = k / 7 * TOUR; fer.chaine(pts.map(([y, q]) => [bx + Math.cos(a) * q, y, z + Math.sin(a) * q, 0.04]), k % 2 ? C.fer : C.rouille, { cotes: 4 }); }
       for (const [y, q] of pts.slice(1, 4)) fer.geo(new T3.TorusGeometry(q, 0.045, 4, 12), new T3.Matrix4().makeRotationX(Math.PI / 2).setPosition(bx, y, z), C.fer2);
@@ -164,6 +162,8 @@ export function creerEchafaud() {
   for (const g of grilles) { maille(g.userData.f, ferM, true, g); g.userData.f = null; }
   maille(fl, ferM, true, lame); gp.add(lame); lame.visible = false; lame.position.set(BX, 30, BZ);
 
+  const pieges = creerPieges(std(1.5), ferM, C); gp.add(pieges.gp);
+
   let avant = null, chute = 9, haut = 30;
   /** k : avancement de l'exécution (0 à 1), ou null quand il n'y en a pas */
   function executer(k) { if (k !== null) { lame.visible = true; chute = 9; const vise = 13.5 - 4.5 * Math.min(1, k * 1.6); haut = Math.min(haut, 26); haut += (vise - haut) * 0.06; if (k > 0.965) haut = Math.max(0.1, haut * (1 - (k - 0.965) / 0.035)); } }
@@ -180,5 +180,5 @@ export function creerEchafaud() {
     }
     feuM.color.setScalar(1.05 + 0.14 * Math.sin(t * 11) + 0.09 * Math.sin(t * 27) + furie * 0.25);
   }
-  return { gp, maj, ouvrir, executer, tomber, cacher };
+  return { gp, maj, ouvrir, executer, tomber, cacher, pieges: pieges.maj, temoins: pieges.temoins };
 }

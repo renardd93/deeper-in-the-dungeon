@@ -1,7 +1,7 @@
 // Visite guidée du niveau 6 dans un navigateur headless : la place d'exécution, les condamnés, puis chaque attaque des jumeaux et du
 // survivant, avec une capture par étape (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO, ETAPES (ex. « 05,06 »),
-// PARTIES (« abcd » par défaut ; a : salle et condamnés, b : attaques de chacun, c : attaques à deux et exécution, d : genoux, survivant et fin — on peut les lancer en parallèle).
+// PARTIES (« abcd » par défaut ; a : salle et condamnés, b : attaques de chacun, c : attaques à deux et exécution, d : genoux, survivant et fin, e : plaie couverte, harpon servi et condamnés ameutés, f : exécution avec deux bots, g : pièges de la salle — on peut les lancer en parallèle).
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
@@ -26,7 +26,7 @@ await p.evaluateOnNewDocument(perso => localStorage.setItem('deeper-profil', JSO
 await p.evaluateOnNewDocument(() => { window.__lentes = []; let a = 0; const f = t => { if (a && t - a > 50) { const b = window.__jeu?.etat.dernier?.b; window.__lentes.push(Math.round(t - a) + ' ms ' + (b ? b.st + '/' + (b.sc || (b.fr || []).map(f => f.st).join('+')) : 'sans boss')); } a = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
 await p.goto(`http://localhost:${srv.port}/`);
 await p.click('#creer'); await p.waitForFunction(() => !document.getElementById('salon').hidden);
-if (partie('f')) { const s = [...srv.salons.salons.values()][0]; for (const q of ['paladin', 'mage']) srv.salons.ajouterBot(s, q); await pause(300); }      // deux alliés pour l'exécution
+if (partie('f') || partie('g')) { const s = [...srv.salons.salons.values()][0]; for (const q of ['paladin', 'mage']) srv.salons.ajouterBot(s, q); await pause(300); }      // deux alliés pour l'exécution
 await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible: true }); await pause(1200); await p.click('#n-choix button');
 await p.waitForFunction(() => document.getElementById('niveau').hidden);
 const P = [...srv.salons.salons.values()][0].partie, j = [...P.joueurs.values()][0], g = P.d.episodes.monstres.jumeaux;
@@ -49,7 +49,7 @@ const libre = (x, y, ax, ay, bx, by) => {      // chacun à sa place, sans rien 
 };
 const agir = (f, nom) => { f.sac = [nom]; f.derniere = ''; f.cd = 0; };
 const duo = nom => { b.avant = nom === 'execution' || nom === 'couture' ? 1 : 0; if (nom === 'execution') { b.furie = 1; b.execCd = 0; } else if (nom === 'couture') { b.soinCd = 0; A.hp = A.max * 0.5; B.hp = B.max * 0.47; } else { b.sac = [nom]; b.derniere = ''; } };
-if (partie('b') || partie('c') || partie('d') || partie('e') || partie('f')) { P.mobs = []; await quand(() => A.st !== 'entree'); }
+if (partie('b') || partie('c') || partie('d') || partie('e') || partie('f') || partie('g')) { P.mobs = []; await quand(() => A.st !== 'entree'); }
 if (partie('b')) {
   libre(480, 400, 400, 250, 570, 250); await viser(480, 250); await pause(700); await photo('12_face'); libre(480, 330, 330, 280, 640, 300); await pause(700); await photo('13_marche');
   libre(480, 360, 400, 300, 760, 100); agir(A, 'taille'); await quand(() => A.st === 'arme'); await pause(550); await photo('14_taille'); await quand(() => A.st === 'fauche'); await pause(150); await photo('15_taille'); await pause(130); await photo('16_taille');
@@ -78,6 +78,16 @@ if (partie('f')) {      // l'exécution à trois : un seul enchaîné, tout le g
   const aTrois = async lie => { b.lie = null; libre(560, 480, 380, 260, 580, 260); Object.assign(k, { x: 400, y: 470 }); Object.assign(m, { x: 660, y: 420 }); for (const q of [j, k, m]) { q.etat = 'ok'; q.hp = q.st.pvMax; } P.alea = () => lie; duo('execution'); await quand(() => b.scene?.nom === 'execution'); await pause(500); };
   const vrai = P.alea; await aTrois(0.5); await photo('95_designe'); await quand(() => b.scene?.ph === 'tire'); P.alea = vrai; await pause(1000); await photo('96_allie'); const q = [...P.joueurs.values()].find(o => o.lien); await pause(500); await photo('97_chaine'); await quand(() => !q?.lien || !b.scene); await pause(120); await photo('98_brisee'); await quand(() => !b.scene); await pause(300);
   P.mobs = []; await aTrois(0); await photo('99_moi_designe'); await quand(() => b.scene?.ph === 'tire'); P.alea = vrai; await pause(1300); await photo('99b_moi'); console.log('enchaîné', [...P.joueurs.values()].filter(o => o.lien).map(o => o.nom));
+}
+if (partie('g')) {      // pièges de la salle : trappe, rigoles en feu, corde du gibet
+  const e = P.pieges, bots = [...P.joueurs.values()].filter(q => q !== j), ranger = () => bots.forEach((q, i) => Object.assign(q, { x: 420 + i * 120, y: 560, bot: false }));
+  libre(330, 200, 700, 100, 800, 200); ranger(); b.furie = 0; await viser(265, 125); await pause(900); await photo('T1_trappe');
+  place(275, 135); await quand(() => e.trappes[0].st === 'grince'); await pause(600); await photo('T2_grince'); await quand(() => j.trou); await pause(450); await photo('T3_tombe'); await quand(() => !j.trou); place(330, 200); await pause(500); await photo('T4_ouverte');
+  libre(330, 330, 700, 100, 800, 200); ranger(); b.furie = 1; e.noeud.repos = 1e9; await pause(60); e.rigoles.t = 0; await quand(() => e.rigoles.st === 'couve'); e.rigoles.l = [0, 4, 5]; await pause(900); await photo('R1_couve');
+  await quand(() => e.rigoles.st === 'brule'); await pause(250); await photo('R2_flambe'); await pause(900); await photo('R3_brule'); place(300, 280); await pause(120); await photo('R4_brulure'); e.rigoles.t = 0.1; await pause(400); await photo('R5_eteint');
+  libre(330, 480, 700, 100, 800, 200); ranger(); e.rigoles.t = 1e9; e.noeud.repos = 0; await pause(900); await photo('G1_cercle'); place(270, 480); await pause(700); await photo('G2_menace');
+  await quand(() => j.prise); await pause(120); await photo('G3_saisi'); await pause(700); await photo('G4_pendu'); Object.assign(bots[0], { x: 330, y: 480 }); await pause(300); P.liens(330, 480, bots[0].id)[0].couper(1e9); await pause(180); await photo('G5_libre'); await pause(700); await photo('G6_apres');
+  Object.assign(bots[0], { x: 225, y: 440, repit: 0 }); place(330, 470); e.noeud.repos = 0; await quand(() => bots[0].prise); await pause(600); await photo('G7_allie');
 }
 if (partie('d')) {
   libre(480, 400, 380, 250, 590, 250); await pause(400); A.hp = 0; B.hp = B.max * 0.2; await pause(500); await photo('60_genoux'); await pause(1500); await photo('61_genoux');

@@ -8,7 +8,7 @@
 import * as T3 from 'three';
 import { GLTFLoader } from '/vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import { SkeletonUtils } from '/vendor/three/examples/jsm/utils/SkeletonUtils.js';
-import { W, H, A, PILIERS, PORTES, TORCHES } from '/shared/arene.js';
+import { W, H, A, PILIERS, PORTES, TORCHES, ARENES } from '/shared/arene.js';
 import { Forme, graine, couleur } from './formes.js';
 import { creerNid, textureToile, LUEURS } from './nid.js';
 import { creerAraignee, majMatriarche, majPetite, majMorte } from './araignee.js';
@@ -176,7 +176,7 @@ export function creerRendu(scene3d) {
     if (!jumeaux) { jumeaux = creerJumeaux(); sc.add(jumeaux.gp); }
     for (const k of CONDAMNES) g.add(creerCondamne(k).gp);
     const c = creerJumeaux(); c.montrer(); g.add(c.gp, annonce(), sillage(165), new T3.Mesh(jaugeG, jaugeM[0]), new T3.Mesh(fenteG, fenteM));
-    decors.echafaud.executer(0); decors.echafaud.maj(0); decors.echafaud.cacher();
+    g.add(decors.echafaud.temoins()); decors.echafaud.executer(0); decors.echafaud.maj(0); decors.echafaud.cacher();
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
   function eclairer() {
@@ -615,7 +615,7 @@ export function creerRendu(scene3d) {
     let o = annonces.get(z.id);
     if (!o) { o = annonce(); sc.add(o); annonces.set(z.id, o); }
     const u = o.userData, l = z.l / U, r = (z.w || 0) / U / 2, couloir = z.f === 'l', ligne = couloir && z.c, e = ligne ? 0.05 : 0.1, plein = Math.max(0.01, z.k);
-    o.position.set(tx(z.x), 0, tz(z.y)); o.rotation.y = -z.a;
+    o.position.set(tx(z.x), z.h || 0, tz(z.y)); o.rotation.y = -z.a;
     u.fond.visible = couloir; u.g.visible = u.d.visible = u.bout.visible = couloir && !ligne; u.anneau.visible = u.disque.visible = !couloir;
     if (couloir) { u.fond.scale.set(ligne ? l : l * plein, 1, ligne ? 0.05 + 0.1 * z.k : r * 2); u.g.scale.set(l, 1, e); u.d.scale.set(l, 1, e); u.g.position.z = -r; u.d.position.z = r; u.bout.scale.set(e, 1, r * 2 + e); u.bout.position.x = l - e / 2; }
     else { const large = z.f === 'a'; [u.anneau.geometry, u.disque.geometry] = z.f === 's' ? part2(z.o) : large ? part3(1 - z.w / z.l) : [aAnneauG, aDisqueG]; u.anneau.scale.setScalar(l); u.disque.scale.setScalar(large ? l : l * plein); }
@@ -893,7 +893,8 @@ export function creerRendu(scene3d) {
       case 'libere': burst('soie', e.x, e.y, 1.2, 50, 2, 7, 1, 6, 0.4, 0.9, 0.7, 1.4, -12); ring(e.x, e.y, 45, 0xffe080); break;
       // Niveau 3
       case 'maree': if (e.st === 'monte') secousse = Math.max(secousse, 6); break;
-      case 'agrippe': if (areneId === 'echafaud') { burst('blood', e.x, e.y, 1, 18, 1, 4, 0.5, 4, 0.3, 0.7, 0.5, 1, -12); burst('spark', e.x, e.y, 1, 12, 1, 5, 0, 3, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
+      case 'agrippe': if (e.q === 'noeud') { burst('corde', e.x, e.y, 1.4, 20, 1, 4, 0.5, 4, 0.3, 0.7, 0.5, 1, -9); ring(e.x, e.y, 40, 0xe0b060); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 9); break; }
+        if (areneId === 'echafaud') { burst('blood', e.x, e.y, 1, 18, 1, 4, 0.5, 4, 0.3, 0.7, 0.5, 1, -12); burst('spark', e.x, e.y, 1, 12, 1, 5, 0, 3, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
         if (areneId === 'amphitheatre') { burst('corde', e.x, e.y, 1, 16, 1, 3, 0.5, 3, 0.3, 0.6, 0.5, 0.9, -8); sable(tx(e.x), tz(e.y), 18, 1.6); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
         burst('eau', e.x, e.y, 0.8, 22, 1, 4, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 34, 0xff7a50); if (e.id === moi) secousse = Math.max(secousse, 8); break;
       case 'degage': burst(areneId === 'amphitheatre' ? 'corde' : areneId === 'echafaud' ? 'spark' : 'eau', e.x, e.y, 0.9, 7, 1, 3, 0.5, 3, 0.2, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
@@ -992,6 +993,12 @@ export function creerRendu(scene3d) {
       case 'grandit': burst('feu', e.x, e.y, 2, 70, 2, 11, 1, 9, 0.5, 1.2, 1.1, 2.3, -7); burst('blood', e.x, e.y, 2, 60, 2, 9, 2, 9, 0.6, 1.3, 0.9, 1.9, -13); burst('stone', e.x, e.y, 0.3, 40, 3, 10, 2, 8, 0.6, 1.2, 1, 2.2, -17); ring(e.x, e.y, 420, 0xff3020); ring(e.x, e.y, 200, 0xffa028); flashes.push({ x: e.x, y: e.y, l: 0.4 }); secousse = Math.max(secousse, 22); break;
       case 'raccroche': burst('spark', e.x, e.y, 2.2, 24, 1, 5, 0, 4, 0.2, 0.5, 0.5, 1, -9); burst('blood', e.x, e.y, 2, 16, 1, 4, 0.5, 4, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 60, 0xff5030); secousse = Math.max(secousse, 5); break;
       case 'designe': ring(e.x, e.y, 110, 0xff5030); ring(e.x, e.y, 60, 0xff5030); break;
+      case 'grince': burst('stone', e.x, e.y, 0.1, 10, 1, 3, 0.3, 1.6, 0.3, 0.6, 0.4, 0.8, -7); break;
+      case 'trappe': burst('stone', e.x, e.y, 0.2, 26, 1, 4, 0.5, 3, 0.4, 0.9, 0.6, 1.3, -9); secousse = Math.max(secousse, 4); break;
+      case 'fosse': burst('stone', e.x, e.y, 0.3, 24, 1, 4, 1, 5, 0.4, 0.9, 0.6, 1.2, -13); if (e.id === moi) secousse = Math.max(secousse, 11); break;
+      case 'couve': for (const z of ARENES.echafaud.rigoles) burst('stone', z.x + Math.cos(z.a) * 20, z.y + Math.sin(z.a) * 20, 0.3, 5, 0.3, 1.2, 0.5, 2, 0.5, 1, 0.5, 1, -1); break;
+      case 'flambe': for (const i of e.l || []) { const z = ARENES.echafaud.rigoles[i]; for (let u = 10; u < z.l; u += 26) burst('feu', z.x + Math.cos(z.a) * u, z.y + Math.sin(z.a) * u, 0.4, 6, 0.5, 2, 2, 6, 0.3, 0.8, 0.8, 1.6, -4); } secousse = Math.max(secousse, 6); break;
+      case 'coupenoeud': burst('corde', e.x, e.y, 2.2, 26, 1, 5, 0.5, 4, 0.3, 0.8, 0.5, 1.1, -9); burst('lumiere', e.x, e.y, 1.4, 12, 1, 4, 1, 4, 0.3, 0.6, 0.5, 1, -5); ring(e.x, e.y, 60, 0xffe080); if (e.id === moi) secousse = Math.max(secousse, 5); break;
       case 'enchaine': burst('spark', e.x, e.y, 0.9, 22, 1, 5, 0.5, 5, 0.2, 0.6, 0.5, 1, -10); ring(e.x, e.y, 36, 0xff5030); { const a = archers.get(e.id); if (a) a.choc = 1; } if (e.id === moi) secousse = Math.max(secousse, 9); break;
       case 'brisee': burst('spark', e.x, e.y, 0.9, 34, 2, 8, 1, 6, 0.3, 0.7, 0.6, 1.2, -10); burst('lumiere', e.x, e.y, 0.9, 14, 1, 5, 1, 4, 0.3, 0.7, 0.6, 1.1, -5); ring(e.x, e.y, 60, 0xffe080); if (e.id === moi) secousse = Math.max(secousse, 6); break;
       case 'lame': decors.echafaud?.tomber(); burst('stone', e.x, e.y, 0.3, 70, 3, 13, 3, 11, 0.7, 1.4, 1.2, 2.8, -18); burst('spark', e.x, e.y, 0.4, 50, 3, 12, 1, 8, 0.3, 0.8, 0.6, 1.2, -10); ring(e.x, e.y, e.r, 0xffe8d0); ring(e.x, e.y, e.r * 2.4, 0xff3020); flashes.push({ x: e.x, y: e.y, l: 0.45 }); secousse = Math.max(secousse, 26); break;
@@ -1097,6 +1104,7 @@ export function creerRendu(scene3d) {
 
     // Personnages des joueurs
     const vus = new Set();
+    let cou = null;      // là où la corde du gibet tient un joueur
     for (const j of E.j) {
       vus.add(j.id);
       let a = archers.get(j.id);
@@ -1126,7 +1134,12 @@ export function creerRendu(scene3d) {
       const crocheteur = j.pr && E.b?.fr?.find(f => f.hi === j.id);
       if (j.tr && E.b?.lx || crocheteur) trainer(a, j, crocheteur || E.b, ang, px, pz, t, dt);
       else if (a.traine) { a.traine = false; a.corps.rotation.set(0, -ang + a.toupie, 0); a.corps.position.set(0, 0, 0); a.relev.position.y = 0.06; }
-      else if (j.pr) { a.choc = Math.max(0, a.choc - dt * 4); a.corps.rotation.z = Math.sin(t * 38) * (0.05 + 0.12 * a.choc); a.relev.position.y = 0.06 - ys; } else if (a.corps.rotation.z) { a.corps.rotation.z = 0; a.relev.position.y = 0.06; }
+      else if (j.pe) {      // pendu au gibet : hissé, il se débat au bout de la corde
+        a.choc = Math.max(0, a.choc - dt * 3); a.corps.rotation.z = Math.sin(t * 6) * 0.14 + Math.sin(t * 31) * (0.03 + 0.1 * a.choc); a.relev.position.y = 0.06; cou = { x: px, y: 2.5 + (a.pose || 0), z: pz };
+      } else if (j.pr) { a.choc = Math.max(0, a.choc - dt * 4); a.corps.rotation.z = Math.sin(t * 38) * (0.05 + 0.12 * a.choc); a.relev.position.y = 0.06 - ys; } else if (a.corps.rotation.z) { a.corps.rotation.z = 0; a.relev.position.y = 0.06; }
+      // Hissé par la corde du gibet, ou tombé dans une trappe : le sol cache ce qui est dessous
+      const pose = j.pe ? 0.4 : j.fo ? -1.25 : 0;
+      if (pose || a.pose) { a.pose = Math.abs((a.pose || 0) - pose) < 0.02 ? pose : (a.pose || 0) + (pose - (a.pose || 0)) * Math.min(1, dt * (pose ? 14 : 9)); if (!a.traine) a.corps.position.y = a.pose; }
       if (j.en > 0 && j.e === 'ok' && Math.random() < dt * 16) part('encre', px + rnd(-0.35, 0.35), rnd(1.4, 2), pz + rnd(-0.35, 0.35), 0, -0.5, 0, 0.5, rnd(0.5, 0.9), -6);      // aveuglé par l'encre
       if (j.si > 0 && j.e === 'ok' && Math.random() < dt * 14) part('encre', px + rnd(-0.3, 0.3), rnd(1.9, 2.5), pz + rnd(-0.3, 0.3), 0, rnd(-0.6, 0.6), 0, 0.5, rnd(0.6, 1), 0);      // réduit au silence
       if (areneId === 'crypte' && j.mv && surface - ys > 0.08 && Math.random() < dt * 14) part('eau', px + rnd(-0.4, 0.4), surface + 0.05, pz + rnd(-0.4, 0.4), rnd(-0.8, 0.8), rnd(0.8, 2.2), rnd(-0.8, 0.8), 0.35, rnd(0.4, 0.7), -9);
@@ -1146,7 +1159,7 @@ export function creerRendu(scene3d) {
         a.mixer.update(dt);
         if (a.mt) a.mt.emissive.setHex(j.hu ? 0x801010 : j.po ? 0x143004 : j.im && !j.pr ? 0x303038 : j.le ? (j.lk < 0.6 ? 0x1c1c24 : 0x103050) : jour.eclat || 0);
       } else if (a.prim) a.prim.emissive.setHex(j.hu ? 0x801010 : 0);
-      const pris = !!j.im && !j.pr && !j.co && j.e === 'ok', filet = areneId === 'amphitheatre';
+      const pris = !!j.im && !j.pr && !j.co && !j.fo && j.e === 'ok', filet = areneId === 'amphitheatre';
       if (pris && !filet || a.soie) { const s = entrave(a); s.visible = pris && !filet; if (s.visible) s.scale.setScalar(1 + Math.sin(t * 30) * 0.03); }
       if (pris && filet || a.filet) { const s = resille(a); s.visible = pris && filet; if (s.visible) { a.choc = Math.max(0, a.choc - dt * 3); s.rotation.y = Math.sin(t * 9) * 0.08; s.scale.set(0.95 + a.choc * 0.5 + Math.sin(t * 17) * 0.03, 1 + a.choc * 0.15, 0.95 + a.choc * 0.5 + Math.cos(t * 15) * 0.03); } }
       if (j.co || a.cocon) {
@@ -1283,6 +1296,7 @@ export function creerRendu(scene3d) {
     if (estA) imageArchiviste(t, dt, E.b, E, ordre);
     if (jumeaux) jumeaux.gp.visible = false;
     if (estJ) imageJumeaux(t, dt, E.b, E);
+    if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.pieges(dt, t, E.pg, cou, (x, z, f) => { part('feu', x + rnd(-0.5, 0.5), rnd(0.3, 0.9), z + rnd(-0.5, 0.5), rnd(-0.4, 0.4), rnd(1.2, 3), rnd(-0.4, 0.4), rnd(0.4, 0.9), rnd(0.35, 0.8) * f, 0.6); });
     if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.executer(estJ && E.b.st === 'execution' && E.b.sc === 'tire' ? Math.min(1, 1 - E.b.tm / (E.b.td || 1)) : null);
     nuage(E.nu || [], t);
     imageTentacules(t, dt, E, surface);
