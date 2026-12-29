@@ -9,7 +9,7 @@
 // Comment ça finit :
 //   le premier à zéro tombe à genoux ; il reste « sursis » secondes pour mettre l'autre à zéro aussi, et c'est gagné
 //   sinon le survivant va le recoudre contre lui : il se soigne, grandit, frappe trois fois plus fort, et gagne le fléau fraternel
-//   pour l'éviter, quand leurs vies sont trop proches, l'un recoud l'autre (couture) : le fil se coupe d'un coup
+//   pour l'éviter, quand leurs vies sont trop proches, l'un recoud l'autre (couture), tant que le groupe n'a pas coupé le fil
 //
 // Chacun a son état (ETATS) tant qu'il agit seul : marche → attaque → rec → marche…
 //   Couperet  taille (arme → fauche) ; billot (leve → plante, la lame coincée dans le sol)
@@ -117,6 +117,9 @@ export function sArracher(P, j) {
 export const tenuPar = (P, o) => { const b = jumeaux(P); return !!b && b.freres.some(f => f.tire === o); };
 
 // ---------- liens que l'on coupe : fil de la couture, chaînes de l'exécution ----------
+// Leur résistance se règle en secondes de coups sans arrêt : la chaîne d'un joueur contre les siens seulement, le fil contre ceux de tout le groupe.
+// Ainsi un paladin et un barbare mettent le même temps, et les améliorations gagnées en route n'y changent rien
+const frappe = j => j.st.degats / j.st.cadence;
 /** Les liens à portée d'un coup : pour chacun, le point le plus proche de (x, y), sa clé et de quoi l'abîmer */
 export function liensJumeaux(P, x, y) {
   const b = jumeaux(P), s = b && b.scene, l = [];
@@ -514,13 +517,14 @@ const SCENES = {
   },
   // Leurs vies sont trop proches : le plus faible recoud le mieux portant
   couture: {
-    debut(P, b, g, c, s) { s.soigne = b.freres[0].hp >= b.freres[1].hp ? 0 : 1; const n = P.joueurs.size; s.pvFil = c.fil + c.filParJoueurEnPlus * (n - 1); s.a = 0; phase(s, 'place', c.place); },
+    debut(P, b, g, c, s) { s.soigne = b.freres[0].hp >= b.freres[1].hp ? 0 : 1; s.a = 0; phase(s, 'place', c.place); },
     pas(P, b, g, c, s, dt, fini) {
       const f = b.freres[s.soigne], autre = autreDe(b, f);
       if (s.ph === 'place') {
         const a = vers(b.freres[1], b.freres[0]), m = borner(milieu(b).x, milieu(b).y, P.arene, c.distance / 2 + 30), buts = [0, Math.PI].map(e => ({ x: m.x + Math.cos(a + e) * c.distance / 2, y: m.y + Math.sin(a + e) * c.distance / 2 }));
         if (!placer(P, b, s, buts, c.approche, dt)) return;
-        s.fil = { hp: s.pvFil, max: s.pvFil }; phase(s, 'coud', c.duree);
+        const pv = Math.max(1, c.fil * P.joueursActifs().reduce((n, j) => n + frappe(j), 0));      // ceux qui sont à terre ne comptent pas
+        s.fil = { hp: pv, max: pv }; phase(s, 'coud', c.duree);
         P.ev.push({ k: 'coud', x: r1(f.x), y: r1(f.y), n: s.soigne });
         return;
       }
@@ -544,7 +548,9 @@ const SCENES = {
         phase(s, 'tire', c.duree); b.freres[0].st = 'brandit'; b.freres[1].st = 'enroule';
         for (const j of P.joueursActifs()) {
           if (j.prise) lacher(P, j);
-          j.lien = { x: s.x, y: s.y, l: dist(j, s) + 1, l0: dist(j, s) + 1, hp: c.chaine, max: c.chaine };
+          const pv = (c.chaine + c.chaineParJoueurEnPlus * (P.joueurs.size - 1)) * frappe(j);      // en groupe, il faut s'entraider
+          j.lien = { x: s.x, y: s.y, l: dist(j, s) + 1, l0: dist(j, s) + 1, hp: pv, max: pv };
+          j.res = j.st.ressourceMax;      // de quoi frapper : sans cela, un archer essoufflé n'aurait aucune chance
           P.ev.push({ k: 'enchaine', id: j.id, x: r1(j.x), y: r1(j.y) });
         }
         return;

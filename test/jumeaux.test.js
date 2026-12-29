@@ -245,8 +245,23 @@ test('exécution : chaque personnage peut briser sa chaîne seul, sans récompen
     duo(P, 'execution'); jusqua(P, () => b.scene?.ph === 'tire'); j.inv = 1e9;
     let reste = 0;
     for (let i = 0; i < 300 && b.scene; i++) { agir(P, 1, { aim: Math.atan2(b.scene.y - j.y, b.scene.x - j.x), fire: true, my: j.lien ? 0 : 1 }); if (j.lien && b.scene) reste = b.scene.tm; }
-    assert.equal(j.etat, 'ok', perso); assert.ok(reste > 0.4, `${perso} ${reste}`);
+    assert.equal(j.etat, 'ok', perso); assert.ok(reste > 0.4 && reste < G.execution.duree - G.execution.chaine + 0.5, `${perso} ${reste}`);
   }
+});
+
+test('chaîne et fil : leur résistance suit la force des joueurs, pas leur nombre de PV', () => {
+  const frappe = j => j.st.degats / j.st.cadence, tous = l => l.reduce((n, j) => n + frappe(j), 0);
+  for (const perso of PERSOS) {
+    const { P, b, j } = combat({ perso, x: 480, y: 540 }); j.res = 0;
+    duo(P, 'execution'); jusqua(P, () => b.scene?.ph === 'tire');
+    assert.ok(Math.abs(j.lien.max - G.execution.chaine * frappe(j)) < 1e-6, perso); assert.ok(j.res > j.st.ressourceMax * 0.9, 'de quoi frapper');
+  }
+  const z = combat({ n: 2, x: 480, y: 540 }); duo(z.P, 'execution'); jusqua(z.P, () => z.b.scene?.ph === 'tire');
+  assert.ok(Math.abs(z.j.lien.max - (G.execution.chaine + G.execution.chaineParJoueurEnPlus) * frappe(z.j)) < 1e-6, 'plus dure en groupe');
+  const { P, b, j, k } = combat({ n: 2 }); duo(P, 'couture'); jusqua(P, () => b.scene?.ph === 'coud');
+  assert.ok(Math.abs(b.scene.fil.max - G.couture.fil * tous([j, k])) < 1e-6);
+  const q = combat({ n: 2 }); q.k.etat = 'aterre'; q.k.saigne = 99; duo(q.P, 'couture'); jusqua(q.P, () => q.b.scene?.ph === 'coud');
+  assert.ok(Math.abs(q.b.scene.fil.max - G.couture.fil * frappe(q.j)) < 1e-6, 'celui qui est à terre ne compte pas');
 });
 
 test('nouvel épisode : plus de chaîne ni de joueur harponné', () => {

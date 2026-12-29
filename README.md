@@ -210,7 +210,7 @@ Réglages dans `data/episodes.json` : `grimoire`, `scelle` et `archiviste` dans 
 
 La place d'exécution, sous le donjon : un billot de fer au milieu, quatre potences qui arrêtent les projectiles et les courses, des cachots d'où sortent les condamnés.
 
-**Couperet** et **Croc** étaient cousus l'un à l'autre ; ils se sont arrachés. Chacun a sa barre de vie, où un trait clair montre où en est son frère. Leur **flanc ouvert** (là où le sol s'éclaire) prend tous les dégâts, le reste du corps la moitié (`flanc`).
+**Couperet** et **Croc** étaient cousus l'un à l'autre ; ils se sont arrachés. Chacun a sa barre de vie, où un trait clair montre où en est son frère. Leur **flanc ouvert** (là où le sol s'éclaire) prend tous les dégâts, le reste du corps le quart (`flanc`).
 
 **Il faut les finir ensemble.** Le premier à zéro tombe à genoux, et il reste 4 secondes pour achever l'autre (`sursis`). Sinon, le survivant recoud son frère contre lui : il récupère 35 % de sa vie, grandit, triple ses dégâts et gagne une attaque (`survivant`).
 
@@ -230,7 +230,7 @@ La place d'exécution, sous le donjon : un billot de fer au milieu, quatre poten
 
 **Condamnés** : fers aux poignets, ils frappent de près. Certains font tourner leur **boulet** tout autour d'eux.
 
-Réglages dans `data/episodes.json` : `jumeaux`, `condamne` et `boulet` dans `monstres` ; une entrée par attaque (`couture.ecart` : écart de vie qui déclenche le soin ; `couture.soin` : part de vie rendue par seconde ; `furie.seuil` : vie restante, à eux deux, qui ouvre la phase 2 ; `seuls` : attaques de chacun entre deux attaques communes). Contre un joueur seul, ils n'attaquent pas en même temps avant la phase 2. Pour ajouter une attaque, suivre l'en-tête de `server/jumeaux.js`.
+Réglages dans `data/episodes.json` : `jumeaux`, `condamne` et `boulet` dans `monstres` ; une entrée par attaque (`couture.ecart` : écart de vie qui déclenche le soin ; `couture.soin` : part de vie rendue par seconde ; `couture.fil` : résistance du fil, en secondes de coups de tout le groupe ; `execution.chaine` : résistance d'une chaîne du billot, en secondes de coups du joueur enchaîné, plus `chaineParJoueurEnPlus` par allié ; `furie.seuil` : vie restante, à eux deux, qui ouvre la phase 2 ; `seuls` : attaques de chacun entre deux attaques communes). Contre un joueur seul, ils n'attaquent pas en même temps avant la phase 2. Pour ajouter une attaque, suivre l'en-tête de `server/jumeaux.js`.
 
 ## Sons
 
