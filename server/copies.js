@@ -176,8 +176,8 @@ export const COPIES = {
     annonce: (P, b) => [{ f: 'l', x: b.x, y: b.y, l: hyp(b.tx - b.x, b.ty - b.y) + b.r, w: b.r * 2 }],
     vise(P, b, c, p) { P.viserCharge(b, c, b.face, dist(b, p)); },
     jeter(P, b, c, page) {
-      b.touches = new Set(); b.elan = { page, c, v: page.v.vitesse * c.vitesse };
-      etat(b, 'charge', hyp(b.tx - b.x, b.ty - b.y) / b.elan.v);
+      b.touches = new Set(); b.elan = { page, c, v: page.v.vitesse * c.vitesse, l: hyp(b.tx - b.x, b.ty - b.y) };      // l : distance qu'il lui reste à parcourir
+      etat(b, 'charge', b.elan.l / b.elan.v);
       return true;
     },
   },

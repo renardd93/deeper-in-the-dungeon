@@ -273,7 +273,7 @@ const ETATS = {
     pas(P, b, g, p, dt, fini) {
       const e = COPIES[b.page.p], c = g.pouvoirs[b.page.p];
       if (!b.vr && b.tm > (c.verrou || 0.2)) { if (p) e.vise?.(P, b, c, p); }
-      else if (!b.vr) { b.vr = 1; b.buts = e.buts ? e.buts(P, b, c) : null; }
+      else if (!b.vr) { b.vr = 1; if (p) e.vise?.(P, b, c, p); b.buts = e.buts ? e.buts(P, b, c) : null; }      // il vient encore de tourner : le but doit être dans la direction qui se verrouille
       if (!fini) return;
       if (c.recharge) (b.illusion ? b : b.page).pret = P.temps + c.recharge;      // ses protections ne s'enchaînent pas
       P.ev.push({ k: 'copie', x: r1(b.x), y: r1(b.y), p: b.page.p, ang: r2(b.face) });
@@ -309,7 +309,9 @@ const ETATS = {
   charge: {
     tourne: 0,
     pas(P, b, g, p, dt) {
-      const { page, c, v } = b.elan, reste = hyp(b.tx - b.x, b.ty - b.y), pas = Math.min(reste, v * (b.lent > 0 ? 0.6 : 1) * dt);
+      // On compte la distance parcourue, sans mesurer celle qui reste jusqu'au but : dévié ou arrêté par un mur, il finit quand même sa charge
+      const { page, c, v } = b.elan, reste = b.elan.l, pas = Math.min(reste, v * (b.lent > 0 ? 0.6 : 1) * dt);
+      b.elan.l -= pas;
       b.x += Math.cos(b.face) * pas; b.y += Math.sin(b.face) * pas;
       for (const j of P.joueurs.values()) { const touche = o => dist(b, o) < b.r + JOUEUR; if (!b.touches.has(j) && (parer(P, j, touche, page) || j.etat === 'ok' && touche(j) && P.blesserJoueur(j, c.degats * force(b), b.x, b.y))) b.touches.add(j); }
       for (const m of livres(P)) if (!b.touches.has(m) && dist(b, m) < b.r + m.r) { b.touches.add(m); m.hp -= 40; m.hurt = 0.15; }

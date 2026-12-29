@@ -282,3 +282,17 @@ test('illusions : arracher la page efface celles qui la tenaient ; à la fois su
   for (const m of avant) assert.ok(!P.mobs.includes(m)); assert.equal(P.mobs.filter(m => m.illusion).length, G.illusion.nombre);
   P.tuerBoss(); agir(P, 3); assert.ok(!P.mobs.some(m => m.illusion)); assert.equal(P.sorts.length, 0);
 });
+
+test('charge copiée : si sa cible file au moment où la direction se verrouille, il charge là où il regarde et ne reste pas coincé contre un mur', () => {
+  for (const [bx, by, x, y, vx, vy] of [[480, 200, 480, 400, 260, 0], [480, 200, 480, 400, -260, 0], [560, 300, 380, 300, 0, -260], [400, 300, 600, 250, 0, -260], [480, 330, 480, 130, 260, 0]]) {
+    const { P, j, b } = salle({ x, y }); Object.assign(b, { x: bx, y: by, face: Math.atan2(y - by, x - bx) }); copier(P, 'charge');
+    const c = G.pouvoirs.charge; let t = 0;
+    // Juste avant le verrou, le joueur est déjà loin de l'endroit visé
+    while (b.st === 'incante') { if (b.tm < (c.verrou || 0.2) + DT * 1.5 && !b.vr) { j.x = Math.min(880, Math.max(70, x + vx)); j.y = Math.min(560, Math.max(0, y + vy)); } j.hp = j.st.pvMax; agir(P, 1); }
+    assert.equal(b.st, 'charge'); assert.ok(Math.abs(Math.sin(Math.atan2(b.ty - b.y, b.tx - b.x) - b.face)) < 0.02, 'le but est dans la direction où il regarde');
+    while (b.st === 'charge' && t < 4) { j.hp = j.st.pvMax; agir(P, 1); t += DT; }
+    assert.ok(t < 2.5, `charge sans fin depuis ${bx},${by}`); assert.ok(!horsMurs(b.x, b.y, P.arene, b.r - 1));
+  }
+  // Même dévié de son but, il finit sa course
+  const { P, j, b } = salle(); copier(P, 'charge'); jusqua(P, () => b.st === 'charge'); b.face += 1.2; j.hp = 1e6; jusqua(P, () => b.st !== 'charge', {}, 90);
+});
