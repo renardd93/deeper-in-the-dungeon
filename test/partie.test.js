@@ -155,7 +155,8 @@ test('à chaque niveau, le boss entre dès le début ; la vague arrive peu à pe
     for (let i = 0; i < (c.vague.intervalle + 0.1) / DT; i++) pas(); assert.equal(total - P.aSpawner, 1, `niveau ${c.numero} : un seul à la fois`);
     // Monstres tués à mesure : la vague s'épuise, sans dépasser son maximum
     let i = 0; while (P.aSpawner > 0 && i++ < 9000) { P.oeufs = []; pas(); assert.ok(P.mobs.length <= max); if (i % 45 === 0) P.mobs = []; } assert.equal(P.aSpawner, 0);
-    P.mobs = []; for (i = 0; i < 300; i++) { P.oeufs = []; if (P.boss.k === 'matriarche') P.boss.sac = ['jets', 'plafond']; pas(); } assert.equal(P.mobs.length > 0, !!c.boss.renforts, `renforts, niveau ${c.numero}`);
+    // Sur toute la durée, et pas seulement à la fin : le Gardien tue parfois les renforts en chargeant
+    let vus = 0; P.mobs = []; for (i = 0; i < 300; i++) { P.oeufs = []; if (P.boss.k === 'matriarche') P.boss.sac = ['jets', 'plafond']; pas(); vus = Math.max(vus, P.mobs.length); } assert.equal(vus > 0, !!c.boss.renforts, `renforts, niveau ${c.numero}`);
   }
 });
 
