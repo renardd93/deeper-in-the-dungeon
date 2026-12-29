@@ -11,7 +11,7 @@ npm start            # http://localhost:3000
 ```
 
 Ouvre la page, choisis un nom et un personnage (modifiable dans le salon), **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
-En local, `http://localhost:3000/?episode=5` démarre directement à l'épisode 5 (ou 2, 3, 4 ; la partie n'est alors pas enregistrée).
+En local, `http://localhost:3000/?episode=6` démarre directement à l'épisode 6 (ou 2, 3, 4, 5 ; la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
 ## Commandes
@@ -206,6 +206,32 @@ Réglages, dans `archiviste` :
 
 Réglages dans `data/episodes.json` : `grimoire`, `scelle` et `archiviste` dans `monstres` (`archiviste.pouvoirs` : ce que devient chaque pouvoir quand il le copie). Rayonnages et leurs plans : `ARENES.bibliotheque` dans `shared/arene.js`. Un nouveau pouvoir de joueur doit avoir sa copie dans `server/copies.js` (les tests le vérifient). Pour ajouter une attaque à l'Archiviste, suivre l'en-tête de `server/archiviste.js`.
 
+### Niveau 6 : les jumeaux du bourreau
+
+La place d'exécution, sous le donjon : un billot de fer au milieu, quatre potences qui arrêtent les projectiles et les courses, des cachots d'où sortent les condamnés.
+
+**Couperet** et **Croc** étaient cousus l'un à l'autre ; ils se sont arrachés. Chacun a sa barre de vie, où un trait clair montre où en est son frère. Leur **flanc ouvert** (là où le sol s'éclaire) prend tous les dégâts, le reste du corps la moitié (`flanc`).
+
+**Il faut les finir ensemble.** Le premier à zéro tombe à genoux, et il reste 4 secondes pour achever l'autre (`sursis`). Sinon, le survivant recoud son frère contre lui : il récupère 35 % de sa vie, grandit, triple ses dégâts et gagne une attaque (`survivant`).
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Couperet, la taille | il fauche en grand arc devant lui | se coller à son flanc ouvert |
+| Couperet, le billot | il abat sa lame droit devant, et elle reste coincée | s'écarter de côté, puis frapper |
+| Croc, le harpon | il tire vers lui le joueur touché | rouler au dernier moment, juste avant d'arriver sur lui : trop tôt, on ne se libère pas. S'il rate, son croc reste planté dans le mur |
+| Croc, le moulinet | il fait tourner sa chaîne ; seul le bout blesse | se coller à lui, ou rester loin |
+| La chaîne tendue (à deux) | ils traversent la salle avec leur chaîne tendue entre eux | rouler à travers ; si elle prend une potence, ils se cognent |
+| La fronde (à deux) | Croc fait tourner son frère, puis le lance | quitter le cercle annoncé ; Couperet reste assommé |
+| La tenaille (à deux) | ils foncent sur un joueur, un de chaque côté | s'écarter au dernier moment : ils se percutent |
+| Recollés (à deux) | dos contre dos, ils tournent sur eux-mêmes et craignent à peine les coups | les frapper des deux côtés opposés à la fois (seul : d'un côté, puis vite de l'autre) |
+| La couture (soin) | quand leurs vies sont trop proches, l'un recoud l'autre avec un fil | frapper le fil |
+| L'exécution (ultime, phase 2) | chaque joueur est enchaîné au billot et tiré dessous, pendant que la grande lame monte | briser sa chaîne, aider les autres, puis s'éloigner du billot |
+| Le fléau fraternel (survivant) | il arrache le corps de son frère et l'abat trois fois au bout de sa chaîne | esquiver les trois coups : il s'épuise ensuite, plaie à nu |
+
+**Condamnés** : fers aux poignets, ils frappent de près. Certains font tourner leur **boulet** tout autour d'eux.
+
+Réglages dans `data/episodes.json` : `jumeaux`, `condamne` et `boulet` dans `monstres` ; une entrée par attaque (`couture.ecart` : écart de vie qui déclenche le soin ; `couture.soin` : part de vie rendue par seconde ; `furie.seuil` : vie restante, à eux deux, qui ouvre la phase 2 ; `seuls` : attaques de chacun entre deux attaques communes). Contre un joueur seul, ils n'attaquent pas en même temps avant la phase 2. Pour ajouter une attaque, suivre l'en-tête de `server/jumeaux.js`.
+
 ## Sons
 
 Tous les bruitages sont calculés par le code au chargement de la page : aucun fichier audio, aucune musique. Chaque boss a sa voix, ses préparations d'attaque, ses impacts, sa seconde phase et sa mort ; ses monstres, l'ambiance et l'écho de son arène vont avec.
@@ -214,6 +240,7 @@ Deux attaques restent volontairement sans avertissement sonore : la Matriarche q
 On n'entend que les bruits de son propre personnage (pas, attaques, pouvoirs, coups reçus, chute) : ceux des alliés et des bots sont muets. Les boss, les monstres et le décor s'entendent toujours (`PERSONNAGES` dans `client/js/sons.js`).
 Au niveau 4, les gestes des gladiateurs, les filets, le lasso (sauf quand il tourne) et le début des attaques du centaure sont muets, pour ne pas couvrir le reste (`SILENCES` dans `client/js/sons.js`).
 Au niveau 5, un pouvoir copié garde le son du joueur, en plus grave (`COPIES` dans `client/js/sons.js`).
+Au niveau 6, un coup sur la plaie ne sonne pas comme un coup sur le cuir, deux coups d'enclume annoncent chaque attaque commune, et un tambour bat les secondes qui restent pour achever le second frère.
 
 - Les écouter un par un : `http://localhost:3000/?sons` (lien en bas de l'accueil).
 - Volumes : `data/sons.json` (`general`, `groupes`, `portee` en pixels, `echo` par arène, et `volumes` de chaque son : 1 normal, 0 coupé, 2 double). Recharger la page suffit.
@@ -234,6 +261,7 @@ server/centaure.js  boss de l'épisode 4 : attaques, états et conduite (il cour
 server/archiviste.js  boss de l'épisode 5 : lecture, livre, attaques, repli, rangement des rayonnages
 server/copies.js    épisode 5 : les seize pouvoirs copiés, sorts au sol, silence
 server/grimoires.js  épisode 5 : grimoires volants
+server/jumeaux.js   boss de l'épisode 6 : deux corps, attaques de chacun et à deux, couture, exécution, survivant
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up, volumes des sons
@@ -244,6 +272,7 @@ client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, 
 client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'épisode 3, construits et animés en code
 client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaure et gladiateurs de l'épisode 4, construits et animés en code
 client/js/bibliotheque.js, archiviste.js, grimoire.js  salle et rayonnages, Archiviste et grimoires de l'épisode 5, construits et animés en code
+client/js/echafaud.js, jumeaux.js, condamne.js  place d'exécution, jumeaux et condamnés de l'épisode 6, construits et animés en code
 client/js/sons.js   moteur de sons : ce qui déclenche chaque bruitage, position, volume, écho
 client/js/bruitages.js, bruitages-boss.js, synthese.js  recettes des bruitages et outils de synthèse, calculés en tâche de fond par atelier-sons.js
 ```

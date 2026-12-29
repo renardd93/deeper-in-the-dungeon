@@ -132,7 +132,7 @@ export function creerRendu(scene3d) {
     sc.background.setHex(D ? D.fond : 0x07060b); sc.fog.color.copy(sc.background); [sc.fog.near, sc.fog.far] = D?.brume || [30, 58];
     jour = D?.jour || NUIT; lune.color.setHex(jour.ciel); ambiante.color.setHex(jour.ambiance);
     eclairer();
-    if (neuf) prechauffer(D.prechauffer);
+    if (neuf) prechauffer(D.prechauffer); else chauffe = 3;
   }
   // Hauteur du sol sous un point du jeu : la crypte a des îlots, les autres arènes sont plates
   const hautSol = (x, y) => (areneId === 'crypte' ? solY(x, y) : 0);
@@ -143,6 +143,8 @@ export function creerRendu(scene3d) {
     remplir(g);
     g.traverse(q => { q.frustumCulled = false; });      // dessinés une fois pour de vrai, même hors champ
     r.compile(sc, cam); r.render(sc, cam); g.visible = false;
+    // La lanterne d'un joueur qui arrive change le nombre de lumières, et tout est à recompiler : ces modèles sont alors redessinés (voir chauffe)
+    chauds[areneId] = g; chauffe = 3;
   }
   function chaufferNid(g) {
     if (!matriarche) { matriarche = creerAraignee('matriarche', ECH_MATRIARCHE); sc.add(matriarche.gp); }
@@ -173,7 +175,7 @@ export function creerRendu(scene3d) {
   function chaufferEchafaud(g) {
     if (!jumeaux) { jumeaux = creerJumeaux(); sc.add(jumeaux.gp); }
     for (const k of CONDAMNES) g.add(creerCondamne(k).gp);
-    const c = creerJumeaux(); c.montrer(); g.add(c.gp, annonce(), sillage(165)); fissure(0, 0, 0, 1);
+    const c = creerJumeaux(); c.montrer(); g.add(c.gp, annonce(), sillage(165), new T3.Mesh(jaugeG, jaugeM[0]), new T3.Mesh(fenteG, fenteM));
     decors.echafaud.executer(0); decors.echafaud.maj(0); decors.echafaud.cacher();
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
@@ -796,7 +798,7 @@ export function creerRendu(scene3d) {
   const temoins = new T3.Group(); temoins.position.y = -50; sc.add(temoins);
   for (const k in PM) { const m = new T3.Mesh(PG, PM[k]); m.castShadow = true; m.frustumCulled = false; temoins.add(m); }
   for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM, encreM, flaqueM, traitM, plumeM, ...Object.values(encreurs), encrierM, motM, solMal, ...eclairMal]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
-  let chauffe = 3;
+  let chauffe = 3; const chauds = {};      // chauds : modèles témoins de chaque arène
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
     if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
     m.scale.setScalar(s); m.position.set(x, y, z); m.userData = { vx, vy, vz, life, max: life, g: gv, s }; sc.add(m); live.push(m);
@@ -1385,7 +1387,7 @@ export function creerRendu(scene3d) {
       for (const [i, L] of arene.braz.entries()) L.intensity = 1.3 + (RM ? 0 : Math.sin(t * 11 + i * 2) * 0.15 + Math.sin(t * 23 + i) * 0.1);
       for (const h of arene.herses) { if (!h.o) continue; h.up -= dt; const k = h.up > 1.1 ? 1 - (h.up - 1.1) / 0.5 : h.up > 0 ? 1 : Math.max(0, 1 + h.up / 0.6); h.o.position.y = h.y0 + Math.max(0, Math.min(1, k)) * 2.4; }
     }
-    temoins.visible = chauffe-- > 0;
+    temoins.visible = chauffe-- > 0; for (const k in chauds) chauds[k].visible = temoins.visible && k === areneId;
     r.render(sc, cam);
   }
 

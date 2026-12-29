@@ -22,6 +22,8 @@ const photo = async nom => { if (voulues && !voulues.includes(nom.slice(0, 2))) 
 const quand = async (f, max = 9000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > max) throw new Error('attente trop longue : ' + f); await pause(3); } };
 
 await p.evaluateOnNewDocument(perso => localStorage.setItem('deeper-profil', JSON.stringify({ id: 'essai', nom: 'Essai', perso, choix: [], pouvoirs: [], niveau: 1, episode: 6 })), process.env.PERSO || 'barbare');
+// Images trop longues à dessiner (plus de 50 ms) : avec ce que faisait le boss, pour repérer un accroc à la première apparition d'un effet
+await p.evaluateOnNewDocument(() => { window.__lentes = []; let a = 0; const f = t => { if (a && t - a > 50) { const b = window.__jeu?.etat.dernier?.b; window.__lentes.push(Math.round(t - a) + ' ms ' + (b ? b.st + '/' + (b.sc || (b.fr || []).map(f => f.st).join('+')) : 'sans boss')); } a = t; requestAnimationFrame(f); }; requestAnimationFrame(f); });
 await p.goto(`http://localhost:${srv.port}/`);
 await p.click('#creer'); await p.waitForFunction(() => !document.getElementById('salon').hidden);
 await p.click('#s-lancer'); await p.waitForSelector('#n-choix button', { visible: true }); await pause(1200); await p.click('#n-choix button');
@@ -74,5 +76,6 @@ if (partie('d')) {
 }
 clearInterval(soigner);
 const joues = await p.evaluate(() => window.__jeu.sons?.joues || {}); console.log('sons joués : ' + Object.entries(joues).filter(([n]) => !n.startsWith('pas_')).map(([n, v]) => n + ' ' + v).join(', '));
+console.log('images lentes : ' + ((await p.evaluate(() => window.__lentes)).join(', ') || 'aucune'));
 console.log(erreurs ? erreurs + ' erreur(s)' : 'aucune erreur de page');
 await nav.close(); await srv.fermer?.(); process.exit(erreurs ? 1 : 0);
