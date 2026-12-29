@@ -1,4 +1,4 @@
-// Recettes des bruitages des quatre boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
+// Recettes des bruitages des cinq boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
 // de la variante, et rend un son. Son volume se règle dans data/sons.json, sous le même nom ; ce qui le déclenche est dans sons.js.
 //   s(groupe, variantes, recette, plus)    groupe : boss, ennemis, joueurs, ambiance ou interface
 //   plus : { boucle : tourne tant que le jeu le demande ; fort : les autres sons s'effacent un instant derrière lui }
@@ -351,5 +351,97 @@ const centaure = {
   ambiance_centaure: s(AM, 1, al => [0, 1].map(() => boucler(couches(11.5, [gagner(foule(al, { duree: 11.5, force: () => 1, sens: 0.01, n: 32 }), balance(al, 0.7)), 0, 0.8], [vent(al, 11.5, 420, 1.4, 0.4), 0, 0.3], [semer(vide(11.5), 34, () => 11.3 * al(), () => gagner(filtrer(bruit(al, 0.03), 'bande', entre(al, 900, 2000), 1.6), chute(0.0006, 0.006)), () => al()), 0, 0.12]), 1.5)), BOUCLE),
 };
 
+// ---------- Archiviste : papier, plume, chuchotements, chœur ----------
+// Il ne crie jamais : c'est un bibliothécaire. Ses voix sont des chuchotements (du souffle, aucune note grave), pour ne rien laisser qui
+// ressemble à un moteur. Les pouvoirs qu'il copie reprennent le son du joueur, en plus grave : voir COPIES dans sons.js.
+/** Feuilles qui bruissent : n froissements, du plus sourd (hz[0]) au plus clair (hz[1]) */
+const feuilles = (al, duree, n, { hz = [1300, 4200], quand = () => al(), long = [0.03, 0.09] } = {}) => caler(semer(vide(duree), n, k => duree * 0.92 * quand(k), () => {
+  const d = entre(al, ...long), f = hz[0] * Math.pow(hz[1] / hz[0], al()), v = ondule(al, 190);
+  return gagner(filtrer(bruit(al, d), 'bande', courbe([0, f * 0.7], [d, f * 1.35]), 1.1), t => cloche(d, 0.35, 1.2)(t) * (0.55 + 0.45 * v()));
+}, () => entre(al, 0.25, 1)));
+/** Une page qu'on tourne d'un geste */
+const page = (al, duree = 0.32) => { const v = ondule(al, 75); return caler(couches(duree + 0.06, [gagner(filtrer(filtrer(bruit(al, duree), 'bande', courbe([0, 900], [duree * 0.7, 3600], [duree, 2200]), 0.9), 'haut', 500), t => cloche(duree, 0.68, 1.6)(t) * (0.45 + 0.55 * Math.abs(v()))), 0, 1], [coup(al, { de: 420, a: 230, tenue: 0.012, claque: 1, clair: 3200, duree: 0.06 }), duree * 0.86, 0.35])); };
+/** Papier qu'on déchire : des fibres qui lâchent une à une, de plus en plus vite */
+const dechire = (al, duree, vite = [130, 620]) => { let p = 0, h = 0; const v = ondule(al, 30); return caler(gagner(filtrer(filtrer(onde(duree, t => { p += courbe([0, vite[0]], [duree, vite[1]])(t) * entre(al, 0.3, 1.7) / 44100; if (p >= 1) { p -= 1; h = entre(al, 0.4, 1); } h *= 0.93; return h * (al() * 2 - 1); }), 'haut', 900), 'cloche', 2700, 0.9, 7), t => courbe([0, 0.35], [duree * 0.8, 1], [duree, 0])(t) * (0.7 + 0.3 * v()))); };
+/** Plume qui gratte le parchemin : n traits */
+const plume = (al, duree, n) => caler(semer(vide(duree), n, k => k * duree * 0.86, () => { const d = entre(al, 0.05, 0.12), f = entre(al, 2300, 3700), v = ondule(al, 240); return gagner(filtrer(bruit(al, d), 'bande', courbe([0, f], [d, f * entre(al, 0.75, 1.3)]), 3.2), t => cloche(d, 0.4, 0.8)(t) * (0.4 + 0.6 * Math.abs(v()))); }, () => entre(al, 0.5, 1)));
+/** Chuchotement : un souffle qui passe d'une voyelle à l'autre, coupé de consonnes sifflées */
+function chuchote(al, duree, { rythme = 7, clair = 1, force = cloche(duree, 0.35, 0.7) } = {}) {
+  const x = vide(duree), V = [[320, 2300], [480, 1900], [720, 1250], [430, 850], [330, 760]];
+  for (let t = 0; t < duree - 0.08;) {
+    const d = entre(al, 0.65, 1.4) / rythme, [a, b] = V[Math.floor(al() * V.length)], [c, e] = V[Math.floor(al() * V.length)], src = gagner(bruit(al, d), cloche(d, 0.4, 0.9));
+    ajouter(x, filtrer(src.slice(), 'bande', courbe([0, a * clair * 1.25], [d, c * clair * 1.25]), 5), t, 1); ajouter(x, filtrer(src, 'bande', courbe([0, b * clair * 1.1], [d, e * clair * 1.1]), 7), t, 1.1);
+    if (al() < 0.55) { const q = entre(al, 0.04, 0.08); ajouter(x, gagner(filtrer(bruit(al, q), 'bande', entre(al, 4200, 6800), 1.6), cloche(q)), t + d * 0.85, 0.35); }
+    t += d * 0.92;
+  }
+  return caler(gagner(x, force));
+}
+/** « Chut ! » : un « ch » qui se referme, sans voix */
+const chuut = (al, duree, k = 1) => caler(gagner(couches(duree, [filtrer(bruit(al, duree), 'bande', courbe([0, 2500 * k], [duree * 0.55, 2900 * k], [duree, 1500 * k]), 1.5), 0, 1], [filtrer(bruit(al, duree), 'bande', 5400 * k, 2), 0, 0.35]), courbe([0, 0], [0.05, 1], [duree * 0.6, 0.8], [duree, 0])));
+/** Gros livre qu'on referme ou qu'on ouvre d'un coup */
+const livre = (al, poids = 1) => couches(0.6, [coup(al, { de: 250 / poids, a: 88 / poids, vite: 0.02, tenue: 0.06 * poids, claque: 1.2, clair: 2100, sec: 0.02 }), 0, 1], [resonne(al, { hz: 240 / poids, tenue: 0.035, dur: 0.45, modes: 5, rapports: [1, 1.7, 2.6, 3.9, 5.1], duree: 0.3 }), 0, 0.5], [gagner(filtrer(bruit(al, 0.3), 'bande', 1500, 0.7), chute(0.004, 0.05)), 0.01, 0.6]);
+/** Meuble de bois plein qui glisse sur un parquet : un frottement qui accroche et repart, sans battement régulier (on y entendrait un moteur) */
+const glisse = (al, duree, forme) => { const v = ondule(al, 13), w = ondule(al, 37); return caler(gagner(couches(duree, [caler(gagner(filtrer(bruit(al, duree, 'rose'), 'bande', t => 620 + 260 * v(), 1.6), () => 0.35 + 0.65 * Math.abs(w()))), 0, 1], [semer(vide(duree), Math.round(duree * 14), () => duree * 0.9 * al(), () => resonne(al, { hz: entre(al, 210, 460), tenue: 0.03, dur: 0.45, modes: 5, rapports: [1, 1.7, 2.6, 3.9, 5.1], duree: 0.2 }), () => entre(al, 0.2, 1)), 0, 0.7]), forme)); };
+/** Note de verre, comme une boîte à musique */
+const verre = (al, hz, tenue = 0.35) => resonne(al, { hz, tenue, dur: 0.4, modes: 5, faux: 0.001, frappe: 0.1, rapports: [1, 2.76, 5.4, 8.93, 13.3] });
+
+const archiviste = {
+  // Entrée : les pages se rassemblent, une robe se gonfle, le grand livre s'ouvre
+  archiviste_eveil: s(BO, 1, al => couches(3.4, [feuilles(al, 2.2, 150, { quand: k => Math.pow(k, 0.6) }), 0, 0.8], [chuchote(al, 2.4, { rythme: 6, force: courbe([0, 0], [1.6, 1], [2.4, 0]) }), 0, 0.6],
+    ...[220, 261.6, 311.1].map((hz, i) => [choeur(al, hz, 3.1, courbe([0, 0], [1.5, 0.8], [2, 1], [3.1, 0]), { ouvert: 0.2 }), 0.1 + i * 0.05, 0.42]), [livre(al, 1.5), 1.95, 1], [verre(al, 1244.5, 0.5), 1.97, 0.18]), FORT),
+  // Il te lit : un murmure et une plume qui court, tant que le fil tient
+  archiviste_lit: s(BO, 2, al => couches(0.95, [page(al, 0.26), 0, 0.7], [verre(al, 932.3, 0.3), 0.16, 0.4], [verre(al, 880, 0.35), 0.3, 0.4], [chuchote(al, 0.7, { rythme: 8 }), 0.15, 0.7])),
+  archiviste_murmure: s(BO, 1, al => boucler(couches(4.6, [chuchote(al, 4.6, { rythme: 8, force: () => 1 }), 0, 1], [chuchote(al, 4.6, { rythme: 6.5, clair: 0.86, force: () => 1 }), 0, 0.6], [plume(al, 4.6, 34), 0, 0.5]), 0.35), BOUCLE),
+  page_copiee: s(BO, 2, al => couches(1, [plume(al, 0.3, 3), 0, 0.8], [page(al, 0.3), 0.2, 1], [verre(al, 1174.7, 0.3), 0.4, 0.35], [verre(al, 830.6, 0.4), 0.52, 0.4]), FORT),
+  fil_coupe: s(BO, 2, al => couches(0.6, [corde(al, { hz: 330, duree: 0.4, tenue: 0.07, brillance: 0.85 }), 0, 0.9], [gagner(filtrer(bruit(al, 0.12), 'haut', 1600), chute(0.001, 0.018)), 0, 1], [dechire(al, 0.16), 0.03, 0.5])),
+  page_arrachee: s(BO, 2, al => couches(0.9, [dechire(al, 0.5), 0, 1], [feuilles(al, 0.45, 12), 0.4, 0.4], [coup(al, { de: 260, a: 110, tenue: 0.03, claque: 0.8 }), 0, 0.4]), FORT),
+  // Il prépare un pouvoir copié : il cherche la page, puis la lit
+  archiviste_incante: s(BO, 3, al => couches(0.8, [page(al, 0.22), 0, 0.8], [page(al, 0.2), 0.13, 0.6], [chuchote(al, 0.55, { rythme: 9, force: courbe([0, 0.2], [0.45, 1], [0.55, 0]) }), 0.2, 1])),
+  archiviste_vise: s(BO, 2, al => couches(0.5, [plume(al, 0.36, 3), 0, 0.7], [souffle(al, { duree: 0.42, hz: courbe([0, 900], [0.42, 3300]), q: 2, forme: courbe([0, 0], [0.36, 1], [0.42, 0]) }), 0.03, 0.7])),
+  plume_lancee: s(BO, 4, al => couches(0.34, [souffle(al, { duree: 0.28, hz: courbe([0, 4600], [0.28, 1900]), q: 2, forme: chute(0.008, 0.07) }), 0, 1], [corde(al, { hz: entre(al, 270, 320), duree: 0.18, tenue: 0.03, brillance: 0.7 }), 0, 0.4])),
+  plume_plante: s(EN, 3, al => couches(0.2, [coup(al, { de: 320, a: 170, tenue: 0.016, claque: 1, clair: 3000 }), 0, 1], [resonne(al, { hz: entre(al, 620, 820), tenue: 0.02, dur: 0.5, modes: 4 }), 0, 0.4])),
+  // Ratures : la plume griffe toute la salle d'un trait
+  rature: s(BO, 4, al => couches(0.62, [dechire(al, 0.2, [500, 1500]), 0, 0.8], [souffle(al, { duree: 0.34, hz: courbe([0, 700], [0.13, 3400], [0.34, 900]), q: 1.1, forme: cloche(0.34, 0.35, 1.4) }), 0, 1], [coup(al, { de: 230, a: 78, tenue: 0.05, claque: 0.9, clair: 2400 }), 0.05, 0.7], [glaire(al, 0.35, 9, [260, 1200]), 0.12, 0.45])),
+  archiviste_chut: s(BO, 2, al => couches(1, [chuut(al, 0.85), 0, 1], [chuut(al, 0.8, 0.82), 0.03, 0.5])),
+  silence_tombe: s(BO, 2, al => couches(1.1, [livre(al, 1.25), 0, 1], [souffle(al, { duree: 0.7, hz: courbe([0, 3200], [0.7, 240]), q: 0.9, forme: chute(0.01, 0.16) }), 0, 0.8], [verre(al, 415.3, 0.3), 0, 0.35])),
+  // Il se défait en pages, et se recompose ailleurs
+  archiviste_repli: s(BO, 2, al => couches(1, [feuilles(al, 0.9, 70, { quand: () => Math.pow(al(), 1.5) }), 0, 1], [souffle(al, { duree: 0.7, hz: courbe([0, 420], [0.7, 2600]), q: 1, forme: cloche(0.7, 0.35, 1.3) }), 0, 0.7])),
+  archiviste_retour: s(BO, 2, al => couches(1, [feuilles(al, 0.75, 60, { quand: () => Math.sqrt(al()) }), 0, 1], [livre(al, 1.1), 0.62, 0.7])),
+  pages_coupent: s(BO, 2, al => couches(0.6, [feuilles(al, 0.5, 34, { hz: [2200, 6200], quand: () => Math.pow(al(), 1.8) }), 0, 1], [epee(al, 1700, 0.06), 0, 0.2], [coup(al, { de: 230, a: 90, tenue: 0.04, claque: 0.8 }), 0, 0.5])),
+  // Les rayonnages changent de place
+  archiviste_ordonne: s(BO, 1, al => couches(1.3, [livre(al, 1.3), 0, 1], [livre(al, 1.3), 0.34, 1], [chuchote(al, 0.9, { rythme: 5, clair: 0.85 }), 0.35, 0.8])),
+  rayonnages_glissent: s(BO, 1, al => couches(1.9, [glisse(al, 1.3, courbe([0, 0], [0.12, 1], [1, 0.8], [1.3, 0])), 0, 1], [livre(al, 1.8), 1.18, 1], [semer(vide(0.7), 6, k => 0.5 * al(), () => livre(al, entre(al, 0.6, 0.9)), () => entre(al, 0.2, 0.6)), 1.15, 0.6]), FORT),
+  archiviste_heurte: s(BO, 2, al => couches(1.4, [livre(al, 1.9), 0, 1], [impact(al, 0.7), 0, 0.5], [semer(vide(1), 9, () => 0.8 * al(), () => livre(al, entre(al, 0.55, 0.9)), () => entre(al, 0.2, 0.7)), 0.12, 0.7], [feuilles(al, 1, 26), 0.1, 0.35]), FORT),
+  copie_brisee: s(BO, 1, al => couches(1.1, [semer(vide(0.9), 24, () => 0.7 * Math.pow(al(), 1.8), () => verre(al, entre(al, 1500, 4200), 0.05), () => entre(al, 0.2, 1)), 0, 1], [dechire(al, 0.35), 0.03, 0.7], [coup(al, { de: 260, a: 80, tenue: 0.06, claque: 1, clair: 3600 }), 0, 0.7]), FORT),
+  archiviste_touche: s(BO, 4, al => couches(0.26, [coup(al, { de: 270, a: 105, tenue: 0.03, claque: 1, clair: 2300 }), 0, 1], [feuilles(al, 0.18, 4), 0.005, 0.7])),
+  archiviste_douleur: s(BO, 3, al => couches(0.7, [chuchote(al, 0.5, { rythme: 5, clair: 1.12, force: chute(0.02, 0.16) }), 0, 1], [dechire(al, 0.28), 0, 0.5], [feuilles(al, 0.6, 14), 0.08, 0.4])),
+  // Phase 2 : tous les livres s'ouvrent. Un thème de cuivres et de chœur (la, si bémol, sol dièse, la) sur le glas, porté par une tempête de pages
+  archiviste_furie: s(BO, 1, al => {
+    const x = vide(4.4), sec = d => courbe([0, 0], [0.008, 1], [d * 0.75, 0.85], [d, 0]), A = [110, 164.8, 220, 329.6, 440], B = [116.5, 174.6, 233.1, 349.2, 466.2], G = [103.8, 155.6, 207.7, 311.1, 415.3];
+    for (const [notes, t, d, g] of [[A, 0, 0.55, 1], [B, 0.7, 0.55, 1], [A, 1.4, 0.3, 0.9], [B, 1.75, 0.3, 0.95], [G, 2.1, 0.45, 1], [[...A, 659.3, 880], 2.7, 1.45, 1.15]]) {
+      ajouter(x, fanfare(al, notes, d + 0.05, sec(d), { rage: 3.6, clair: 5600 }), t, 1.45 * g); ajouter(x, impact(al, g), t, 0.8 * g);
+      for (const hz of notes.slice(2, 5)) ajouter(x, choeur(al, hz * 2, d + 0.2, sec(d + 0.2), { ouvert: 0.8 }), t, 0.4 * g);
+    }
+    for (const [t, g] of [[0.35, 0.6], [0.525, 0.75], [1.05, 0.6], [1.225, 0.8], [2.4, 0.7], [2.5, 0.8], [2.6, 0.95]]) { ajouter(x, tambour(al, 76, 0.07), t, g * 0.7); ajouter(x, peau(al), t, g * 0.8); }
+    for (const [i, hz] of [1760, 1661.2, 1760, 1864.7, 1760, 1661.2, 1568, 1661.2].entries()) ajouter(x, verre(al, hz, 0.14), 0.175 * i, 0.4);      // boîte à musique affolée
+    ajouter(x, glas(al, 220), 2.7, 0.7); ajouter(x, feuilles(al, 4.1, 260, { quand: k => Math.pow(k, 0.8) }), 0, 0.75);
+    return saturer(caler(x), 2.7);
+  }, FORT),
+  // Le coup fatal, un dernier soupir, le livre qui se referme, puis les pages qui retombent sous le glas
+  archiviste_mort: s(BO, 1, al => { const tient = d => courbe([0, 0], [0.15, 1], [d * 0.45, 0.75], [d, 0]); return couches(5.2, [impact(al, 0.9), 0, 0.8], [dechire(al, 0.7), 0.02, 0.7], [chuchote(al, 1.3, { rythme: 3.5, force: courbe([0, 0.4], [0.15, 1], [1.3, 0]) }), 0.1, 1],
+    ...[233.1, 277.2, 349.2].map(hz => [choeur(al, hz, 1.4, tient(1.4), { ouvert: 0.6 }), 0, 0.4]), [livre(al, 2), 1.45, 1.1], [glas(al, 220), 1.45, 0.7], ...[220, 329.6, 440].map(hz => [choeur(al, hz, 3.4, tient(3.4), { ouvert: 0.2 }), 1.5, 0.42]),
+    [gagner(feuilles(al, 3.4, 110, { quand: () => Math.pow(al(), 1.4), long: [0.05, 0.14] }), courbe([0, 1], [1.2, 0.7], [3.4, 0.05])), 1.5, 0.6], ...[1318.5, 1046.5, 880].map((hz, i) => [verre(al, hz, 0.6), 2.1 + i * 0.42, 0.22])); }, FORT),
+
+  // Grimoires volants : des livres qui battent des pages et crachent un mot
+  grimoire_sort: s(EN, 3, al => couches(0.7, [livre(al, 0.8), 0, 0.6], [feuilles(al, 0.6, 22), 0.03, 0.9])),
+  grimoire_crache: s(EN, 4, al => couches(0.45, [page(al, 0.14), 0, 0.5], [chuchote(al, 0.26, { rythme: 9, clair: 1.15, force: chute(0.02, 0.08) }), 0.05, 1], [souffle(al, { duree: 0.28, hz: courbe([0, 2400], [0.28, 900]), q: 1.8, forme: chute(0.01, 0.07) }), 0.05, 0.6])),
+  grimoire_touche: s(EN, 4, al => couches(0.24, [livre(al, 0.65), 0, 1], [feuilles(al, 0.18, 5), 0, 0.6])),
+  grimoire_mort: s(EN, 4, al => couches(0.75, [dechire(al, 0.24), 0, 1], [feuilles(al, 0.6, 20, { quand: () => al() * al() }), 0.08, 0.7], [livre(al, 0.75), 0.24, 0.8])),
+
+  ambiance_archiviste: s(AM, 1, al => [0, 1].map(() => boucler(couches(13.5, [vent(al, 13.5, 620, 2.2, 0.5), 0, 0.4], [semer(vide(13.5), 5, () => 12.6 * al(), () => page(al, entre(al, 0.3, 0.5)), () => entre(al, 0.3, 1)), 0, 0.3],
+    [semer(vide(13.5), 4, () => 11.6 * al(), () => chuchote(al, 1.6, { rythme: 6 }), () => entre(al, 0.4, 1)), 0, 0.28], [semer(vide(13.5), 3, () => 12.4 * al(), () => grince(al, { duree: 0.7, rythme: courbe([0, 22], [0.7, 48]), caisse: [310, 700, 1300], q: 8 }), () => entre(al, 0.3, 1)), 0, 0.14],
+    ...[329.6, 349.2].map(hz => [choeur(al, hz, 13.5, balance(al, 0.25), { ouvert: 0 }), 0, 0.09])), 1.5)), BOUCLE),
+};
+
 /** Une entrée par arène : le boss, ses monstres et l'ambiance du lieu */
-export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure };
+export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure, archiviste };

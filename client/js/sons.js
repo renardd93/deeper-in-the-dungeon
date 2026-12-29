@@ -6,8 +6,8 @@
 // Rien ici n'est indispensable au jeu : sans audio, ou tant que le joueur n'a ni cliqué ni appuyé sur une touche, il se joue en silence.
 
 /** Arène annoncée par le serveur → groupe de recettes. Une arène ajoutée au jeu s'inscrit ici */
-export const ARENES = { arene_ep1: 'gardien', nid: 'matriarche', crypte: 'pieuvre', amphitheatre: 'centaure' };
-const MONSTRES = { gardien: 'squelette', matriarche: 'araignee', pieuvre: 'noye', centaure: 'gladiateur' };
+export const ARENES = { arene_ep1: 'gardien', nid: 'matriarche', crypte: 'pieuvre', amphitheatre: 'centaure', bibliotheque: 'archiviste' };
+const MONSTRES = { gardien: 'squelette', matriarche: 'araignee', pieuvre: 'noye', centaure: 'gladiateur', archiviste: 'grimoire' };
 const CLE = 'deeper-son';
 const hyp = Math.hypot, cl = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -18,16 +18,18 @@ export const ETATS = {
   matriarche: { entree: 'matriarche_descend', oeufs: 'matriarche_ponte_prepare', jets: 'matriarche_jets_prepare', accroupi: 'matriarche_accroupie', toile: 'matriarche_gorge', poison: 'matriarche_gorge' },
   pieuvre: { entree: 'pieuvre_monte', frappe: 'pieuvre_gronde', balaye: 'pieuvre_gronde', etreinte: 'pieuvre_gronde', encre: 'pieuvre_gonfle', plonge: 'pieuvre_plonge' },
   centaure: { tournoie: 'centaure_tournoie', arc: 'arc_tend', arme: 'hache_arme' },
+  archiviste: { vise: 'archiviste_vise', biffe: 'archiviste_vise', chut: 'archiviste_chut' },
 };
 // Tentacules de l'Engloutisseuse
 export const TENTACULES = { abat: 'tentacule_abat' };
 // Boucles tenues tant que le boss reste dans un état
-export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_bouillonne' }, centaure: { moulinet: 'lasso_tourne', poussiere: 'sable_souleve' } };
+export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_bouillonne' }, centaure: { moulinet: 'lasso_tourne', poussiere: 'sable_souleve' }, archiviste: { lecture: 'archiviste_murmure' } };
 
 // Événements volontairement muets. Niveau 4 : Eymeric a retiré ces sons, l'arène était trop bruyante
 // (« hache » : la double hache s'entend déjà à chaque passage de la lame)
 // (« shoot », « coup », « roll », « tp » : les gestes du joueur local s'entendent sans attendre le serveur, voir geste ; ceux des autres sont muets)
-export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp'];
+// (« chut » : l'Archiviste le dit en entrant dans cet état, voir ETATS)
+export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp', 'chut'];
 
 /**
  * Événements d'un personnage : on n'entend que ceux du sien, à la demande d'Eymeric. Valeur : les champs qui disent à qui il est.
@@ -35,7 +37,7 @@ export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup',
  */
 export const PERSONNAGES = {
   spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
-  soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'],
+  soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'],
 };
 export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
 // Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
@@ -47,6 +49,13 @@ const POUVOIRS = {
   volee: 'volee', fleche_percante: 'fleche_percante', fleche_glacante: 'fleche_glacante', pluie_de_fleches: 'pluie_de_fleches', tourbillon: 'tourbillon', charge: 'charge', fracas: 'fracas_elan',
   cri_de_guerre: 'cri_de_guerre', boule_de_feu: 'boule_de_feu', sol_consacre: 'sol_consacre', marteau_de_lumiere: 'marteau_de_lumiere', defi: 'defi',
 };      // les autres pouvoirs ont leur propre événement (nova, foudre, protege) ou leur zone au sol (météore)
+// Pouvoirs copiés par l'Archiviste : le son du joueur, plus grave et aussi fort que les autres sons du boss. On reconnaît le pouvoir, on sait qu'il est à lui
+export const COPIES = {
+  part: { volee: 'volee', fleche_percante: 'fleche_percante', pluie_de_fleches: 'pluie_de_fleches', tourbillon: 'tourbillon', charge: 'charge', cri_de_guerre: 'cri_de_guerre', boule_de_feu: 'boule_de_feu', bouclier_sacre: 'bouclier_sacre', marteau_de_lumiere: 'marteau_de_lumiere', defi: 'defi' },      // quand il le lance
+  tombe: { fracas: 'fracas', nova_de_givre: 'nova_de_givre', boule_de_feu: 'explosion', meteore: 'meteore_tombe', sol_consacre: 'sol_consacre', bouclier_sacre: 'explosion', defi_eclat: 'fracas', rate: 'rate' },      // quand il fait effet
+};
+const MAGIES = { rature: 'rature', silence: 'silence_tombe', malediction: 'silence_tombe', pages: 'pages_coupent' };      // ses propres sorts
+const COPIE = { vitesse: 0.8, vol: 1.7 };
 export const EVENEMENTS = {
   // joueurs
   spark: (e, S) => S.la(e.fe ? 'feu_mur' : 'fleche_mur'),
@@ -70,8 +79,8 @@ export const EVENEMENTS = {
   brise: (e, S) => S.la('bouclier_brise'),
   // monstres
   spawn: (e, S) => {
-    if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort' }[S.lieu]);
-    if (S.lieu === 'centaure') S.jouer('foule_acclame', { retard: 0.5 }); else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit' }[S.lieu]);
+    if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort', archiviste: 'grimoire_sort' }[S.lieu]);
+    if (S.lieu === 'centaure') S.jouer('foule_acclame', { retard: 0.5 }); else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit', archiviste: 'archiviste_eveil' }[S.lieu]);
   },
   hit: (e, S) => { S.la(S.monstre + '_touche'); if (e.id !== undefined && (e.de || e.me) && S.mien) S.la('coup_porte'); },      // sans auteur : l'explosion d'un squelette
   mobdie: (e, S) => { S.la(S.monstre + '_mort'); if (S.lieu === 'centaure') S.jouer('foule_acclame', { vol: 0.45, ecart: 4 }); },
@@ -83,7 +92,7 @@ export const EVENEMENTS = {
   bossdie: (e, S) => { S.la(S.lieu + '_mort', { varie: 0 }); if (S.lieu === 'centaure') S.jouer('foule_rugit', { retard: 1.4 }); },
   // Gardien
   slam: (e, S) => S.la(S.lieu === 'matriarche' ? 'matriarche_ecrase' : S.boss.coup === 'swind' ? 'gardien_tourbillon' : 'gardien_ecrase'),
-  choc: (e, S) => S.la('gardien_choc'),
+  choc: (e, S) => S.la(S.lieu === 'archiviste' ? 'archiviste_heurte' : 'gardien_choc'),
   // Matriarche
   ponte: (e, S) => S.la('matriarche_ponte'),
   oeuf: (e, S) => S.la('oeuf_creve'),
@@ -113,8 +122,8 @@ export const EVENEMENTS = {
   lache: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_casse' : 'tentacule_sort', { vol: 0.8 }),
   // Centaure et gladiateurs (voir aussi SILENCES)
   bloque: (e, S) => S.la('bouclier_bloque'),
-  lance: (e, S) => S.la(e.q === 'fleche' ? 'arc_lache' : ''),
-  tombe: (e, S) => S.la(e.q === 'filet' || e.q === 'lasso' ? '' : 'fleche_plante'),
+  lance: (e, S) => { if (e.q === 'c_glace') S.la('fleche_glacante', COPIE); else S.la({ fleche: 'arc_lache', plume: 'plume_lancee', mot: 'grimoire_crache' }[e.q]); },
+  tombe: (e, S) => S.la(S.lieu !== 'archiviste' ? e.q === 'filet' || e.q === 'lasso' ? '' : 'fleche_plante' : e.q === 'mot' || e.q === 'c_feu' ? '' : 'plume_plante'),
   ruade: (e, S) => S.la('ruade'),
   corde: (e, S) => S.la('corde_casse'),
   ricoche: (e, S) => S.la('hache_ricoche'),
@@ -123,6 +132,21 @@ export const EVENEMENTS = {
   colonne: (e, S) => { S.la('colonne_brise'); S.jouer('foule_acclame', { retard: 0.7 }); },
   elance: (e, S) => S.la('centaure_ruee'),
   derape: (e, S) => S.la('centaure_derape'),
+  // Archiviste et grimoires
+  lit: (e, S) => S.la('archiviste_lit'),
+  page: (e, S) => S.la('page_copiee', { varie: 0, ecart: 0.12 }),
+  coupe: (e, S) => S.la('fil_coupe'),
+  incante: (e, S) => S.la('archiviste_incante'),
+  copie: (e, S) => S.la(COPIES.part[e.p], COPIE),
+  magie: (e, S) => { if (MAGIES[e.q]) S.la(MAGIES[e.q], { vol: e.q === 'malediction' ? 0.6 : 1 }); else S.la(COPIES.tombe[e.q], COPIE); },
+  eclair: (e, S) => S.jouer('chaine_eclairs', { x: e.pts.at(-1)[0], y: e.pts.at(-1)[1], ...COPIE }),
+  arrache: (e, S) => S.la('page_arrachee', { varie: 0 }),
+  muet: (e, S) => S.la('silence_tombe', { ecart: 0.3, vol: 0.7 }),
+  repli: (e, S) => S.la('archiviste_repli'),
+  retour: (e, S) => S.la('archiviste_retour'),
+  fend: (e, S) => S.la('copie_brisee'),
+  gronde: (e, S) => S.la('archiviste_ordonne'),
+  range: (e, S) => S.jouer('rayonnages_glissent', { varie: 0 }),
   // déroulé de la partie
   episode: (e, S) => S.jouer('debut', { varie: 0 }),
   phase: (e, S) => { if (e.phase === 'niveau') S.jouer('niveau_sup', { varie: 0 }); if (e.phase === 'victoire') S.jouer('victoire', { retard: 2.2, varie: 0 }); if (e.phase === 'echec') S.jouer('echec', { retard: 0.5, varie: 0 }); },
@@ -298,7 +322,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     B.vr = b.vr;
     // Il se plaint quand il a perdu assez de vie d'un coup
     B.perdu += Math.max(0, B.hp - b.hp); B.hp = b.hp; B.plainte -= dt;
-    if (B.perdu > b.hm * 0.045 && B.plainte <= 0) { B.perdu = 0; B.plainte = 3; if (b.k === 'gardien' || b.k === 'matriarche') jouer(b.k + '_douleur', o); }      // la pieuvre et le centaure encaissent en silence : Eymeric a retiré ces sons
+    if (B.perdu > b.hm * 0.045 && B.plainte <= 0) { B.perdu = 0; B.plainte = 3; if (['gardien', 'matriarche', 'archiviste'].includes(b.k)) jouer(b.k + '_douleur', o); }      // la pieuvre et le centaure encaissent en silence : Eymeric a retiré ces sons
     if (b.k === 'gardien') { if (!(b.z > 0)) marcher('boss', b, b.st === 'charge' ? 66 : 46, () => jouer('gardien_pas', { ...o, vol: b.st === 'charge' ? 1.5 : 1 })); }
     if (b.k === 'matriarche') {
       if (b.st === 'plafond' || b.st === 'chute') tenir('matriarche_plafond', 'plafond');      // sans position, et jusqu'à l'impact : rien ne dit où ni quand elle tombe
@@ -329,8 +353,8 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     const me = E.j.find(j => j.id === moi), eau = E.ea ? E.ea.n : 0;
     if (me) oreille = { x: me.x, y: me.y };
     if (!actif()) return;
-    // Aveuglé par l'encre ou à terre : tout s'étouffe
-    N.monde.frequency.setTargetAtTime(me && me.e !== 'ok' ? 1500 : me?.en > 0 ? 750 : 20000, ctx.currentTime, 0.12);
+    // Aveuglé par l'encre, réduit au silence ou à terre : tout s'étouffe
+    N.monde.frequency.setTargetAtTime(me && me.e !== 'ok' ? 1500 : me?.en > 0 ? 750 : me?.si > 0 ? 1700 : 20000, ctx.currentTime, 0.12);
 
     tenir('ambiance_' + lieu, 'ambiance', { fondu: 0.8, vitesse: E.b?.fu && !(E.b.d > 0) ? 1.06 : 1 });
     if (eau > 0.02) tenir('clapotis', 'eau', { vol: Math.min(1, eau * 1.4), fondu: 0.5 });
@@ -338,9 +362,9 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
 
     suivreBoss(E.b, E, dt);
     // Pas du joueur local, selon le sol
-    for (const j of E.j) if (j.id === moi && j.mv && j.e === 'ok' && !(j.ro > 0) && !j.pr && !j.co) marcher('j' + j.id, j, 36, () => jouer(lieu === 'centaure' ? 'pas_sable' : eau > 0 && mouille(j.x, j.y, eau) ? 'pas_eau' : 'pas_pierre', { x: j.x, y: j.y, max: 6 }));
-    // Coups des monstres (les gladiateurs ont leur événement)
-    suivre(suivis.m, E.m, m => (m.at > 0 ? 1 : 0), (m, a) => { if (m.at > 0 && a === 0 && lieu !== 'centaure') jouer({ gardien: 'squelette_frappe', matriarche: 'araignee_frappe', pieuvre: 'noye_agrippe' }[lieu], { x: m.x, y: m.y, vol: lieu === 'pieuvre' ? 0.6 : 1 }); });
+    for (const j of E.j) if (j.id === moi && j.mv && j.e === 'ok' && !(j.ro > 0) && !j.pr && !j.co) marcher('j' + j.id, j, 36, () => jouer(lieu === 'centaure' ? 'pas_sable' : lieu === 'archiviste' ? 'pas_bois' : eau > 0 && mouille(j.x, j.y, eau) ? 'pas_eau' : 'pas_pierre', { x: j.x, y: j.y, max: 6 }));
+    // Coups des monstres (les gladiateurs et les grimoires ont leur événement)
+    suivre(suivis.m, E.m, m => (m.at > 0 ? 1 : 0), (m, a) => { if (m.at > 0 && a === 0 && lieu !== 'centaure' && lieu !== 'archiviste') jouer({ gardien: 'squelette_frappe', matriarche: 'araignee_frappe', pieuvre: 'noye_agrippe' }[lieu], { x: m.x, y: m.y, vol: lieu === 'pieuvre' ? 0.6 : 1 }); });
     // Zones au sol : météore qui tombe, pluie de flèches
     suivre(suivis.z, E.z, z => (z.d > 0 ? 1 : 0), z => { if (z.de !== undefined && z.de !== moi) return; if (z.k === 'm' && z.d > 0) jouer('meteore', { x: z.x, y: z.y, varie: 0, vitesse: 0.9 / (z.dt || 0.9) }); if (!z.k && !(z.d > 0)) jouer('pluie_tombe', { x: z.x, y: z.y }); });
     // Nappe de poison la plus proche

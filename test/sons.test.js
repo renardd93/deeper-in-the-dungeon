@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { hasard, finir, salle } from '../client/js/synthese.js';
 import { BRUITAGES, SALLES } from '../client/js/bruitages.js';
-import { ARENES, ETATS, BOUCLES, TENTACULES, EVENEMENTS, SILENCES, PERSONNAGES, estMien } from '../client/js/sons.js';
+import { ARENES, ETATS, BOUCLES, TENTACULES, COPIES, EVENEMENTS, SILENCES, PERSONNAGES, estMien } from '../client/js/sons.js';
 import { chargerDonnees } from '../server/donnees.js';
 
 const lire = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -35,15 +35,15 @@ test('chaque son demandé par le moteur existe', () => {
   const source = lire('client/js/sons.js') + lire('client/js/main.js');
   const cites = [...source.matchAll(/(?:jouer|tenir|S\.la)\('([a-z_]+)'/g)].map(m => m[1]);
   assert.ok(cites.length > 60);
-  for (const nom of [...cites.filter(n => !n.endsWith('_')), ...[ETATS, BOUCLES].flatMap(t => Object.values(t).flatMap(Object.values)), ...Object.values(TENTACULES)]) assert.ok(RECETTES[nom], nom);
+  for (const nom of [...cites.filter(n => !n.endsWith('_')), ...[ETATS, BOUCLES].flatMap(t => Object.values(t).flatMap(Object.values)), ...Object.values(TENTACULES), ...Object.values(COPIES).flatMap(Object.values)]) assert.ok(RECETTES[nom], nom);
   for (const g of Object.values(ARENES)) for (const n of ['ambiance_' + g, ...['_touche', '_douleur', '_furie', '_mort'].map(s => g + s)]) assert.ok(RECETTES[n] || ['gardien_furie', 'pieuvre_douleur', 'centaure_douleur'].includes(n), n);
-  for (const g of ['squelette', 'araignee', 'noye', 'gladiateur']) for (const s of ['_touche', '_mort']) assert.ok(RECETTES[g + s], g + s);
+  for (const g of ['squelette', 'araignee', 'noye', 'gladiateur', 'grimoire']) for (const s of ['_touche', '_mort']) assert.ok(RECETTES[g + s], g + s);
 });
 
 // Joue la ligne d'un événement dans chaque arène, avec un faux moteur, et relève les sons demandés
 function demandes(e, mien = false) {
   const l = [];
-  for (const [lieu, monstre] of [['gardien', 'squelette'], ['matriarche', 'araignee'], ['pieuvre', 'noye'], ['centaure', 'gladiateur']]) for (const perso of ['archer', 'barbare', 'mage', 'paladin']) {
+  for (const [lieu, monstre] of [['gardien', 'squelette'], ['matriarche', 'araignee'], ['pieuvre', 'noye'], ['centaure', 'gladiateur'], ['archiviste', 'grimoire']]) for (const perso of ['archer', 'barbare', 'mage', 'paladin']) {
     const jouer = nom => { if (nom) l.push([lieu, nom]); };
     EVENEMENTS[e.k]({ x: 1, y: 1, x2: 2, y2: 2, id: 'j', pts: [[0, 0], [1, 1]], ...e }, { jouer, la: jouer, lieu, monstre, mien, boss: {}, perso: () => perso, serre: () => true });
   }
@@ -54,7 +54,7 @@ test('chaque événement du serveur a son bruitage', () => {
   const emis = new Set(readdirSync(new URL('../server', import.meta.url)).flatMap(f => [...lire('server/' + f).matchAll(/ev\.push\(\{ k: '([a-z]+)'/g)].map(m => m[1])));
   assert.ok(emis.size > 50);
   assert.deepEqual([...emis].filter(k => !EVENEMENTS[k] && !SILENCES.includes(k)), []);
-  for (const k of emis) if (EVENEMENTS[k]) for (const plus of [{}, { big: 1 }, { q: 'poison' }, { q: 'filet' }, { q: 'fleche' }, { q: 'hache' }, { q: 'lasso' }, { q: 'corde' }, { fe: 1 }, { r: 200 }, { st: 'monte' }, { st: 'descend' }, { phase: 'niveau' }, { phase: 'victoire' }, { phase: 'echec' }]) {
+  for (const k of emis) if (EVENEMENTS[k]) for (const plus of [{}, { big: 1 }, { q: 'poison' }, { q: 'filet' }, { q: 'fleche' }, { q: 'hache' }, { q: 'lasso' }, { q: 'corde' }, { q: 'mot' }, { q: 'plume' }, { q: 'c_glace' }, { q: 'c_feu' }, { q: 'rature' }, { q: 'silence' }, { q: 'fracas' }, { p: 'volee' }, { fe: 1 }, { r: 200 }, { st: 'monte' }, { st: 'descend' }, { phase: 'niveau' }, { phase: 'victoire' }, { phase: 'echec' }]) {
     for (const [lieu, nom] of demandes({ k, ...plus })) if (!(nom === 'gardien_furie' && lieu === 'gardien')) assert.ok(RECETTES[nom], `${k} : ${nom}`);
   }
 });
@@ -62,6 +62,8 @@ test('chaque événement du serveur a son bruitage', () => {
 test('chaque pouvoir s\'entend, et rien n\'annonce les attaques surprises', () => {
   const zones = { meteore: 'meteore', nova_de_givre: 'nova_de_givre', chaine_eclairs: 'chaine_eclairs', bouclier_sacre: 'bouclier_sacre' };      // par leur propre événement ou leur zone au sol
   for (const p of Object.keys(chargerDonnees().pouvoirs.pouvoirs)) assert.ok(zones[p] ? RECETTES[zones[p]] : demandes({ k: 'pouvoir', p }).length, p);
+  // Copié par l'Archiviste, il s'entend aussi : au départ, à l'arrivée, ou par sa zone au sol (météore, pluie), son trait (flèches de glace) ou son éclair
+  for (const p of Object.keys(chargerDonnees().pouvoirs.pouvoirs)) assert.ok(COPIES.part[p] || COPIES.tombe[p] || ['fleche_glacante', 'chaine_eclairs'].includes(p), p);
   assert.equal(ETATS.matriarche.chute, undefined);      // elle retombe du plafond sans prévenir
   assert.equal(ETATS.matriarche.plafond, undefined);
 });

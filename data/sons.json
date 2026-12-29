@@ -3,7 +3,7 @@
   "general": 1,
   "groupes": { "boss": 1, "ennemis": 0.5, "joueurs": 0.45, "ambiance": 0.3, "interface": 0.5 },
   "portee": { "boss": 900, "ennemis": 420, "joueurs": 420, "ambiance": 300 },
-  "echo": { "gardien": 0.3, "matriarche": 0.22, "pieuvre": 0.4, "centaure": 0.18 },
+  "echo": { "gardien": 0.3, "matriarche": 0.22, "pieuvre": 0.4, "centaure": 0.18, "archiviste": 0.26 },
   "volumes": {
     "gardien": {
       "gardien_eveil": 1, "gardien_pas": 0.4, "gardien_arme": 0.75, "gardien_tourbillon": 0.95, "gardien_ramasse": 0.7, "gardien_saut": 0.75,
@@ -37,8 +37,16 @@
       "gladiateur_touche": 0.7, "gladiateur_mort": 0.8,
       "bouclier_bloque": 0.8, "signal": 0.7, "foule_acclame": 1.6, "foule_rugit": 2, "foule_plaint": 1.6, "ambiance_centaure": 0.7
     },
+    "archiviste": {
+      "archiviste_eveil": 1, "archiviste_lit": 0.8, "archiviste_murmure": 0.6, "page_copiee": 0.95, "fil_coupe": 0.8, "page_arrachee": 1.1,
+      "archiviste_incante": 0.75, "archiviste_vise": 0.55, "plume_lancee": 0.6, "plume_plante": 0.5, "rature": 0.85, "archiviste_chut": 1,
+      "silence_tombe": 0.95, "archiviste_repli": 0.75, "archiviste_retour": 0.75, "pages_coupent": 0.8, "archiviste_ordonne": 0.9,
+      "rayonnages_glissent": 1, "archiviste_heurte": 1.05, "copie_brisee": 1, "archiviste_touche": 0.4, "archiviste_douleur": 0.5,
+      "archiviste_furie": 1.7, "archiviste_mort": 1.2, "grimoire_sort": 0.6, "grimoire_crache": 0.65, "grimoire_touche": 0.7,
+      "grimoire_mort": 0.8, "ambiance_archiviste": 0.7
+    },
     "commun": {
-      "pas_pierre": 0.22, "pas_sable": 0.25, "pas_eau": 0.22, "roulade": 0.6, "teleportation": 0.6, "charge_bouclier": 0.65,
+      "pas_pierre": 0.22, "pas_bois": 0.22, "pas_sable": 0.25, "pas_eau": 0.22, "roulade": 0.6, "teleportation": 0.6, "charge_bouclier": 0.65,
       "tir_arc": 0.5, "tir_feu": 0.5, "coup_hache": 0.6, "coup_marteau": 0.6, "coup_porte": 0.6, "fleche_mur": 0.4,
       "feu_mur": 0.45, "volee": 0.8, "fleche_percante": 0.9, "fleche_glacante": 0.8, "pluie_de_fleches": 0.8, "pluie_tombe": 0.9,
       "tourbillon": 0.9, "charge": 0.9, "fracas_elan": 0.7, "fracas": 1.2, "cri_de_guerre": 1, "boule_de_feu": 0.9,

@@ -24,6 +24,7 @@ const pas = (al, dur) => couches(0.16, [coup(al, { de: 190, a: 85, vite: 0.012, 
 const commun = {
   // ---------- déplacements ----------
   pas_pierre: s(JO, 6, al => pas(al, entre(al, 1200, 1900))),
+  pas_bois: s(JO, 6, al => couches(0.16, [coup(al, { de: 230, a: 105, vite: 0.012, tenue: 0.022, claque: 0.9, clair: entre(al, 800, 1200), duree: 0.14 }), 0, 1], [resonne(al, { hz: entre(al, 290, 350), tenue: 0.014, dur: 0.4, modes: 4, rapports: [1, 1.7, 2.6, 3.9], duree: 0.09 }), 0, 0.4])),
   pas_sable: s(JO, 6, al => caler(gagner(filtrer(filtrer(bruit(al, 0.14), 'bas', 2600), 'haut', 350), t => cloche(0.14, 0.3, 1.2)(t) * (0.5 + 0.5 * al())))),
   pas_eau: s(JO, 6, al => couches(0.3, [eclabousse(al, { duree: 0.28, taille: 0.35, clair: 3400, gouttes: 6 }), 0, 1])),
   roulade: s(JO, 3, al => couches(0.4, [souffle(al, { duree: 0.34, hz: courbe([0, 420], [0.14, 1000], [0.34, 480]), q: 0.8, forme: cloche(0.34, 0.35, 1.2) }), 0, 1], [coup(al, { de: 150, a: 75, tenue: 0.025, claque: 0.8, clair: 700 }), 0.02, 0.5], [coup(al, { de: 140, a: 70, tenue: 0.025, claque: 0.8, clair: 700 }), 0.2, 0.4])),
@@ -91,4 +92,5 @@ export const SALLES = {
   matriarche: { duree: 1.2, clair: 1900, murs: [[0.017, 0.4], [0.033, 0.25]] },      // les toiles étouffent les aigus
   pieuvre: { duree: 2.9, clair: 3800, murs: [[0.027, 0.45], [0.049, 0.4], [0.083, 0.3]] },      // voûtes et eau : l'écho traîne
   centaure: { duree: 0.9, clair: 3400, murs: [[0.083, 0.6], [0.137, 0.4]], flou: 0.5 },      // en plein air : les gradins renvoient le son
+  archiviste: { duree: 1.4, clair: 2300, murs: [[0.024, 0.35], [0.052, 0.25]], flou: 0.8 },      // haute salle, mais les livres boivent les aigus
 };
