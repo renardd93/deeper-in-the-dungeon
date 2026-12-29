@@ -7,6 +7,7 @@
 //   viser et attaquer. Il se libère en tuant ce qui le tient (ses alliés aussi) ou en martelant la touche de roulade.
 
 import { hyp, cl, dansEau } from '../shared/arene.js';
+import { tenuPar } from './jumeaux.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const LACHE = 30;      // un noyé repoussé plus loin que cela de sa victime lâche prise
@@ -51,7 +52,7 @@ export function stepMaree(P, dt) {
 export const noye = (P, x, y) => !!P.eau && dansEau(x, y, P.eau.n, P.arene);
 
 // ---------- prises ----------
-/** @param par 'noye', 'tentacule' ou 'corde' (lasso du centaure) ; o : le monstre, la tentacule ou la corde qui tient ; g : { dps, duree, debat } */
+/** @param par 'noye', 'tentacule', 'corde' (lasso du centaure) ou 'croc' (harpon d'un jumeau : voir sArracher) ; o : le monstre, la tentacule ou la corde qui tient ; g : { dps, duree, debat } */
 export function saisir(P, j, par, o, g, mult) {
   j.prise = { par, o, t: g.duree, force: g.debat, max: g.debat, dps: g.degatsParSeconde * mult, repit: g.repit };
   j.roll = j.charge = j.kx = j.ky = 0;
@@ -79,7 +80,7 @@ export function stepPrises(P, dt) {
     const q = j.prise;
     if (!q) continue;
     const o = q.o;
-    const tenu = q.par === 'noye' ? P.mobs.includes(o) && o.hp > 0 && hyp(o.x - j.x, o.y - j.y) < o.r + j.r + LACHE : q.par === 'corde' ? !!P.boss && P.boss.corde === o && o.hp > 0 : P.tentacules.includes(o) && o.hp > 0;
+    const tenu = q.par === 'noye' ? P.mobs.includes(o) && o.hp > 0 && hyp(o.x - j.x, o.y - j.y) < o.r + j.r + LACHE : q.par === 'corde' ? !!P.boss && P.boss.corde === o && o.hp > 0 : q.par === 'croc' ? tenuPar(P, o) : P.tentacules.includes(o) && o.hp > 0;
     q.t -= dt;
     if (!tenu || q.t <= 0) { lacher(P, j); continue; }
     j.imm = 0.5;      // tenu : ni marche ni esquive, côté navigateur aussi

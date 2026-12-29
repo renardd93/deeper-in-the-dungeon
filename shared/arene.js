@@ -35,6 +35,9 @@ const rondsDe = ({ x, y, a }) => Array.from({ length: RAYONNAGE.ronds }, (_, i) 
   return { x: x + Math.cos(a) * k, y: y + Math.sin(a) * k, r };
 });
 const B = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
+// Niveau 6 : la place d'exécution, sous la prison. Quatre potences pour prendre la chaîne des jumeaux, et au centre un billot à ras du
+// sol, qu'on enjambe (« billot » : là où tombe la lame de l'exécution).
+const E = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
 export const ARENES = {
   arene_ep1: { id: 'arene_ep1', murs: A, piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
   nid: {
@@ -68,6 +71,13 @@ export const ARENES = {
     plans: PLANS, plan: 0, rayons: PLANS[0], piliers: PLANS[0].flatMap(rondsDe),
     // Trous des murs de livres, d'où s'envolent les grimoires
     portes: [{ x: 170, y: B.y0 + 14 }, { x: 480, y: B.y0 + 14 }, { x: 790, y: B.y0 + 14 }, { x: B.x0 + 14, y: 90 }, { x: B.x0 + 14, y: 420 }, { x: B.x1 - 14, y: 90 }, { x: B.x1 - 14, y: 420 }],
+  },
+  echafaud: {
+    id: 'echafaud', murs: E, centre: { x: 480, y: 280 }, billot: { x: 480, y: 280, r: 105 },
+    departs: [{ x: 455, y: 520 }, { x: 505, y: 520 }, { x: 405, y: 535 }, { x: 555, y: 535 }],
+    piliers: [[265, 125, 22], [695, 125, 22], [265, 435, 22], [695, 435, 22]].map(rond),
+    // Portes des cachots, d'où sortent les condamnés. Les jumeaux entrent au nord, sous la grande herse
+    portes: [{ x: 190, y: E.y0 + 14 }, { x: 770, y: E.y0 + 14 }, { x: E.x0 + 14, y: 120 }, { x: E.x0 + 14, y: 440 }, { x: E.x1 - 14, y: 120 }, { x: E.x1 - 14, y: 440 }],
   },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
@@ -210,6 +220,7 @@ export function demarrerCharge(p, aim, duree, vitesse) {
  * eau : niveau de l'eau dans la crypte (eauK : facteur de vitesse dedans) ; elle ralentit la marche, pas l'esquive ni la charge.
  * s.teleport > 0 (mage) : la roulade est un saut instantané de cette distance ; p.roll compte alors le court instant
  * d'invincibilité à l'arrivée, pendant lequel il peut marcher.
+ * lien : { x, y, l }, chaîne de l'exécution : il ne peut pas s'éloigner de plus de l du point (x, y).
  * La charge au bouclier du paladin est une roulade comme une autre ici : seul le serveur décide de ce qu'elle pare.
  */
 export function bougerJoueur(p, e, dt, s, ar = ARENES.arene_ep1) {
@@ -241,6 +252,7 @@ export function bougerJoueur(p, e, dt, s, ar = ARENES.arene_ep1) {
   const amort = Math.pow(0.002, dt); p.kx *= amort; p.ky *= amort;
   if (Math.abs(p.kx) < 1) p.kx = 0;
   if (Math.abs(p.ky) < 1) p.ky = 0;
+  if (p.lien) { const dx = p.x - p.lien.x, dy = p.y - p.lien.y, d = hyp(dx, dy); if (d > p.lien.l) { p.x = p.lien.x + dx / d * p.lien.l; p.y = p.lien.y + dy / d * p.lien.l; } }
   collision(p, ar);
   if (ar.fosses) repousser(p, ar.fosses);
   p.resD -= dt;

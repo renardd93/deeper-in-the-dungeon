@@ -187,7 +187,7 @@ export function stepTraits(P, dt) {
     if (a.pas) { if (a.pas(P, a, dt)) P.traits.splice(i, 1); continue; }
     a.x += a.vx * dt; a.y += a.vy * dt; a.t -= dt;
     let fin = a.t <= 0 || horsMurs(a.x, a.y, ar) || dansPilier(a.x, a.y, ar);
-    const de = a.de === P.boss || P.mobs.includes(a.de) ? a.de : null;      // tireur mort entre-temps : plus personne à ralentir
+    const de = P.estBoss(a.de) || P.mobs.includes(a.de) ? a.de : null;      // tireur mort entre-temps : plus personne à ralentir
     // Un projectile paré se défait sur place, comme les jets de la Matriarche
     let pare = false;
     if (!fin) for (const j of P.joueurs.values()) if (P.parfaite(j, de, o => hyp(a.x - o.x, a.y - o.y) < a.r + j.r + (j.st.garde ? j.st.garde.largeur : 0))) { a.pare?.(P, j); pare = true; }

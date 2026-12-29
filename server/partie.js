@@ -8,6 +8,7 @@
 // Les bots alliés sont des joueurs comme les autres (j.bot) : bots.js leur fournit leurs entrées à chaque pas.
 // Niveau 4 : gladiateurs, filets et flèches dans gladiateurs.js, boss (le centaure, qui ne s'arrête jamais) dans centaure.js.
 // Niveau 5 : grimoires volants dans grimoires.js, boss (l'Archiviste, qui copie les pouvoirs des joueurs) dans archiviste.js et copies.js.
+// Niveau 6 : les jumeaux du bourreau dans jumeaux.js. Un boss peut avoir plusieurs corps : tout ce qui le frappe passe par corps() et entamer().
 
 import { cl, hyp, distanceLibre, areneDe, borner, horsMurs, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
@@ -19,6 +20,7 @@ import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, 
 import { stepGrimoire, maudire } from './grimoires.js';
 import { stepSorts, rendre } from './copies.js';
 import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
+import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -88,6 +90,7 @@ export class Partie {
       inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0, lentK: 0.6, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0,
       boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0, cocon: null, salve: -9, debat: false,
       prise: null, encre: 0, eau: 0, eauK: 1,      // agrippé, aveuglé, niveau de l'eau (crypte)
+      lien: null,      // chaîne de l'exécution : { x, y, l : il ne peut pas s'éloigner plus, hp, max }
       silence: 0,      // temps pendant lequel il ne peut lancer aucun pouvoir (bibliothèque)
       vole: null,      // pouvoir que l'Archiviste lui a volé : { p, t : temps avant qu'il revienne }
       rollCd: 0, charge: 0, chargeV: 0, chargeP: null, coup: 0, tourb: null, fracas: null,      // corps à corps (barbare)
@@ -129,7 +132,7 @@ export class Partie {
   placer(j, i) {
     const departs = this.arene.departs, p = departs[i % departs.length];
     Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
-      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, silence: 0, vole: null, salve: -9, rollCd: 0, bouclier: null, aura: 0 });
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, silence: 0, vole: null, salve: -9, rollCd: 0, bouclier: null, aura: 0, lien: null });
     this.interrompre(j);
     j.cds = j.cds.map(() => 0);
     j.conso = new Set();
@@ -269,7 +272,7 @@ export class Partie {
     j.relev = 0;
     j.roll = 0;
     j.lent = j.imm = j.poison = j.encre = j.silence = 0;
-    j.cocon = j.bouclier = j.prise = null;
+    j.cocon = j.bouclier = j.prise = j.lien = null;
     this.interrompre(j);
     this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
   }
@@ -299,7 +302,7 @@ export class Partie {
   parfaite(j, c, touche, corps = true) {
     const q = j.parade, R = this.d.pouvoirs.parade;
     if (!q || j.etat !== 'ok' || (j.inv > 0 && !q.gain) || !(touche(q) || corps && touche(j))) return false;      // déjà intouchable : il ne risquait rien
-    if (c) c.fige = Math.max(c.fige, c === this.boss ? R.dureeBoss : R.duree);
+    if (c) c.fige = Math.max(c.fige, this.estBoss(c) ? R.dureeBoss : R.duree);
     if (q.gain) return true;
     q.gain = true;
     const avant = j.res;
@@ -309,6 +312,32 @@ export class Partie {
     this.ev.push({ k: 'parfait', me: j.id, id: j.id, x: r1(j.x), y: r1(j.y), g: Math.round(j.res - avant), ex: c ? r1(c.x) : undefined, ey: c ? r1(c.y) : undefined });
     return true;
   }
+
+  // ---------- corps du boss ----------
+  /** Les corps du boss que l'on peut frapper : [corps, clé] ; un seul d'ordinaire, deux face aux jumeaux */
+  corps() {
+    const b = this.boss;
+    if (!b || b.dead > 0) return [];
+    return b.freres ? b.freres.filter(f => f.z < 30 && !f.genoux && !f.mort).map(f => [f, 'b' + f.frere]) : b.z < 30 ? [[b, 'b']] : [];
+  }
+
+  estBoss(c) { const b = this.boss; return !!b && (c === b || !!b.freres && b.freres.includes(c)); }
+
+  /**
+   * Retire des PV à un corps du boss. (x, y) : d'où vient le coup ; absent, on ne le sait pas.
+   * @returns la part des dégâts qui est passée (les jumeaux en laissent passer moins hors de leur flanc ouvert), 0 si le combat est gagné
+   */
+  entamer(c, d, x, y) {
+    let part = 1;
+    if (c.frere !== undefined) { part = partRecue(this, c, x, y); sentir(this, x, y, d); }
+    c.hp -= d * part;
+    if (c.hp > 0) return part;
+    if (c.frere !== undefined ? abattre(this, c) : (this.tuerBoss(), true)) return 0;
+    return part;
+  }
+
+  // D'où vient une zone au sol : du joueur qui l'a lancée
+  source(id) { const j = this.joueurs.get(id); return j ? [j.x, j.y] : []; }
 
   // Coup d'un monstre prêt à frapper, dans le vide laissé par un joueur qui vient d'esquiver (p : sa cible, à la distance d)
   coupEsquive(m, s, p, d, defi) {
@@ -373,7 +402,7 @@ export class Partie {
 
   // Sol consacré : brûle les ennemis sans les arrêter, casse les œufs, ouvre les cocons, soigne les alliés
   stepSol(z, dt) {
-    const d = z.dps * dt, dedans = (c, marge = 0) => hyp(c.x - z.x, c.y - z.y) < z.r + marge, b = this.boss;
+    const d = z.dps * dt, dedans = (c, marge = 0) => hyp(c.x - z.x, c.y - z.y) < z.r + marge;
     for (const m of this.mobs) if (dedans(m, m.r)) { m.hp -= d; m.sacre = 0.15; }
     for (const o of this.oeufs) if (o.vol <= 0 && dedans(o, o.r)) o.hp -= d;
     if (this.blesserTentacules(z, d)) return;
@@ -383,13 +412,18 @@ export class Partie {
       if (j.cocon) frapperCocon(this, j, d);
       if (j !== own || seul) j.hp = Math.min(j.st.pvMax, j.hp + z.soin * dt);
     }
-    if (b && b.dead <= 0 && b.z < 30 && dedans(b, b.r)) { b.hp -= d; b.sacre = 0.15; if (b.hp <= 0) this.tuerBoss(); }
+    for (const [b] of this.corps()) if (dedans(b, b.r)) { b.sacre = 0.15; if (!this.entamer(b, d, ...this.source(z.own)) && this.phase === 'victoire') return; }
   }
 
-  // Zone au sol sur les tentacules de la pieuvre, et sur la corde du centaure. @returns vrai si le boss en est mort
+  /** Ce qu'un coup peut trancher : corde du centaure, fil et chaînes des jumeaux. { x, y, r (point le plus proche du coup), cle, q (matière), couper(d) } */
+  liens(x, y, de) {
+    const co = pointCorde(this, x, y, de);
+    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : liensJumeaux(this, x, y);
+  }
+
+  // Zone au sol sur les tentacules de la pieuvre, et sur ce qui se tranche. @returns vrai si le boss en est mort
   blesserTentacules(z, d) {
-    const co = pointCorde(this, z.x, z.y, z.own);
-    if (co && hyp(co.x - z.x, co.y - z.y) < z.r + co.r) couperCorde(this, d);
+    for (const co of this.liens(z.x, z.y, z.own)) if (hyp(co.x - z.x, co.y - z.y) < z.r + co.r) co.couper(d);
     return this.tentacules.some(T => { const c = pointProche(T, z.x, z.y); return hyp(c.x - z.x, c.y - z.y) < z.r + c.r && blesserTentacule(this, T, d); });
   }
 
@@ -513,28 +547,34 @@ export class Partie {
       this.ev.push({ k: 'entaille', x: r1(c.x), y: r1(c.y) });
       if (blesserTentacule(this, T, d)) break;
     }
-    const co = pointCorde(this, o.x, o.y, j.id);
-    if (co && atteint(co, 'corde')) { touches++; this.ev.push({ k: 'entaille', x: r1(co.x), y: r1(co.y), q: 'corde' }); couperCorde(this, d); }
-    const b = this.boss;
-    if (b && b.dead <= 0 && b.z < 30 && atteint(b, 'b')) {
+    for (const co of this.liens(o.x, o.y, j.id)) if (atteint(co, co.cle)) { touches++; this.ev.push({ k: 'entaille', x: r1(co.x), y: r1(co.y), q: co.q }); co.couper(d); }
+    for (const [b, cle] of this.corps()) {
+      if (!atteint(b, cle)) continue;
       const a = vers(b);
       touches++;
       const garde = o.cibles ? null : gardeDevant(this, src.x, src.y);
       if (garde) {      // un mirmillon couvre le centaure de ce côté
-        b.hp -= d * garde.recu;
         this.toucheEnnemi(own);
         this.ev.push({ k: 'bloque', x: r1(garde.m.x), y: r1(garde.m.y), id: garde.m.id, me: o.souffle ? undefined : j.id });
-        if (b.hp <= 0) this.tuerBoss();
+        this.entamer(b, d * garde.recu);
         return touches;
       }
-      b.hp -= d; b.hurt = 0.1;
+      b.hurt = 0.1;
       if (o.lent) b.lent = o.lent * 0.5;
-      if (o.feu) b.feu = this.flammes(j);
       this.toucheEnnemi(own);
-      this.ev.push({ k: 'bhit', x: r1(b.x - Math.cos(a) * b.r), y: r1(b.y - Math.sin(a) * b.r), ang: r2(a) });
-      if (b.hp <= 0) this.tuerBoss();
+      const src2 = o.souffle && hyp(b.x - o.x, b.y - o.y) < b.r ? j : src;      // explosion en plein sur lui : le côté est celui d'où elle a été lancée
+      this.toucherBoss(b, d, src2.x, src2.y, o.feu ? this.flammes(j) : null, { x: b.x - Math.cos(a) * b.r, y: b.y - Math.sin(a) * b.r, ang: a });
+      if (this.phase === 'victoire') return touches;
     }
     return touches;
+  }
+
+  /** Coup direct sur un corps du boss : dégâts, brûlure, et l'événement qui dit aux joueurs si c'est passé (fl : dans la plaie d'un jumeau, pr : ailleurs) */
+  toucherBoss(b, d, x, y, feu, impact) {
+    const part = b.frere === undefined ? 1 : partRecue(this, b, x, y);
+    if (feu) b.feu = { ...feu, dps: feu.dps * part };
+    this.ev.push({ k: 'bhit', x: r1(impact.x), y: r1(impact.y), ang: r2(impact.ang), ...(b.frere === undefined ? undefined : { n: b.frere, fl: part >= 1 ? 1 : undefined, pr: part < 1 ? 1 : undefined }) });
+    this.entamer(b, d, x, y);
   }
 
   /**
@@ -543,12 +583,11 @@ export class Partie {
    * @returns les cibles dans l'ordre, [cible, clé de frapper], ou null s'il n'y a rien à portée
    */
   viserFoudre(j, p) {
-    const b = this.boss, reste = [...this.mobs.filter(m => m.hp > 0).map(m => [m, m.id]), ...this.oeufs.filter(o => o.vol <= 0 && o.hp > 0).map(o => [o, o.id]),
+    const reste = [...this.mobs.filter(m => m.hp > 0).map(m => [m, m.id]), ...this.oeufs.filter(o => o.vol <= 0 && o.hp > 0).map(o => [o, o.id]),
       ...this.joueursActifs().filter(a => a !== j && a.cocon).map(a => [a, a.id])];
-    if (b && b.dead <= 0 && b.z < 30) reste.push([b, 'b']);
+    reste.push(...this.corps());
     for (const T of this.tentacules) if (touchable(T)) reste.push([pointProche(T, j.x, j.y), 't' + T.id]);
-    const co = pointCorde(this, j.x, j.y, j.id);
-    if (co) reste.push([co, 'corde']);
+    for (const co of this.liens(j.x, j.y, j.id)) reste.push([co, co.cle]);
     const chaine = [];
     for (let de = j; chaine.length <= p.rebonds; de = chaine.at(-1)[0]) {
       let choix = -1, mieux = Infinity;
@@ -667,7 +706,7 @@ export class Partie {
       case 'defi': {
         const b = this.boss;
         for (const m of this.mobs) if (hyp(m.x - j.x, m.y - j.y) <= p.rayon) m.defi = { id: j.id, t: p.duree };
-        if (b && b.dead <= 0 && hyp(b.x - j.x, b.y - j.y) <= p.rayon + b.r) b.defi = { id: j.id, t: p.duree };
+        for (const c of b && b.dead <= 0 ? b.freres || [b] : []) if (hyp(c.x - j.x, c.y - j.y) <= p.rayon + c.r) c.defi = { id: j.id, t: p.duree };
         j.boosts.defi = { v: p.armureBoost, t: p.duree };
         this.recalculer(j);
         break;
@@ -808,7 +847,7 @@ export class Partie {
         const appui = e.roll && !j.debat;
         j.debat = e.roll;
         if (j.cocon) { j.relDemande = false; if (appui) seDebattre(this, j); continue; }      // ni tir, ni pouvoir, ni objet
-        if (j.prise && appui) seDegager(this, j);
+        if (j.prise && appui) { if (j.prise.par === 'croc') sArracher(this, j); else seDegager(this, j); }
         if (j.evRoll) {
           j.evRoll = 0;
           j.parade = { t: this.d.pouvoirs.parade.fenetre, x: px, y: py, gain: false };
@@ -839,7 +878,7 @@ export class Partie {
   }
 
   stepFleches(dt) {
-    const b = this.boss, ar = this.arene;
+    const ar = this.arene;
     for (let i = this.fleches.length - 1; i >= 0; i--) {
       const a = this.fleches[i];
       a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; a.dist += hyp(a.vx, a.vy) * dt;
@@ -882,29 +921,26 @@ export class Partie {
         if (blesserTentacule(this, T, this.degatsFleche(a))) return;      // le boss en est mort
         if (a.perce) a.perce.add(cle); else { fin = true; break; }
       }
-      const co = fin || a.soin || a.perce && a.perce.has('corde') ? null : pointCorde(this, a.x, a.y, a.own);
-      if (co && hyp(a.x - co.x, a.y - co.y) < co.r + R) {
-        if (a.boum) fin = true;
-        else { this.ev.push({ k: 'entaille', x: r1(a.x), y: r1(a.y), q: 'corde' }); couperCorde(this, this.degatsFleche(a)); if (a.perce) a.perce.add('corde'); else fin = true; }
+      if (!fin && !a.soin) for (const co of this.liens(a.x, a.y, a.own)) {
+        if (a.perce && a.perce.has(co.cle) || hyp(a.x - co.x, a.y - co.y) >= co.r + R) continue;
+        if (a.boum) { fin = true; break; }
+        this.ev.push({ k: 'entaille', x: r1(a.x), y: r1(a.y), q: co.q }); co.couper(this.degatsFleche(a));
+        if (a.perce) a.perce.add(co.cle); else { fin = true; break; }
       }
       let garde;
-      if (!fin && b && b.dead <= 0 && b.z < 30 && hyp(a.x - b.x, a.y - b.y) < b.r + R && !(a.perce && a.perce.has('b'))) {
-        if (a.boum) fin = true;
-        else if (!a.perce && (garde = gardeDevant(this, a.x - a.vx, a.y - a.vy))) {
-          b.hp -= this.degatsFleche(a) * garde.recu;
-          this.toucheEnnemi(a);
+      if (!fin) for (const [b, cle] of this.corps()) {
+        if (hyp(a.x - b.x, a.y - b.y) >= b.r + R || a.perce && a.perce.has(cle)) continue;
+        if (a.boum) { fin = true; break; }
+        this.toucheEnnemi(a);
+        if (!a.perce && (garde = gardeDevant(this, a.x - a.vx, a.y - a.vy))) {
           this.ev.push({ k: 'bloque', x: r1(a.x), y: r1(a.y), id: garde.m.id });
-          fin = true;
-          if (b.hp <= 0) this.tuerBoss();
-        } else {
-          b.hp -= this.degatsFleche(a); b.hurt = 0.1;
-          if (a.lent) b.lent = a.lent * 0.5;
-          if (a.feu) b.feu = { ...a.feu };
-          this.toucheEnnemi(a);
-          this.ev.push({ k: 'bhit', x: r1(a.x), y: r1(a.y), ang: r2(a.ang) });
-          if (a.perce) a.perce.add('b'); else fin = true;
-          if (b.hp <= 0) this.tuerBoss();
+          this.entamer(b, this.degatsFleche(a) * garde.recu);
+          fin = true; break;
         }
+        b.hurt = 0.1;
+        if (a.lent) b.lent = a.lent * 0.5;
+        this.toucherBoss(b, this.degatsFleche(a), a.x - a.vx, a.y - a.vy, a.feu, { x: a.x, y: a.y, ang: a.ang });
+        if (a.perce) a.perce.add(cle); else { fin = true; break; }
       }
       // Tir ami : la flèche touche aussi les autres joueurs
       if (!fin) for (const j of this.joueurs.values()) {
@@ -946,8 +982,7 @@ export class Partie {
       for (const m of this.mobs) if (hyp(m.x - z.x, m.y - z.y) < z.r + m.r) { m.hp -= d; m.hurt = 0.05; }
       for (const o of this.oeufs) if (o.vol <= 0 && hyp(o.x - z.x, o.y - z.y) < z.r + o.r) o.hp -= d;
       if (this.blesserTentacules(z, d)) return;
-      const b = this.boss;
-      if (b && b.dead <= 0 && b.z < 30 && hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hp -= d; b.hurt = 0.05; if (b.hp <= 0) this.tuerBoss(); }
+      for (const [b] of this.corps()) if (hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hurt = 0.05; this.entamer(b, d, ...this.source(z.own)); }
       for (const j of this.joueurs.values()) {
         if (j.etat !== 'ok' || this.esquive(j) || hyp(j.x - z.x, j.y - z.y) >= z.r) continue;
         if (j.cocon) frapperCocon(this, j, d); else j.hp = Math.max(1, j.hp - this.absorber(j, d * this.regles.tirAmi * 0.5));
@@ -1031,8 +1066,7 @@ export class Partie {
       m.hp -= o.degatsMonstres; m.hurt = 0.2; m.melee = null;
       this.ev.push({ k: 'hit', x: r1(m.x), y: r1(m.y), ang: r2(Math.atan2(m.y - o.y, m.x - o.x)), id: m.id });
     }
-    const b = this.boss;
-    if (b && b.dead <= 0 && b.z < 30 && pres(b, b.r)) { b.hp -= o.degatsMonstres; b.hurt = 0.1; if (b.hp <= 0) this.tuerBoss(); }
+    for (const [b] of this.corps()) if (pres(b, b.r)) { b.hurt = 0.1; this.entamer(b, o.degatsMonstres, o.x, o.y); }
   }
 
   ajouterMob(type, x, y, mult = 1) {
@@ -1048,6 +1082,7 @@ export class Partie {
     if (c.boss.id === 'pieuvre') return creerPieuvre(this, c, pv);
     if (c.boss.id === 'centaure') return creerCentaure(this, c, pv);
     if (c.boss.id === 'archiviste') return creerArchiviste(this, c, pv);
+    if (c.boss.id === 'jumeaux') return creerJumeaux(this, c, pv);      // pv : ceux de chacun des deux
     const g = this.d.episodes.monstres.gardien, CENTRE = this.arene.centre;
     this.boss = { k: 'gardien', x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
       hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult };
@@ -1069,7 +1104,7 @@ export class Partie {
     for (const j of this.joueurs.values()) {
       j.profil.episode = Math.max(j.profil.episode || 1, this.episode + 1);
       if (j.etat !== 'ok') { j.etat = 'ok'; j.hp = j.st.pvMax * this.regles.pvRelever; }
-      ouvrirCocon(this, j); lacher(this, j); j.encre = j.silence = 0; j.vole = null;
+      ouvrirCocon(this, j); lacher(this, j); j.encre = j.silence = 0; j.vole = j.lien = null;
       this.surProfil(j.id, j.profil);
     }
   }
@@ -1140,6 +1175,7 @@ export class Partie {
     if (!b) return;
     b.hurt -= dt; b.lent -= dt; b.fige -= dt; b.sacre -= dt;
     if (b.dead > 0) { b.dead = Math.max(0.01, b.dead - dt); return; }      // un boss vaincu le reste jusqu'à l'épisode suivant
+    if (b.k === 'jumeaux') return stepJumeaux(this, b, dt);      // deux corps : brûlures, défis et parades se comptent pour chacun
     if (b.z < 30) { this.bruler(b, dt); if (b.hp <= 0) return this.tuerBoss(); }
     const defi = this.defiePar(b, dt);
     if (defi) b.cible = defi.id;
@@ -1242,6 +1278,7 @@ export class Partie {
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res * 10) / 10, rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
+        ln: j.lien ? [r1(j.lien.x), r1(j.lien.y), r1(j.lien.l), r2(Math.max(0, j.lien.hp / j.lien.max))] : undefined,      // enchaîné au billot : le centre, la longueur, ce qu'il reste de la chaîne
         pr: j.prise ? r2(etreinte(j)) : 0, si: j.silence > 0 ? r2(j.silence) : undefined, vo: j.vole ? [j.vole.p, r2(j.vole.t), j.vole.d] : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
         // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre
         p: j.profil.perso || 'archer', rt: j.rollCd > 0 ? r2(j.rollCd) : 0, ch: j.charge > 0 ? r2(j.charge) : 0, cv: j.chargeV, tb: j.tourb ? 1 : 0, cg: j.boosts.criDegats ? 1 : 0,
@@ -1251,7 +1288,7 @@ export class Partie {
       m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m), ...illusionVue(m) })),      // ra : ralenti par une parade parfaite (rythme)
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: (b.st === 'cwind' || b.k === 'centaure') && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
         vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v), vo: b.voile ? 1 : undefined, ru: b.ruade > 0 ? 1 : undefined, ga: b.garde && gardeVisible(this) ? b.garde : undefined, lx: b.corde ? { j: b.corde.j.id, p: r2(Math.max(0, b.corde.hp / b.corde.max)) } : undefined,      // centaure : direction visée, angle de la hache, vitesse, tir voilé par le sable, ruade, joueur au bout du lasso et solidité de la corde, mirmillon qui le couvre
-        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b) },
+        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b), ...jumeauxVus(this, b) },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: [...this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })), ...sortsVus(this)],      // k 'm' : météore, 's' : sol consacré (t : temps restant) ; mal : copié par l'Archiviste
       // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
@@ -1263,7 +1300,7 @@ export class Partie {
       ea: this.eau ? { n: Math.round(this.eau.n * 1000) / 1000, k: this.confEpisode().maree.ralenti, st: this.eau.st } : undefined,
       te: this.tentacules.length ? tentaculesVues(this) : undefined, en: this.encres.length ? encresVues(this) : undefined,
       // Niveaux 4 et 5 : projectiles en vol (tr), zones annoncées au sol par les gladiateurs et le boss (an), nuage de sable (nu)
-      ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this)]),
+      ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this), ...annoncesJumeaux(this)]),
     };
   }
 
