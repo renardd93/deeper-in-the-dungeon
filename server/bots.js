@@ -368,8 +368,8 @@ function choisirCible(P, j, ia) {
       : a !== j && { x: (P.boss.x + a.x) / 2, y: (P.boss.y + a.y) / 2, r: 8, suivi: P.boss.suivi };
     if (o) ajouter('u' + a.id, o, bonus, { urgent: true });
   }
-  // Jumeaux : la chaîne du billot, tant qu'il n'y a pas fait sa part ; le fil de leur couture
-  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde' && !o.fini) ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
+  // Jumeaux : la chaîne du billot, le fil de leur couture
+  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
   // Illusions de l'Archiviste : le temps de repérer l'ombre du vrai, il s'en prend au plus proche. Ensuite, au corps à corps, il préfère
   // le vrai à une illusion qui lui éclaterait dessus ; de loin, il efface celles qui sont à sa portée, l'encre ne l'atteint pas
   const mirage = P.boss?.mirages && P.mobs.some(m => m.illusion);

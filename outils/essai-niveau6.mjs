@@ -76,7 +76,7 @@ if (partie('e')) {      // plaie couverte, harpon servi, condamnés ameutés
 if (partie('f')) {      // l'exécution à trois : un seul enchaîné, tout le groupe sur sa chaîne
   const [k, m] = [...P.joueurs.values()].filter(o => o !== j);
   const aTrois = async lie => { b.lie = null; libre(560, 480, 380, 260, 580, 260); Object.assign(k, { x: 400, y: 470 }); Object.assign(m, { x: 660, y: 420 }); for (const q of [j, k, m]) { q.etat = 'ok'; q.hp = q.st.pvMax; } P.alea = () => lie; duo('execution'); await quand(() => b.scene?.nom === 'execution'); await pause(500); };
-  const vrai = P.alea; await aTrois(0.5); await photo('95_designe'); await quand(() => b.scene?.ph === 'tire'); P.alea = vrai; await pause(1000); await photo('96_allie'); const q = [...P.joueurs.values()].find(o => o.lien); if (q) q.lien.faits.set(j.id, 1e9); await pause(500); await photo('97_part_faite'); await quand(() => !q?.lien || !b.scene); await pause(120); await photo('98_brisee'); await quand(() => !b.scene); await pause(300);
+  const vrai = P.alea; await aTrois(0.5); await photo('95_designe'); await quand(() => b.scene?.ph === 'tire'); P.alea = vrai; await pause(1000); await photo('96_allie'); const q = [...P.joueurs.values()].find(o => o.lien); await pause(500); await photo('97_chaine'); await quand(() => !q?.lien || !b.scene); await pause(120); await photo('98_brisee'); await quand(() => !b.scene); await pause(300);
   P.mobs = []; await aTrois(0); await photo('99_moi_designe'); await quand(() => b.scene?.ph === 'tire'); P.alea = vrai; await pause(1300); await photo('99b_moi'); console.log('enchaîné', [...P.joueurs.values()].filter(o => o.lien).map(o => o.nom));
 }
 if (partie('d')) {

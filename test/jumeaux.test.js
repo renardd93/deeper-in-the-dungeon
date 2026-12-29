@@ -285,17 +285,14 @@ test('exécution : un seul joueur est enchaîné, jamais deux fois de suite le m
   }
 });
 
-test('exécution : personne ne brise la chaîne seul, tout le groupe y arrive', () => {
-  for (const n of [2, 3, 4]) {
-    const { P, b } = combat({ n, x: 480, y: 540 }); duo(P, 'execution'); P.mobs = []; jusqua(P, () => b.scene?.ph === 'tire');
+test('exécution : personne n\'est obligé de frapper la chaîne, mais un joueur seul n\'a pas le temps de la briser', () => {
+  const frappe = j => j.st.degats / j.st.cadence;
+  for (const perso of PERSOS) for (const n of [2, 3, 4]) {
+    const { P, b } = combat({ n, perso, x: 480, y: 540 }); duo(P, 'execution'); P.mobs = []; jusqua(P, () => b.scene?.ph === 'tire');
     const l = [...P.joueurs.values()], v = l.find(k => k.lien), couper = (id, d) => P.liens(v.x, v.y, id).find(o => o.q === 'chaine')?.couper(d);
-    // Tous sauf un frappent sans compter : elle tient. Le dernier s'y met : elle cède
-    for (const k of l.slice(1)) couper(k.id, 1e6); assert.ok(v.lien, `${n} : il en manque un`); assert.ok(P.liens(v.x, v.y, 'j1').some(o => o.fini)); assert.equal(P.instantane().j.find(k => k.id === 'j1').pa, 1);
-    couper('j0', 1e6); assert.ok(!v.lien); assert.equal(evs(P, 'brisee')[0].id, v.id);
-    // Si un allié tombe, les autres peuvent prendre sa part
-    const q = combat({ n, x: 480, y: 540 }); duo(q.P, 'execution'); q.P.mobs = []; jusqua(q.P, () => q.b.scene?.ph === 'tire');
-    const m = [...q.P.joueurs.values()], w = m.find(k => k.lien), hors = m.find(k => k !== w); hors.etat = 'aterre'; hors.saigne = 99;
-    for (const k of m) if (k !== hors) q.P.liens(w.x, w.y, k.id).find(o => o.q === 'chaine')?.couper(1e6); assert.ok(!w.lien, `${n} : sans celui qui est à terre`);
+    for (const k of l) assert.ok(v.lien.max / frappe(k) > G.execution.duree, `${perso} à ${n} : ${k.id} seul`);
+    // L'un d'eux ne fait rien : les autres peuvent tout briser
+    for (const k of l.slice(1)) couper(k.id, v.lien?.max / (n - 1) + 1e-6); assert.ok(!v.lien, `${n}`); assert.equal(evs(P, 'brisee')[0].id, v.id);
   }
 });
 
@@ -305,7 +302,7 @@ test('exécution : celui qui reste enchaîné meurt sur le coup, celui qu\'on a 
   duo(P, 'execution'); P.mobs = []; jusqua(P, () => b.scene?.ph === 'tire'); assert.ok(j.lien && !k.lien);
   agir(P, Math.ceil(G.execution.tire / DT) + 3, { my: 1 });
   assert.ok(hyp(j.x - b.scene.x, j.y - b.scene.y) <= G.execution.court + 1, 'traîné jusqu\'au billot');
-  if (libere) { for (const id of ['j0', 'j1']) P.liens(j.x, j.y, id).find(l => l.cle === 'chainej0').couper(1e6); assert.ok(!j.lien); assert.equal(evs(P, 'brisee')[0].id, 'j0'); }
+  if (libere) { P.liens(j.x, j.y, 'j1').find(l => l.cle === 'chainej0').couper(1e6); assert.ok(!j.lien); assert.equal(evs(P, 'brisee')[0].id, 'j0'); }
   for (let i = 0; i < 300 && b.scene; i++) { P.entree('j0', { seq: j.ack + 1, aim: 0, my: 1 }); P.step(DT); }
   assert.equal(evs(P, 'lame').length, 1); assert.equal(j.etat, libere ? 'ok' : 'mort'); assert.equal(k.etat, 'ok'); assert.equal(k.hp, k.st.pvMax);
   assert.ok(b.freres.every(f => f.st === 'rec'), 'essoufflés : le moment de frapper');
@@ -347,7 +344,7 @@ test('chaîne et fil : leur résistance suit la force des joueurs, pas leur nomb
     duo(P, 'execution'); jusqua(P, () => b.scene?.ph === 'tire');
     assert.ok(Math.abs(j.lien.max - G.execution.chaine * frappe(j)) < 1e-6, perso); assert.ok(j.res > j.st.ressourceMax * 0.9, 'de quoi frapper');
   }
-  for (const n of [2, 3, 4]) { const z = combat({ n, x: 480, y: 540 }); duo(z.P, 'execution'); jusqua(z.P, () => z.b.scene?.ph === 'tire'); const l = [...z.P.joueurs.values()]; assert.ok(Math.abs(l.find(k => k.lien).lien.max - G.execution.chaine * tous(l)) < 1e-6, 'plus dure en groupe'); }
+  for (const n of [2, 3, 4]) { const z = combat({ n, x: 480, y: 540 }); duo(z.P, 'execution'); jusqua(z.P, () => z.b.scene?.ph === 'tire'); const l = [...z.P.joueurs.values()]; assert.ok(Math.abs(l.find(k => k.lien).lien.max - (n === 2 ? G.execution.chaineADeux : G.execution.chaine) * tous(l)) < 1e-6, 'plus dure en groupe'); }
   const { P, b, j, k } = combat({ n: 2 }); duo(P, 'couture'); jusqua(P, () => b.scene?.ph === 'coud');
   assert.ok(Math.abs(b.scene.fil.max - G.couture.fil * tous([j, k])) < 1e-6);
   const q = combat({ n: 2 }); q.k.etat = 'aterre'; q.k.saigne = 99; duo(q.P, 'couture'); jusqua(q.P, () => q.b.scene?.ph === 'coud');

@@ -20,7 +20,7 @@ import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, 
 import { stepGrimoire, maudire } from './grimoires.js';
 import { stepSorts, rendre } from './copies.js';
 import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
-import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partFaite, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
+import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -427,7 +427,7 @@ export class Partie {
   /** Ce qu'un coup peut trancher : corde du centaure, fil et chaînes des jumeaux. { x, y, r (point le plus proche du coup), cle, q (matière), couper(d) } */
   liens(x, y, de) {
     const co = pointCorde(this, x, y, de);
-    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : liensJumeaux(this, x, y, de);
+    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : liensJumeaux(this, x, y);
   }
 
   // Zone au sol sur les tentacules de la pieuvre, et sur ce qui se tranche. @returns vrai si le boss en est mort
@@ -1288,7 +1288,6 @@ export class Partie {
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res * 10) / 10, rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
-        pa: this.boss?.scene?.nom === 'execution' && [...this.joueurs.values()].some(k => k.lien && partFaite(this, k.lien, j.id)) ? 1 : undefined,      // il a donné tout ce qu'il pouvait contre la chaîne
         ln: j.lien ? [r1(j.lien.x), r1(j.lien.y), r1(j.lien.l), r2(Math.max(0, j.lien.hp / j.lien.max))] : undefined,      // enchaîné au billot : le centre, la longueur, ce qu'il reste de la chaîne
         pr: j.prise ? r2(etreinte(j)) : 0, si: j.silence > 0 ? r2(j.silence) : undefined, vo: j.vole ? [j.vole.p, r2(j.vole.t), j.vole.d] : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
         // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre

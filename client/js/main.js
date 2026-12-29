@@ -574,8 +574,8 @@ function majHud(E, s) {
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
     const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), lie = autres.find(j => j.e === 'ok' && j.ln), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
-    else if (me.ln) aide = !autres.some(j => j.e === 'ok') ? `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.` : me.pa ? 'Tu as fait ta part : à tes alliés de finir de briser ta chaîne !' : 'Enchaîné au billot ! Frappez tous ta chaîne, personne ne peut la briser seul.';
-    else if (lie) aide = me.pa ? 'Tu as fait ta part ! Retiens les condamnés pendant que les autres finissent.' : `Frappez tous la chaîne ${de(nomDe(lie.id))} ! Personne ne peut la briser seul.`;
+    else if (me.ln) aide = !autres.some(j => j.e === 'ok') ? `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.` : 'Enchaîné au billot ! Frappe ta chaîne avec tes alliés, avant que la lame tombe.';
+    else if (lie) aide = `Aide à briser la chaîne ${de(nomDe(lie.id))}, avant que la lame tombe !`;
     else if (me.pr && s.ar === 'echafaud') {
       const f = s.b?.fr?.find(f => f.hi === me.id);
       aide = f?.st === 'tient' ? autres.some(j => j.e === 'ok') ? 'Croc te tient sous la lame ! Tes alliés doivent le frapper pour qu\'il lâche.' : 'Croc te tient sous la lame !' : f?.se ? 'Harponné, et Couperet accourt ! Esquive juste avant d\'arriver sur Croc.' : 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';

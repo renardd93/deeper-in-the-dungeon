@@ -154,7 +154,7 @@
       "tenaille": { "poids": 1, "ecart": 240, "approche": 330, "place": 1.5, "preparation": 0.6, "vitesse": 540, "virage": 2.4, "degats": 40, "choc": [0.02, 0.06], "sonne": 2.2, "recuperation": 0.9 },
       "recolles": { "poids": 1, "approche": 320, "place": 1.5, "duree": 7, "vitesse": 150, "furie": 178, "tours": 1.15, "rayon": 58, "degats": 24, "recu": 0.25, "cote": 42, "coteParJoueurEnPlus": 10, "fenetre": 2, "fenetreSeul": 3.5, "sonne": 2.6, "eclat": { "delai": 0.7, "rayon": 130, "degats": 32 }, "recuperation": 0.6 },
       "couture": { "ecart": 0.09, "sous": 0.85, "recharge": 12, "premiere": 7, "approche": 260, "distance": 190, "place": 1.4, "duree": 4.5, "soin": 0.04, "fil": 2.4, "epaisseur": 9, "coupe": 1.6 },
-      "execution": { "recharge": 42, "approche": 340, "place": 1.8, "duree": 5.6, "tire": 2.2, "court": 80, "chaine": 3.4, "part": 1.25, "epaisseur": 9, "degats": 60, "recuperation": 2.2,
+      "execution": { "recharge": 42, "approche": 340, "place": 1.8, "duree": 5.6, "tire": 2.2, "court": 80, "chaine": 3.4, "chaineADeux": 4.1, "epaisseur": 9, "degats": 60, "recuperation": 2.2,
         "condamnes": { "nombre": 2, "parJoueurEnPlus": 1, "vitesse": 1.9 } },
       "survivant": { "soin": 0.35, "degats": 3, "rayon": 38, "vitesse": 96, "accourt": 190, "place": 1.6, "recoud": 2.6, "pause": [0.4, 0.9], "recu": 0.55, "plaie": 1.4, "coince": 1.2,
         "fleau": { "poids": 2, "preparation": 1, "coups": 3, "delai": 0.72, "portee": 330, "rayon": 92, "degats": 34, "epuise": 2.4 } } }
