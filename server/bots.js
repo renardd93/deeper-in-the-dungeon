@@ -12,10 +12,12 @@
 //
 // Pour un nouveau danger : l'ajouter dans dangers(). Pour un nouveau pouvoir : une entrée dans POUVOIRS (sinon les bots ne s'en servent pas).
 
-import { cl, hyp, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter } from '../shared/arene.js';
+import { cl, hyp, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, RAYONNAGE } from '../shared/arene.js';
 import { touchable, pointProche } from './pieuvre.js';
 import { passeBouclier, gardeDevant } from './gladiateurs.js';
 import { pointCorde } from './centaure.js';
+import { annoncer } from './copies.js';
+import { futurs } from './archiviste.js';
 
 const TOUR = Math.PI * 2;
 const JOUEUR = 12;      // rayon d'un joueur
@@ -58,7 +60,7 @@ const secteur = (x, y, a, r, ouverture) => (px, py) => { const d = hyp(px - x, p
  *   zone : fond(x, y, t), et t0 à t1, le moment où elle frappe ; ou quand(x, y), si ce moment dépend de l'endroit
  *   tir  : projectile { x, y, vx, vy, r, t1 }
  * contact : un combattant au corps à corps s'en accommode ; su : visible depuis longtemps, sans temps de réaction ; attendu : il
- *   sait que le coup va venir, il réagit deux fois plus vite ; sauf : le joueur qu'il épargne
+ *   sait que le coup va venir, il réagit deux fois plus vite ; sauf : le joueur qu'il épargne ; pour : le seul qu'il menace
  */
 function dangers(P) {
   const l = [], M = P.d.episodes.monstres, mult = P.confEpisode().mult, b = P.boss && P.boss.dead <= 0 ? P.boss : null;
@@ -79,6 +81,9 @@ function dangers(P) {
       if (!c) continue;
       if (c.trait) course('g' + m.id, m.x, m.y, m.face, c.trait.portee, c.trait.rayon, m.geste, c.trait.vitesse, 20);
       else zone('g' + m.id, m.geste, m.geste, c.degats * mult, c.rayon ? secteur(m.x, m.y, m.face, c.rayon, c.angle) : couloir(m.x, m.y, m.face, c.longueur, c.largeur / 2));
+    } else if (s.tir) {      // grimoire : le mot qu'il va tirer
+      const c = s.tir;
+      if (m.geste > 0) for (let i = 0; i < c.nombre; i++) course('g' + m.id, m.x, m.y, m.face + (i - (c.nombre - 1) / 2) * c.ecart, c.trait.portee, c.trait.rayon, m.geste, c.trait.vitesse, c.trait.degats * mult);
     } else if (s.explosion) zone('c' + m.id, 0, 0.8, 14, cercle(m.x, m.y, m.r + s.portee + 16, m.suivi), { su: true });
     else if (m.geste > 0) zone('n' + m.id, m.geste, m.geste, 26, cercle(m.x, m.y, m.r + s.portee, m.suivi));      // noyé, bras levés
     else zone('c' + m.id, m.cd, m.cd + 0.6, s.degats * mult, cercle(m.x, m.y, m.r + s.portee, m.suivi), { contact: true, su: true });
@@ -88,6 +93,7 @@ function dangers(P) {
   for (const a of P.jets) tir('j' + a.salve, a, M.matriarche.jets.rayon, 24, HORIZON);
   for (const a of P.encres) tir('e' + a.id, a, M.pieuvre.encre.rayon, 14, a.t);
   for (const a of P.traits) tir('t' + a.id, a, a.r, a.k === 'lasso' || a.k === 'filet' ? 26 : a.degats, a.t > 0 ? a.t : HORIZON);
+  for (const z of P.sorts) zone('s' + z.id, z.t, Math.max(0, z.t) + z.tenue, z.dps ? z.dps * 1.2 : z.degats || 16, forme(z));
   // Tir ami : projectiles, zones et tourbillons des autres joueurs
   for (const a of P.joueurs.values()) if (a.tourb && a.etat === 'ok') zone('v' + a.id, 0, a.tourb.t, 12, cercle(a.x, a.y, a.tourb.p.rayon), { su: true, sauf: a.id });
   for (const a of P.fleches) if (!a.soin) tir('f' + a.id, a, a.r + (a.boum ? 20 : 0), a.boum ? 16 : a.dmg * P.regles.tirAmi, a.life, { sauf: a.own });
@@ -128,15 +134,36 @@ function dangers(P) {
     else if (b.st === 'moulinet') visee('lasso', g.lasso.trait.portee, g.lasso.trait, 30);
     if (['galop', 'arc', 'tir', 'poussiere', 'rattrape', 'elan'].includes(b.st)) contact();
     if (b.ruade > 0) zone('b ruade', b.ruade, b.ruade, g.ruade.degats * b.mult + 8, secteur(b.x, b.y, b.face + Math.PI, g.ruade.rayon, g.ruade.angle));
+  } else if (b.k === 'archiviste') {
+    // Hors de sa vue, on ne risque ni la lecture ni la foudre
+    const enVue = portee => (x, y) => (hyp(x - b.x, y - b.y) < portee && vueLibre(b.x, b.y, x, y, P.arene) ? 24 : -24);
+    if (b.st === 'flotte') approche();
+    else if (b.st === 'lecture') zone('b lecture', b.tm, b.tm, 15, enVue(g.lecture.portee), { pour: b.lu });
+    else if (b.st === 'chut') zone('b chut', b.tm, b.tm, 18, cercle(b.tx, b.ty, g.silence.rayon));
+    else if (b.st === 'range' || b.st === 'cri') for (const [i, z] of futurs(P).entries()) zone('b range' + i, b.tm, b.tm, g.rangement.degats, forme(z));
+    else if (b.st === 'tourne') zone('b tourne', 0, Math.min(1, b.tm), b.moulin.c.degats, (x, y, t) => b.moulin.l + JOUEUR + b.moulin.c.vitesse * 0.6 * t - hyp(x - b.x, y - b.y));
+    else if (b.st === 'charge') course('b charge', b.x, b.y, b.face, hyp(b.tx - b.x, b.ty - b.y) + b.r, b.r, 0, b.elan.v, b.elan.c.degats);
+    else if (b.st === 'incante') {      // un pouvoir copié, tel qu'il est annoncé au sol
+      const { p, v } = b.page, c = g.pouvoirs[p], poids = c.degats || c.trait?.degats || c.eclat?.degats || 20, cle = 'b ' + p;
+      for (const [i, z] of annoncer(P, b, c, b.page).entries()) {
+        if (p === 'fleche_percante') course(cle, z.x, z.y, z.a, z.l, z.w / 2, b.tm, c.vitesse, poids);
+        else if (p === 'charge') course(cle, z.x, z.y, z.a, z.l, b.r, b.tm, v.vitesse * c.vitesse, poids);
+        else if (p === 'fleche_glacante') course(cle, z.x, z.y, z.a, z.l, c.trait.rayon, b.tm, c.trait.vitesse, poids);
+        else if (p === 'chaine_eclairs') zone(cle, b.tm, b.tm, poids, enVue(c.portee), { pour: b.cible, attendu: true });
+        else { const t = b.tm + (p === 'fracas' ? i * c.intervalle : p === 'boule_de_feu' ? hyp(z.x - b.x, z.y - b.y) / (v.vitesse * c.vitesse) : 0); zone(cle + i, t, t, poids, forme(z)); }
+      }
+    }
   }
   return l;
 }
+// Zone au sol décrite comme dans copies.js (cercle, couloir ou secteur)
+const forme = z => (z.f === 'c' ? cercle(z.x, z.y, z.l) : z.f === 's' ? secteur(z.x, z.y, z.a, z.l, z.o) : couloir(z.x, z.y, z.a, z.l, z.w / 2));
 
 // Ce que ce bot a eu le temps de voir ; il lui arrive d'être inattentif
 function percus(P, j, ia, l) {
   const { reaction, inattention } = P.d.bots, cles = new Set();
   const vus = l.filter(d => {
-    if (d.sauf === j.id) return false;
+    if (d.sauf === j.id || d.pour && d.pour !== j.id) return false;
     if (d.su) return true;
     cles.add(d.cle);
     if (!ia.vus.has(d.cle)) ia.vus.set(d.cle, P.temps + P.rnd(...reaction) * (d.attendu ? 0.5 : 1) + (P.alea() < inattention ? 0.5 : 0));
@@ -213,12 +240,16 @@ function contourner(P, j, x, y) {
     if (f > 0 && f < l && cote < o.r + JOUEUR + 2 && hyp(o.x - x, o.y - y) > o.r + JOUEUR && f < f0) { q = o; f0 = f; }
   }
   if (!q) return { x, y };
+  if (P.arene.rayons) {      // un rayonnage se contourne par le bout le plus proche du trajet
+    const o = P.arene.rayons.reduce((a, b) => (dist(b, q) < dist(a, q) ? b : a)), e = RAYONNAGE.longueur / 2 + JOUEUR + 12;
+    return [-e, e].map(k => ({ x: o.x + Math.cos(o.a) * k, y: o.y + Math.sin(o.a) * k })).filter(b => !horsMurs(b.x, b.y, P.arene, JOUEUR)).sort((a, b) => dist(j, a) + dist(a, { x, y }) - dist(j, b) - dist(b, { x, y }))[0] || { x, y };
+  }
   const m = (q.x - j.x) * s - (q.y - j.y) * c > 0 ? 1 : -1, r = q.r + JOUEUR + 14;
   return { x: q.x - s * r * m, y: q.y + c * r * m };
 }
 
 // Le boss va tirer, ou se laisser tomber sur quelqu'un : on ne reste pas immobile, et on se met si possible derrière une colonne
-const VISE = new Set(['plafond', 'jets', 'arc', 'arme', 'moulinet', 'tir']);
+const VISE = new Set(['plafond', 'jets', 'arc', 'arme', 'moulinet', 'tir', 'vise', 'salve']);
 
 /** Choisit la marche, et l'esquive s'il le faut. but : { x, y, min, max (distances voulues), poids, cible } */
 function seDeplacer(P, j, ia, l, but) {
@@ -448,7 +479,7 @@ function jouer(P, j, l, dt) {
     const m = P.mobs.find(m => m.id === c.cle);
     const o = { c: { ...c, bouclier: m && passeBouclier(P, m, j.x, j.y) < 1 }, d, ang, corps, l: vus, nb: (x, y, r) => ennemis.reduce((n, m) => n + (hyp(m.x - x, m.y - y) < r + m.r ? (m === P.boss ? 2 : 1) : 0), 0) };
     for (const [i, p] of j.pv.entries()) {
-      if (j.cds[i] > 0 || j.res < p.cout + s.rouladeCout || c.ami && p.id !== 'bouclier_sacre') continue;
+      if (j.silence > 0 || j.cds[i] > 0 || j.res < p.cout + s.rouladeCout || c.ami && p.id !== 'bouclier_sacre') continue;
       const quoi = POUVOIRS[p.id]?.(P, j, p, o);
       if (!quoi) continue;
       e.pw[i] = true; e.fire = false; e.aim = ang; Object.assign(e, quoi);

@@ -171,7 +171,8 @@ const EFFETS = {
 
 /**
  * de : celui qui tire (monstre ou boss) ; c : { vitesse, portee, rayon, degats… } ; avant : distance entre lui et le départ du tir.
- * plus : effet(P, j, a), sur le joueur touché, s'il n'est pas dans EFFETS ; pas(P, a, dt), pour un vol qui n'est pas droit : il fait tout, et rend vrai à la fin
+ * plus : effet(P, j, a), sur le joueur touché, s'il n'est pas dans EFFETS ; pas(P, a, dt), pour un vol qui n'est pas droit : il fait tout, et rend vrai à la fin ;
+ *   pare(P, j), quand une parade parfaite l'arrête ; fin(P, a), au bout de sa course ou sur ce qu'il touche, sauf s'il est paré
  */
 export function lancerTrait(P, k, de, ang, avant, c, mult, plus) {
   const C = Math.cos(ang), S = Math.sin(ang);
@@ -188,10 +189,14 @@ export function stepTraits(P, dt) {
     let fin = a.t <= 0 || horsMurs(a.x, a.y, ar) || dansPilier(a.x, a.y, ar);
     const de = a.de === P.boss || P.mobs.includes(a.de) ? a.de : null;      // tireur mort entre-temps : plus personne à ralentir
     // Un projectile paré se défait sur place, comme les jets de la Matriarche
-    if (!fin) for (const j of P.joueurs.values()) fin = P.parfaite(j, de, o => hyp(a.x - o.x, a.y - o.y) < a.r + j.r + (j.st.garde ? j.st.garde.largeur : 0)) || fin;
-    fin = fin || P.parer(a, a.r);
+    let pare = false;
+    if (!fin) for (const j of P.joueurs.values()) if (P.parfaite(j, de, o => hyp(a.x - o.x, a.y - o.y) < a.r + j.r + (j.st.garde ? j.st.garde.largeur : 0))) { a.pare?.(P, j); pare = true; }
+    pare = pare || !fin && P.parer(a, a.r);
+    fin = fin || pare;
     if (!fin) for (const j of P.joueurs.values()) {
-      if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= a.r + j.r || !P.blesserJoueur(j, a.degats, a.x - a.vx * 0.05, a.y - a.vy * 0.05)) continue;
+      if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= a.r + j.r) continue;
+      if (a.fin && !a.degats) { fin = !P.esquive(j) && j.inv <= 0; if (fin) break; continue; }      // il éclate au contact : c'est l'explosion qui blesse
+      if (!P.blesserJoueur(j, a.degats, a.x - a.vx * 0.05, a.y - a.vy * 0.05)) continue;
       (a.effet || EFFETS[a.k])?.(P, j, a);
       fin = true;
       break;
@@ -200,6 +205,7 @@ export function stepTraits(P, dt) {
     const q = borner(a.x, a.y, ar);
     P.ev.push({ k: 'tombe', q: a.k, x: r1(q.x), y: r1(q.y), ang: r2(a.ang) });
     P.traits.splice(i, 1);
+    if (!pare) a.fin?.(P, a);
   }
 }
 

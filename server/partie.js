@@ -7,6 +7,7 @@
 // Niveau 3 : marée, noyés et joueurs agrippés dans crypte.js, boss (l'Engloutisseuse : tentacules, encre) dans pieuvre.js.
 // Les bots alliés sont des joueurs comme les autres (j.bot) : bots.js leur fournit leurs entrées à chaque pas.
 // Niveau 4 : gladiateurs, filets et flèches dans gladiateurs.js, boss (le centaure, qui ne s'arrête jamais) dans centaure.js.
+// Niveau 5 : grimoires volants dans grimoires.js, boss (l'Archiviste, qui copie les pouvoirs des joueurs) dans archiviste.js et copies.js.
 
 import { cl, hyp, distanceLibre, areneDe, borner, horsMurs, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
@@ -15,6 +16,9 @@ import { debutMaree, stepMaree, stepNoye, stepPrises, seDegager, lacher, etreint
 import { creerPieuvre, stepPieuvre, stepEncres, touchable, pointProche, blesserTentacule, tentaculesVues, encresVues } from './pieuvre.js';
 import { stepGladiateur, stepTraits, traitsVus, gestesVus, passeBouclier, gardeDevant, gardeVisible } from './gladiateurs.js';
 import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, couperCorde } from './centaure.js';
+import { stepGrimoire, maudire } from './grimoires.js';
+import { stepSorts } from './copies.js';
+import { creerArchiviste, stepArchiviste, annoncesArchiviste, archivisteVu, sortsVus } from './archiviste.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -52,7 +56,8 @@ export class Partie {
     this.traits = [];   // projectiles du niveau 4 : filets, flèches du centaure
     this.sacs = {};     // tirages des vagues à plusieurs monstres
     this.nuages = [];   // sable soulevé par le centaure
-    this.brisees = 0;   // colonnes que le centaure a renversées (un bit chacune)
+    this.brisees = 0;   // colonnes que le centaure a renversées (un bit chacune) ; dans la bibliothèque, plan des rayonnages
+    this.sorts = [];    // niveau 5 : zones que l'Archiviste prépare ou entretient au sol
     this.boss = null;
     this.ev = [];
     this.temps = 0;
@@ -83,6 +88,7 @@ export class Partie {
       inv: 0, hurt: 0, cd: 0, cds: [], etat: enCombat ? 'mort' : 'ok', saigne: 0, relev: 0, mv: 0, lent: 0, lentK: 0.6, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0,
       boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0, cocon: null, salve: -9, debat: false,
       prise: null, encre: 0, eau: 0, eauK: 1,      // agrippé, aveuglé, niveau de l'eau (crypte)
+      silence: 0,      // temps pendant lequel il ne peut lancer aucun pouvoir (bibliothèque)
       rollCd: 0, charge: 0, chargeV: 0, chargeP: null, coup: 0, tourb: null, fracas: null,      // corps à corps (barbare)
       bouclier: null, aura: 0,      // protections reçues d'un paladin
       parade: null,      // esquive qui vient de partir : { t (temps restant pour qu'elle soit parfaite), x, y (point de départ), gain }
@@ -122,7 +128,7 @@ export class Partie {
   placer(j, i) {
     const departs = this.arene.departs, p = departs[i % departs.length];
     Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
-      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, salve: -9, rollCd: 0, bouclier: null, aura: 0 });
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, silence: 0, salve: -9, rollCd: 0, bouclier: null, aura: 0 });
     this.interrompre(j);
     j.cds = j.cds.map(() => 0);
     j.conso = new Set();
@@ -200,7 +206,7 @@ export class Partie {
     const n = Math.max(1, this.joueurs.size);
     let i = 0;
     for (const j of this.joueurs.values()) this.placer(j, i++);
-    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sacs = {}; this.boss = null; this.brisees = 0;
+    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = []; this.sacs = {}; this.boss = null; this.brisees = 0;
     debutMaree(this);
     this.attenteBoss = this.regles.delaiBoss;
     this.phase = 'entree';
@@ -261,7 +267,7 @@ export class Partie {
     j.saigne = this.regles.saignement;
     j.relev = 0;
     j.roll = 0;
-    j.lent = j.imm = j.poison = j.encre = 0;
+    j.lent = j.imm = j.poison = j.encre = j.silence = 0;
     j.cocon = j.bouclier = j.prise = null;
     this.interrompre(j);
     this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
@@ -599,7 +605,7 @@ export class Partie {
 
   lancerPouvoir(j, i, e) {
     const p = j.pv[i];
-    if (!p || j.cds[i] > 0 || j.res < p.cout || j.roll > 0 || j.charge > 0 || j.tourb || j.fracas) return;
+    if (!p || j.silence > 0 || j.cds[i] > 0 || j.res < p.cout || j.roll > 0 || j.charge > 0 || j.tourb || j.fracas) return;
     if (p.id === 'charge' && !demarrerCharge(j, j.aim, p.duree, p.vitesse)) return;      // englué : on ne peut pas charger
     const foudre = p.id === 'chaine_eclairs' ? this.viserFoudre(j, p) : null;
     if (p.id === 'chaine_eclairs' && !foudre) { this.ev.push({ k: 'rate', x: r1(j.x), y: r1(j.y), de: j.id }); return; }      // rien à portée : le pouvoir reste disponible
@@ -730,6 +736,7 @@ export class Partie {
     stepEncres(this, dt);
     stepTraits(this, dt);
     stepNuages(this, dt);
+    stepSorts(this, dt);
     if (this.phase === 'entree' || this.phase === 'boss') this.stepApparitions(dt);
     this.stepMobs(dt);
     this.stepBombes(dt);
@@ -752,7 +759,7 @@ export class Partie {
       for (const [k, b] of Object.entries(j.boosts)) {
         if (b.t > 0) { b.t -= dt; if (b.t <= 0) { delete j.boosts[k]; this.recalculer(j); } }
       }
-      j.inv -= dt; j.hurt -= dt; j.lent -= dt; j.tir -= dt; j.imm -= dt; j.repit -= dt; j.poison -= dt;
+      j.inv -= dt; j.hurt -= dt; j.lent -= dt; j.tir -= dt; j.imm -= dt; j.repit -= dt; j.poison -= dt; j.silence -= dt;
       for (let i = 0; i < j.cds.length; i++) j.cds[i] = Math.max(0, j.cds[i] - dt);
 
       if (j.etat !== 'ok') {
@@ -1038,6 +1045,7 @@ export class Partie {
     if (c.boss.id === 'matriarche') return creerMatriarche(this, c, pv);
     if (c.boss.id === 'pieuvre') return creerPieuvre(this, c, pv);
     if (c.boss.id === 'centaure') return creerCentaure(this, c, pv);
+    if (c.boss.id === 'archiviste') return creerArchiviste(this, c, pv);
     const g = this.d.episodes.monstres.gardien, CENTRE = this.arene.centre;
     this.boss = { k: 'gardien', x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
       hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult };
@@ -1052,14 +1060,14 @@ export class Partie {
     b.hp = 0; b.dead = 4; b.z = 0;
     this.ev.push({ k: 'bossdie', x: r1(b.x), y: r1(b.y) });
     for (const m of this.mobs) m.hp = 0;
-    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = [];
+    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = [];
     this.phase = 'victoire'; this.phaseT = 0;
     this.ev.push({ k: 'phase', phase: 'victoire' });
     // Les joueurs à terre se relèvent pour la suite
     for (const j of this.joueurs.values()) {
       j.profil.episode = Math.max(j.profil.episode || 1, this.episode + 1);
       if (j.etat !== 'ok') { j.etat = 'ok'; j.hp = j.st.pvMax * this.regles.pvRelever; }
-      ouvrirCocon(this, j); lacher(this, j); j.encre = 0;
+      ouvrirCocon(this, j); lacher(this, j); j.encre = j.silence = 0;
       this.surProfil(j.id, j.profil);
     }
   }
@@ -1071,6 +1079,7 @@ export class Partie {
       this.bruler(m, dt);
       if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k, me: m.melee || undefined }); this.mobs.splice(i, 1);
         if (s.nuage && this.phase !== 'victoire') this.nuage(m.x, m.y, s.nuage, mult);
+        if (s.malediction && this.phase !== 'victoire') maudire(this, m.x, m.y, s.malediction);
         if (m.bombe) m.bombe.m = null;      // tué mèche allumée : elle finit de brûler au sol
         else if (s.explosion && this.phase !== 'victoire') this.amorcer(m.x, m.y, s.explosion, s.explosion.delaiMort, mult, null, m.id);
         continue;
@@ -1082,6 +1091,7 @@ export class Partie {
       const defi = this.defiePar(m, dt);
       if (m.k === 'noye') { stepNoye(this, m, s, pas, mult, defi); continue; }
       if (s.gestes) { stepGladiateur(this, m, s, pas, mult, defi); continue; }
+      if (s.tir) { stepGrimoire(this, m, s, pas, mult, defi); continue; }
       const p = defi || this.plusProche(m.x, m.y);
       if (!p) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
@@ -1132,6 +1142,7 @@ export class Partie {
     if (b.k === 'matriarche') return stepMatriarche(this, b, dt);
     if (b.k === 'pieuvre') return stepPieuvre(this, b, dt);
     if (b.k === 'centaure') return stepCentaure(this, b, dt);
+    if (b.k === 'archiviste') return stepArchiviste(this, b, dt);
     const g = this.d.episodes.monstres.gardien;
     const lent = b.lent > 0 ? 0.6 : 1;
     let p = this.joueurs.get(b.cible);
@@ -1226,7 +1237,7 @@ export class Partie {
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res * 10) / 10, rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
-        pr: j.prise ? r2(etreinte(j)) : 0, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
+        pr: j.prise ? r2(etreinte(j)) : 0, si: j.silence > 0 ? r2(j.silence) : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
         // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre
         p: j.profil.perso || 'archer', rt: j.rollCd > 0 ? r2(j.rollCd) : 0, ch: j.charge > 0 ? r2(j.charge) : 0, cv: j.chargeV, tb: j.tourb ? 1 : 0, cg: j.boosts.criDegats ? 1 : 0,
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura
@@ -1235,9 +1246,9 @@ export class Partie {
       m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m) })),      // ra : ralenti par une parade parfaite (rythme)
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: (b.st === 'cwind' || b.k === 'centaure') && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
         vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v), vo: b.voile ? 1 : undefined, ru: b.ruade > 0 ? 1 : undefined, ga: b.garde && gardeVisible(this) ? b.garde : undefined, lx: b.corde ? { j: b.corde.j.id, p: r2(Math.max(0, b.corde.hp / b.corde.max)) } : undefined,      // centaure : direction visée, angle de la hache, vitesse, tir voilé par le sable, ruade, joueur au bout du lasso et solidité de la corde, mirmillon qui le couvre
-        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined },
+        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b) },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
-      z: this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })),      // k 'm' : météore, 's' : sol consacré (t : temps restant)
+      z: [...this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })), ...sortsVus(this)],      // k 'm' : météore, 's' : sol consacré (t : temps restant) ; mal : copié par l'Archiviste
       // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
       o: this.oeufs.map(o => ({ id: o.id, x: r1(o.x), y: r1(o.y), sx: r1(o.sx), sy: r1(o.sy), v: r2(Math.max(0, o.vol)), vt: o.volT, t: r2(o.t) })),
       p: this.jets.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })),
@@ -1246,8 +1257,8 @@ export class Partie {
       // Niveau 3 : marée (n : niveau, k : vitesse dans l'eau), tentacules, boules d'encre
       ea: this.eau ? { n: Math.round(this.eau.n * 1000) / 1000, k: this.confEpisode().maree.ralenti, st: this.eau.st } : undefined,
       te: this.tentacules.length ? tentaculesVues(this) : undefined, en: this.encres.length ? encresVues(this) : undefined,
-      // Niveau 4 : projectiles en vol (tr), zones annoncées au sol par les gladiateurs et le centaure (an), nuage de sable (nu)
-      ...traitsVus(this, annoncesCentaure(this)),
+      // Niveaux 4 et 5 : projectiles en vol (tr), zones annoncées au sol par les gladiateurs et le boss (an), nuage de sable (nu)
+      ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this)]),
     };
   }
 

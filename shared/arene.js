@@ -21,6 +21,20 @@ const C = { x0: A.x0, y0: 0, x1: A.x1, y1: 560 };
 // Le niveau 4 est ovale : « ovale » (centre et demi-axes) remplace alors les murs droits, qui n'en sont plus que le cadre.
 const O = { x: 480, y: 280, a: 432, b: 330 };
 const surOvale = (deg, marge) => { const t = deg * Math.PI / 180; return { x: Math.round(O.x + Math.cos(t) * (O.a - marge)), y: Math.round(O.y + Math.sin(t) * (O.b - marge)), t }; };
+// Niveau 5 : les rayonnages de la bibliothèque glissent d'un plan au suivant pendant le combat. Un rayonnage = [x, y, direction en
+// degrés] ; pour les collisions, c'est une rangée de ronds serrés, sur laquelle on glisse comme sur un mur.
+export const RAYONNAGE = { longueur: 132, epaisseur: 36, ronds: 5 };
+const PLANS = [
+  [[262, 170, 90], [698, 170, 90], [322, 440, 0], [638, 440, 0]],
+  [[300, 178, 45], [660, 178, -45], [300, 402, -45], [660, 402, 45]],
+  [[480, 118, 0], [738, 290, 90], [480, 462, 0], [222, 290, 90]],
+  [[330, 150, -40], [630, 150, 40], [330, 430, 40], [630, 430, -40]],
+].map(plan => plan.map(([x, y, deg]) => ({ x, y, a: deg * Math.PI / 180 })));
+const rondsDe = ({ x, y, a }) => Array.from({ length: RAYONNAGE.ronds }, (_, i) => {
+  const r = RAYONNAGE.epaisseur / 2, k = (i / (RAYONNAGE.ronds - 1) - 0.5) * (RAYONNAGE.longueur - 2 * r);
+  return { x: x + Math.cos(a) * k, y: y + Math.sin(a) * k, r };
+});
+const B = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
 export const ARENES = {
   arene_ep1: { id: 'arene_ep1', murs: A, piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
   nid: {
@@ -48,15 +62,28 @@ export const ARENES = {
     // Grilles du podium (t : angle sur l'ovale). La première, au nord, est la grande porte par où entre le centaure
     portes: [-90, -142, -38, 180, 0].map(deg => surOvale(deg, 24)),
   },
+  bibliotheque: {
+    id: 'bibliotheque', murs: B, centre: { x: 480, y: 270 },
+    departs: [{ x: 455, y: 545 }, { x: 505, y: 545 }, { x: 410, y: 555 }, { x: 550, y: 555 }],
+    plans: PLANS, plan: 0, rayons: PLANS[0], piliers: PLANS[0].flatMap(rondsDe),
+    // Trous des murs de livres, d'où s'envolent les grimoires
+    portes: [{ x: 170, y: B.y0 + 14 }, { x: 480, y: B.y0 + 14 }, { x: 790, y: B.y0 + 14 }, { x: B.x0 + 14, y: 90 }, { x: B.x0 + 14, y: 420 }, { x: B.x1 - 14, y: 90 }, { x: B.x1 - 14, y: 420 }],
+  },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
 const entamees = new Map();
-/** L'arène de cet identifiant. brisees : colonnes renversées pendant la partie, un bit chacune (-1 : toutes) ; elles ne gênent plus personne */
+/**
+ * L'arène de cet identifiant. brisees : colonnes renversées pendant la partie, un bit chacune (-1 : toutes) ; elles ne gênent plus
+ * personne. Dans la bibliothèque, c'est le numéro du plan des rayonnages.
+ */
 export function areneDe(id, brisees = 0) {
   const ar = ARENES[id] || ARENES.arene_ep1;
   if (!brisees) return ar;
   const cle = ar.id + brisees;
-  if (!entamees.has(cle)) entamees.set(cle, { ...ar, piliers: ar.piliers.filter((_, i) => !(brisees >> i & 1)) });
+  if (!entamees.has(cle)) {
+    const plan = ar.plans && ar.plans[brisees % ar.plans.length];
+    entamees.set(cle, plan ? { ...ar, plan: brisees % ar.plans.length, rayons: plan, piliers: plan.flatMap(rondsDe) } : { ...ar, piliers: ar.piliers.filter((_, i) => !(brisees >> i & 1)) });
+  }
   return entamees.get(cle);
 }
 
