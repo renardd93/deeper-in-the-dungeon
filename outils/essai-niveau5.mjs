@@ -1,7 +1,7 @@
 // Visite guidée du niveau 5 dans un navigateur headless : la bibliothèque, les grimoires, puis chaque attaque de l'Archiviste et chacun
 // des seize pouvoirs copiés, avec une capture par étape (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO, ETAPES (ex. « 05,06 »),
-// PARTIES (« abcde » par défaut ; a : salle et grimoires, b : boss et ses propres attaques, c : pouvoirs copiés, d : rangement, phase 2 et fin, e : ses illusions — on peut les lancer en parallèle).
+// PARTIES (« abcdef » par défaut ; a : salle et grimoires, b : boss et ses propres attaques, c : pouvoirs copiés, d : rangement, phase 2 et fin, e : ses illusions, f : vol d'un pouvoir et dernier chapitre — on peut les lancer en parallèle).
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
@@ -19,7 +19,7 @@ p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message); });
 let factice = false;      // allié ajouté côté serveur seulement : le salon ne lui a pas donné de couleur
 p.on('console', m => { if (factice && m.text().includes("'color' parameter")) return; if (m.type() === 'error' || m.type() === 'warn') { erreurs++; console.log(m.type(), m.text()); } });
 const pause = ms => new Promise(r => setTimeout(r, ms));
-const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcde').includes(l);
+const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcdef').includes(l);
 const photo = async nom => { if (voulues && !voulues.includes(nom.slice(0, 2))) return; await p.screenshot({ path: `${DOSSIER}/n5_${nom}.png` }); console.log('capture', nom); };
 const quand = async (f, max = 9000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > max) throw new Error('attente trop longue : ' + f); await pause(3); } };
 
@@ -72,6 +72,16 @@ if (partie('e')) {
   const l = () => P.mobs.filter(m => m.illusion); console.log('vrai', Math.round(b.x), Math.round(b.y), 'illusions', l().map(m => [Math.round(m.x), Math.round(m.y), m.livre[0].p].join(' ')).join(' | '));
   for (let i = 0; i < 4; i++) { await quand(() => l().some(m => m.st === 'incante')); await pause(420); await photo(`74_sort${i}`); await quand(() => !l().some(m => m.st === 'incante')); await pause(120); await photo(`75_part${i}`); }
   const m = l()[0]; Object.assign(j, { x: m.x, y: Math.min(m.y + 75, 560) }); await pause(300); await photo('76_devant'); m.hp = 0; await pause(140); await photo('77_effacee'); await pause(250); await photo('78_encre'); await pause(330); await photo('79_eclat'); await pause(400); await photo('80_reste');
+}
+if (partie('f')) {
+  await quand(() => b.st !== 'entree'); libre(480, 420, 480, 240); b.furie = 1; b.chapitre = 9; b.mirageCd = 1e9; b.livre = [];
+  for (const id of j.pv.map(v => v.id)) b.livre.push({ p: id, de: j.id, v: j.pv.find(v => v.id === id) });
+  Object.assign(b, { volCd: 0, tm: 0.01 }); await quand(() => b.st === 'lecture'); await pause(900); await photo('81_va_voler'); await quand(() => j.vole); await pause(130); await photo('82_vole'); await pause(700); await photo('83_case_volee');
+  P.sorts = []; P.traits = []; libre(480, 420, 480, 240); b.volCd = 1e9; j.vole.t = 0; await pause(150); await photo('84_rendu');
+  for (const [perso, p] of [['mage', 'meteore'], ['barbare', 'charge'], ['mage', 'nova_de_givre'], ['paladin', 'marteau_de_lumiere']]) b.livre.push({ p, de: j.id, v: { id: p, ...P.d.pouvoirs.pouvoirs[p], perso } });
+  P.sorts = []; P.traits = []; b.fin = 0; b.hp = b.max * 0.19; Object.assign(b, { st: 'rec', tm: 9 }); await quand(() => b.st === 'dechire'); await pause(350); await photo('85_dechire'); await pause(700); await photo('86_dechire');
+  for (let i = 0; i < 6; i++) { await pause(i ? 1300 : 900); if (b.st !== 'epuise') await photo('87_rafale' + i); }
+  await quand(() => b.st === 'epuise', 30000); Object.assign(j, { x: b.x + 70, y: b.y + (b.y > 300 ? -80 : 80) }); await pause(200); await photo('88_epuise'); await pause(1200); await photo('89_epuise'); await quand(() => b.st !== 'epuise'); await pause(500); await photo('90_reprend');
 }
 if (partie('d')) {
   await quand(() => b.st !== 'entree'); libre(480, 420, 480, 250); b.chapitre = 0; b.hp = b.max * 0.74; Object.assign(b, { st: 'rec', tm: 9 }); await quand(() => b.st === 'range'); await pause(900); await photo('50_range'); await quand(() => b.st !== 'range'); await pause(230); await photo('51_glisse'); await pause(500); await photo('52_plan2');

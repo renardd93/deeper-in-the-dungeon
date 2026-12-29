@@ -188,7 +188,7 @@ test('phase 2 : il lit tout ce qui lui manque, puis enchaîne deux pouvoirs copi
   b.hp = b.max * G.furie.seuil - 1; b.st = 'rec'; b.tm = 1; P.step(DT);
   assert.equal(b.st, 'cri'); assert.equal(evs(P, 'furie').length, 1); assert.equal(b.livre.length, Math.min(G.pages, j.pv.length)); assert.ok(P.mobs.length >= EP.boss.renforts.furie.entree);
   P.mobs = []; jusqua(P, () => b.st === 'flotte'); b.livre = ['volee', 'fleche_percante'].map(p => ({ p, de: 'j0', v: { ...d.pouvoirs.pouvoirs[p], id: p } })); P.ev.length = 0; j.hp = j.st.pvMax = 9999;
-  Object.assign(j, { x: 480, y: 400 }); Object.assign(b, { x: 480, y: 200, repliCd: 99 }); action(P, 'copie');
+  Object.assign(j, { x: 480, y: 400 }); Object.assign(b, { x: 480, y: 200, repliCd: 99, volCd: 99 }); action(P, 'copie');
   jusqua(P, () => { j.x = 480; j.y = b.y + 200; return evs(P, 'copie').length === 2 || b.st === 'rec'; }); assert.equal(evs(P, 'copie').length, 2); assert.notEqual(evs(P, 'copie')[0].p, evs(P, 'copie')[1].p);
 });
 
@@ -295,4 +295,59 @@ test('charge copiée : si sa cible file au moment où la direction se verrouille
   }
   // Même dévié de son but, il finit sa course
   const { P, j, b } = salle(); copier(P, 'charge'); jusqua(P, () => b.st === 'charge'); b.face += 1.2; j.hp = 1e6; jusqua(P, () => b.st !== 'charge', {}, 90);
+});
+
+// ---------- vol, enchaînements et dernier chapitre ----------
+const pages = (l, de = 'j0') => l.map(p => ({ p, de, v: { ...d.pouvoirs.pouvoirs[p], id: p } }));
+/** Phase 2, hors de portée des autres mécanismes : ni illusions, ni repli, ni vol, sauf demande */
+function phase2(o = {}, ids = ['volee', 'meteore'], plus = {}) {
+  const s = salle({ alea: hasard(7), ...o }); s.P.boss.furie = 1;
+  Object.assign(s.b, { chapitre: 9, livre: pages(ids), mirageCd: 1e9, volCd: 1e9, repliCd: 1e9, ...plus }); return s;
+}
+
+test('vol : en phase 2, la lecture prend le pouvoir au joueur, qui ne peut plus le lancer avant qu\'il revienne', () => {
+  const { P, j, b } = phase2({}, [], { volCd: 0, tm: 0.001 }); P.step(DT); assert.equal(b.st, 'lecture'); assert.ok(Math.abs(b.td - G.vol.lecture) < 1e-9);
+  jusqua(P, () => j.vole); const id = j.vole.p, i = j.pv.findIndex(p => p.id === id); assert.ok(i >= 0); assert.equal(b.livre[0].p, id); assert.equal(b.page.p, id, 'il le lance aussitôt'); assert.equal(evs(P, 'vole')[0].p, id);
+  assert.deepEqual(P.instantane().j[0].vo.slice(0, 1), [id]); Object.assign(b, { st: 'rec', tm: 99 }); P.sorts = []; P.traits = []; j.cds.fill(0); j.res = 99;
+  const essai = { pw: j.pv.map((_, k) => k === i) }; agir(P, 3, essai); assert.equal(j.cds[i], 0, 'il ne part pas'); assert.ok(b.volCd > 0);
+  jusqua(P, () => !j.vole, {}, (G.vol.duree + 1) / DT); assert.equal(evs(P, 'rendu').length, 1); j.res = 99; agir(P, 4, essai); assert.ok(j.cds[i] > 0, 'il peut de nouveau le lancer');
+});
+
+test('vol : une parade parfaite sur le pouvoir volé le rend, un rayonnage casse le fil, un seul vol à la fois par joueur', () => {
+  const { P, j, b } = phase2({}, [], { volCd: 0, tm: 0.001 }); jusqua(P, () => j.vole); const page = b.livre[0];
+  Object.assign(b, { st: 'rec', tm: 99 }); P.sorts = []; P.traits = []; Object.assign(j, { parade: { x: 0, y: 0, t: 1, gain: false }, inv: 0 }); poser(P, { q: page.p, x: 0, y: 0, l: 40, t: 0.001, degats: 5, page }); agir(P, 2); assert.equal(j.vole, null); assert.ok(!b.livre.includes(page));
+  const s = phase2({}, [], { volCd: 0, tm: 0.001 }); s.j.vole = { p: 'volee', t: 99, d: 99 }; agir(s.P, 2); assert.notEqual(s.b.st, 'lecture');
+  const c = phase2({}, [], { volCd: 0, tm: 0.001 }); c.P.step(DT); assert.equal(c.b.st, 'lecture'); Object.assign(c.j, { x: 100, y: 560 }); Object.assign(c.b, { x: 860, y: 20 }); jusqua(c.P, () => c.b.st === 'rate'); assert.equal(c.j.vole, null); assert.ok(Math.abs(c.b.td - G.vol.rate) < 1e-9);
+  const m = phase2({}, ['volee'], { volCd: 0, tm: 0.001 }); m.P.ajouterMob('illusion', 100, 100); Object.assign(m.P.mobs[0], { illusion: true, st: 'rec', tm: 99, livre: m.b.livre, cible: 'j0', cri: 0 }); agir(m.P, 2); assert.notEqual(m.b.st, 'lecture', 'le fil désignerait le vrai');
+});
+
+test('enchaînements : le second pouvoir va avec le premier, et vise un joueur ralenti ou réduit au silence', () => {
+  for (const [premier, livre, suite] of [['nova_de_givre', ['nova_de_givre', 'cri_de_guerre', 'meteore'], 'meteore'], ['meteore', ['meteore', 'cri_de_guerre', 'volee'], 'volee'], ['volee', ['volee', 'cri_de_guerre', 'charge'], 'charge']]) for (let g = 0; g < 4; g++) {
+    const { P, j, b } = phase2({ alea: hasard(40 + g) }, livre); Object.assign(b, { st: 'entre', tm: 0.001, page: b.livre[0], suite: premier, copies: 1 }); jusqua(P, () => { j.hp = j.st.pvMax; return b.st === 'incante'; }); assert.equal(b.page.p, suite, premier);
+  }
+  // Ses propres attaques en appellent un aussi, sauf un silence qui n'a pris personne
+  const { P, j, b } = phase2(); action(P, 'ratures'); assert.equal(b.copies, G.furie.copies); jusqua(P, () => { j.hp = j.st.pvMax; return b.st === 'incante'; }); assert.equal(b.page.p, 'volee');
+  const s = phase2(); Object.assign(s.b, { st: 'entre', tm: 0.001, suite: 'silence', copies: 1 }); agir(s.P, 1); assert.equal(s.b.st, 'rec');
+  const q = phase2({ n: 3 }); q.P.joueurs.get('j2').lent = 5; q.b.cible = 'j0'; Object.assign(q.b, { st: 'entre', tm: 0.001, suite: 'nova_de_givre', copies: 1 }); agir(q.P, 1); assert.equal(q.b.cible, 'j2');
+});
+
+test('dernier chapitre : à 20 % de vie il lance toutes ses pages, de plus en plus vite, puis reste épuisé et plus fragile', () => {
+  for (const n of [1, 3]) {
+    const ids = ['volee', 'meteore', 'fleche_percante', 'cri_de_guerre', 'pluie_de_fleches', 'boule_de_feu'], { P, b } = phase2({ n }, ids), tenir = () => { for (const j of P.joueurs.values()) j.hp = j.st.pvMax; };
+    const m = P.ajouterMob('illusion', 100, 100); Object.assign(m, { illusion: true, st: 'rec', tm: 99, livre: [b.livre[0]], cible: 'j0', cri: 0 });
+    P.joueurs.get('j0').vole = { p: 'volee', t: 99, d: 99 }; b.hp = b.max * G.dernier.seuil - 1; Object.assign(b, { st: 'rec', tm: 9 }); P.step(DT); assert.equal(b.st, 'dechire'); assert.ok(!P.mobs.some(o => o.illusion)); assert.equal(P.instantane().b.rf, 1);
+    P.ev.length = 0; const pauses = [], lances = []; let feuilles = 0; jusqua(P, () => { tenir(); if (b.st === 'incante' && b.tm === b.td) { lances.push(b.page.p); assert.ok(b.td >= G.dernier.minimum - 1e-9); } if (b.st === 'entre' && b.tm === b.td) pauses.push(b.td); feuilles += P.sorts.filter(z => z.q === 'pages' && z.t === z.td).length; return b.st === 'epuise'; }, {}, 2400);
+    assert.equal(lances.length, G.dernier.lancers + G.dernier.parJoueurEnPlus * (n - 1)); assert.deepEqual([...new Set(lances)].sort(), [...ids].sort(), 'toutes y passent'); assert.ok(pauses[0] > pauses.at(-1) * 1.4, 'de plus en plus vite');
+    assert.equal(b.livre.length, G.dernier.reprend); assert.equal(P.joueurs.get('j0').vole, null, 'les pouvoirs volés reviennent'); if (n === 1) assert.equal(evs(P, 'epuise').length, 1); else assert.ok(feuilles > 0, 'des feuilles tombent sur les autres');
+    b.criArmure = 0; const hp = b.hp; b.hp -= 10; assert.ok(Math.abs(hp - b.hp - 10 * G.dernier.faiblesse) < 1e-6);
+    P.sorts = []; P.traits = []; jusqua(P, () => { tenir(); return b.st !== 'epuise'; }, {}, (G.dernier.epuise + 0.5) / DT); b.hp = 5000; b.max = 1e6; agir(P, 200); assert.equal(b.rafale, null, 'une seule fois');
+  }
+});
+
+test('dernier chapitre : une page arrachée avant son tour ne part plus, et rien ne l\'arrête en route', () => {
+  const { P, j, b } = phase2({}, ['volee', 'meteore']); b.hp = b.max * 0.1; Object.assign(b, { st: 'rec', tm: 9 }); P.step(DT); assert.equal(b.st, 'dechire'); const page = b.livre[1];
+  Object.assign(j, { parade: { x: 0, y: 0, t: 1, gain: false }, inv: 0 }); poser(P, { q: page.p, x: 0, y: 0, l: 40, t: 0.001, degats: 5, page }); agir(P, 2); assert.ok(!b.livre.includes(page));
+  const vus = []; jusqua(P, () => { j.hp = j.st.pvMax; if (b.st === 'incante') vus.push(b.page.p); return b.st === 'epuise'; }, {}, 2400); assert.deepEqual([...new Set(vus)], ['volee']); assert.equal(b.livre.length, 1);
+  // Bouclier brisé, charge dans un mur, foudre arrêtée : il reprend sa rafale ensuite
+  const s = phase2({}, ['bouclier_sacre', 'charge', 'chaine_eclairs', 'tourbillon', 'nova_de_givre']); s.b.hp = s.b.max * 0.1; Object.assign(s.b, { st: 'rec', tm: 9 }); jusqua(s.P, () => { s.j.hp = s.j.st.pvMax; if (s.b.bouclier) s.b.bouclier.pv = 0; return s.b.st === 'epuise'; }, {}, 3600);
 });

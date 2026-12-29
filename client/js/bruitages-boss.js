@@ -411,6 +411,12 @@ const archiviste = {
   archiviste_mirage: s(BO, 1, al => couches(1.9, ...[1, 0.88, 1.13].map((clair, i) => [chuchote(al, 1.3, { rythme: 6 + i, clair, force: courbe([0, 0], [0.5, 1], [1.3, 0]) }), i * 0.16, 0.8]), ...[[659.3, 0], [664, 0.12], [622.3, 0.34], [627, 0.46]].map(([hz, t]) => [verre(al, hz, 0.4), t, 0.3])), FORT),
   illusion_dechiree: s(BO, 3, al => couches(0.6, [dechire(al, 0.28), 0, 1], [feuilles(al, 0.45, 14), 0.08, 0.6])),
   illusion_eclate: s(BO, 2, al => couches(0.8, [glaire(al, 0.45, 14, [220, 1300]), 0, 1], [coup(al, { de: 210, a: 85, tenue: 0.05, claque: 0.8, clair: 1900 }), 0, 0.8], [souffle(al, { duree: 0.4, hz: courbe([0, 1800], [0.4, 420]), q: 0.9, forme: chute(0.005, 0.1) }), 0, 0.6])),
+  // Pouvoir volé : trois notes de verre qui descendent et une page qu'on arrache ; rendu : les mêmes, qui remontent
+  pouvoir_vole: s(BO, 1, al => couches(1.2, [plume(al, 0.3, 3), 0, 0.7], ...[1174.7, 830.6, 587.3].map((hz, i) => [verre(al, hz, 0.4), 0.05 + i * 0.13, 0.4]), [dechire(al, 0.3), 0.36, 0.8]), FORT),
+  pouvoir_rendu: s(BO, 1, al => couches(1, [page(al, 0.28), 0, 0.8], ...[587.3, 830.6, 1174.7].map((hz, i) => [verre(al, hz, 0.4), 0.08 + i * 0.1, 0.42])), FORT),
+  // Dernier chapitre : il déchire son livre en deux fois, les pages s'envolent et tout chuchote ; puis le livre tombe, et il n'a plus de souffle
+  archiviste_dechire: s(BO, 1, al => couches(2.3, [dechire(al, 0.6), 0, 1], [dechire(al, 0.9, [170, 760]), 0.5, 1], [feuilles(al, 1.7, 120, { quand: k => Math.pow(k, 0.7) }), 0.45, 0.8], [chuchote(al, 1.7, { rythme: 9, force: courbe([0, 0], [1.3, 1], [1.7, 0]) }), 0.4, 0.9]), FORT),
+  archiviste_epuise: s(BO, 1, al => couches(1.9, [chuchote(al, 1.3, { rythme: 2.6, clair: 0.82, force: chute(0.05, 0.5) }), 0, 1], [livre(al, 1.8), 0.32, 1], [feuilles(al, 1.3, 30, { quand: () => Math.sqrt(al()) }), 0.35, 0.6]), FORT),
   pages_coupent: s(BO, 2, al => couches(0.6, [feuilles(al, 0.5, 34, { hz: [2200, 6200], quand: () => Math.pow(al(), 1.8) }), 0, 1], [epee(al, 1700, 0.06), 0, 0.2], [coup(al, { de: 230, a: 90, tenue: 0.04, claque: 0.8 }), 0, 0.5])),
   // Les rayonnages changent de place
   archiviste_ordonne: s(BO, 1, al => couches(1.3, [livre(al, 1.3), 0, 1], [livre(al, 1.3), 0.34, 1], [chuchote(al, 0.9, { rythme: 5, clair: 0.85 }), 0.35, 0.8])),

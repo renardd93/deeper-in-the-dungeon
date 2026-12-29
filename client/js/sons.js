@@ -37,7 +37,7 @@ export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup',
  */
 export const PERSONNAGES = {
   spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
-  soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'],
+  soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'], rendu: ['id'],
 };
 export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
 // Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
@@ -142,6 +142,10 @@ export const EVENEMENTS = {
   eclair: (e, S) => S.jouer('chaine_eclairs', { x: e.pts.at(-1)[0], y: e.pts.at(-1)[1], ...COPIE }),
   arrache: (e, S) => S.la('page_arrachee', { varie: 0 }),
   muet: (e, S) => S.la('silence_tombe', { ecart: 0.3, vol: 0.7 }),
+  vole: (e, S) => S.la('pouvoir_vole', { varie: 0 }),
+  rendu: (e, S) => S.la('pouvoir_rendu', { varie: 0 }),
+  dechire: (e, S) => S.la('archiviste_dechire', { varie: 0 }),
+  epuise: (e, S) => S.la('archiviste_epuise', { varie: 0 }),
   repli: (e, S) => S.la('archiviste_repli'),
   // Quand il revient au milieu de ses illusions (i), un seul son pour tous, au centre de la salle : l'oreille ne doit pas dire où est le vrai
   retour: (e, S) => S.la(e.i ? '' : 'archiviste_retour'),

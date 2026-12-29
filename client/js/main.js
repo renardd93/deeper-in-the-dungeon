@@ -341,7 +341,7 @@ function echantillonner() {
     // Charge du barbare : prédite comme la roulade, sinon elle partirait avec un temps de retard
     etat.cdCharge -= DT;
     const iC = etat.perso.pv.indexOf('charge'), pc = POUVOIRS.charge;
-    if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co && !(p.si > 0)) { e.charge = pc; etat.cdCharge = 0.6; }
+    if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co && !(p.si > 0) && p.vo?.[0] !== 'charge') { e.charge = pc; etat.cdCharge = 0.6; }
     const x0 = p.x, y0 = p.y; p.evRoll = 0;
     predire(p, e, srv.ar, srv.ca);
     if (p.evRoll && etat.stats.teleport) rendu.teleport(x0, y0, p.x, p.y);
@@ -496,7 +496,7 @@ function majHud(E, s) {
     const rouladeEl = box.querySelector('.roulade');
     if (rouladeEl) rouladeEl.querySelector('.cd').style.height = Math.min(100, Math.max(0, (etat.pred?.rollCd || 0) / recharge * 100)) + '%';
     box.classList.toggle('muet', me?.si > 0 && me.e === 'ok');
-    [...box.querySelectorAll('.slot:not(.roulade)')].forEach((d, i) => { if (me?.si > 0) d.dataset.muet = Math.ceil(me.si); const c = P.cd[i] || 0, tot = P.pvc[i] || 1; d.querySelector('.cd').style.height = (c / tot * 100) + '%'; });
+    [...box.querySelectorAll('.slot:not(.roulade)')].forEach((d, i) => { if (me?.si > 0) d.dataset.muet = Math.ceil(me.si); const vole = !!me?.vo && me.vo[0] === P.pv[i]; d.classList.toggle('vole', vole); if (vole) d.dataset.vole = Math.ceil(me.vo[1]); const c = P.cd[i] || 0, tot = P.pvc[i] || 1; d.querySelector('.cd').style.height = (c / tot * 100) + '%'; });
     const inv = $('inventaire'), cleI = JSON.stringify(P.inv);
     if (inv.dataset.cle !== cleI) {
       inv.dataset.cle = cleI; inv.innerHTML = '';
@@ -532,6 +532,7 @@ function majHud(E, s) {
   let txt = '', cls = '';
   if (s.ph === 'entree' || s.ph === 'boss' && s.pt < 1) { txt = `Épisode ${s.ep}\n${ep.nom}`; cls = 'grand'; }
   if (s.ph === 'boss' && s.b?.st === 'cri') { txt = (furie ? 'FURIE\n' : '') + (ep.boss.furie || ''); cls = 'grand rouge' + (furie ? ' furie' : ''); }
+  if (s.ph === 'boss' && s.b?.st === 'dechire') { txt = 'Dernier chapitre !'; cls = 'grand rouge'; }
   if (s.ph === 'victoire') { txt = ep.boss.victoire; cls = 'grand'; }
   if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }
   if (b.textContent !== txt) b.textContent = txt;
@@ -555,8 +556,11 @@ function majHud(E, s) {
     else if (agrippe) aide = `${nomDe(agrippe.id)} est agrippé ! Frappe ce qui le tient.`;
     else if (s.b?.ga && !(s.b.d > 0)) aide = 'Un mirmillon couvre le centaure de son bouclier ! Passe de l\'autre côté.';
     else if (s.ea?.st === 'monte') aide = 'L\'eau monte ! Rejoins un îlot éclairé.';
-    else if (s.b?.lu === etat.moi && s.b.lu) aide = 'L\'Archiviste te lit ! Passe derrière un rayonnage pour casser le fil.';
+    else if (s.b?.lu === etat.moi && s.b.lu) aide = s.b.fu ? 'Il va te voler un pouvoir ! Passe derrière un rayonnage pour casser le fil.' : 'L\'Archiviste te lit ! Passe derrière un rayonnage pour casser le fil.';
     else if (me.si > 0) aide = 'Réduit au silence ! Plus de pouvoirs, mais tu peux attaquer et esquiver.';
+    else if (me.vo && me.vo[2] - me.vo[1] < 5) aide = `${POUVOIRS[me.vo[0]].nom} : pouvoir volé ! Une parade parfaite quand il le lance te le rend.`;
+    else if (s.b?.st === 'epuise') aide = 'Il est épuisé ! C\'est le moment de l\'achever.';
+    else if (s.b?.rf && !(s.b.d > 0)) aide = 'Il lance toutes ses pages ! Tiens bon : au bout, il sera épuisé.';
     else if (s.m.some(m => m.k === 'illusion')) aide = 'Lequel est le vrai Vélin ? Lui seul a une ombre.';
     else if (s.b?.bo && !(s.b.d > 0)) aide = 'Brise son bouclier avant qu\'il n\'éclate !';
     else if (s.b?.k === 'archiviste' && ['range', 'cri'].includes(s.b.st)) aide = 'Les rayonnages vont bouger ! Écarte-toi des emplacements marqués.';

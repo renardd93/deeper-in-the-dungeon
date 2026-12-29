@@ -155,7 +155,7 @@ function dangers(P) {
     if (b.ruade > 0) zone('b ruade', b.ruade, b.ruade, g.ruade.degats * b.mult + 8, secteur(b.x, b.y, b.face + Math.PI, g.ruade.rayon, g.ruade.angle));
   } else if (b.k === 'archiviste') {
     if (b.st === 'flotte') approche();
-    else if (b.st === 'lecture') zone('b lecture', b.tm, b.tm, 15, enVue(b, g.lecture.portee), { pour: b.lu });
+    else if (b.st === 'lecture') zone('b lecture', b.tm, b.tm, b.furie ? 30 : 15, enVue(b, g.lecture.portee), { pour: b.lu });
     else if (b.st === 'chut') zone('b chut', b.tm, b.tm, 18, cercle(b.tx, b.ty, g.silence.rayon));
     else if (b.st === 'range' || b.st === 'cri') for (const [i, z] of futurs(P).entries()) zone('b range' + i, b.tm, b.tm, g.rangement.degats, forme(z));
     else copie('b', b, g);
@@ -439,7 +439,7 @@ function consommable(P, j) {
 // ---------- décision ----------
 // Distances de combat au corps à corps. Contre un boss, il reste au bord de sa portée, et recule encore quand il n'a plus de quoi
 // esquiver, sauf si le boss récupère
-const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate']);
+const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise']);
 function auContact(P, j, c) {
   const s = j.st, bout = c.r + s.portee;
   if (!c.boss) return [c.r + 14, c.r + s.portee * 0.72];
@@ -491,7 +491,7 @@ function jouer(P, j, l, dt) {
     const m = P.mobs.find(m => m.id === c.cle);
     const o = { c: { ...c, bouclier: m && passeBouclier(P, m, j.x, j.y) < 1 }, d, ang, corps, l: vus, nb: (x, y, r) => ennemis.reduce((n, m) => n + (hyp(m.x - x, m.y - y) < r + m.r ? (m === P.boss ? 2 : 1) : 0), 0) };
     for (const [i, p] of j.pv.entries()) {
-      if (j.silence > 0 || j.cds[i] > 0 || j.res < p.cout + s.rouladeCout || c.ami && p.id !== 'bouclier_sacre') continue;
+      if (j.silence > 0 || j.vole?.p === p.id || j.cds[i] > 0 || j.res < p.cout + s.rouladeCout || c.ami && p.id !== 'bouclier_sacre') continue;
       const quoi = POUVOIRS[p.id]?.(P, j, p, o);
       if (!quoi) continue;
       e.pw[i] = true; e.fire = false; e.aim = ang; Object.assign(e, quoi);

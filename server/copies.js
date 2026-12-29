@@ -27,13 +27,20 @@ export const force = b => b.mult * (b.cri > 0 ? 1 + b.criForce : 1);
 // ---------- pages du livre ----------
 /** Ce que ses propres attaques abîment au passage : ses grimoires, pas ses illusions (seuls les joueurs les effacent) */
 export const livres = P => P.mobs.filter(m => m.k !== 'illusion');
-/** Une parade parfaite de j arrache cette page ; celui à qui elle était retrouve aussitôt son pouvoir, et les illusions qui la tenaient s'effacent */
+/** Rend à j le pouvoir que l'Archiviste lui a volé */
+export function rendre(P, j) {
+  if (!j.vole) return;
+  P.ev.push({ k: 'rendu', x: r1(j.x), y: r1(j.y), id: j.id, p: j.vole.p });
+  j.vole = null;
+}
+/** Une parade parfaite de j arrache cette page ; celui à qui elle était retrouve aussitôt son pouvoir, même volé, et les illusions qui la tenaient s'effacent */
 function arracher(P, page, j) {
   const b = P.boss, i = page && b && b.livre ? b.livre.indexOf(page) : -1;
   if (i < 0) return;
   b.livre.splice(i, 1);
   const o = P.joueurs.get(page.de), k = o ? o.pv.findIndex(p => p.id === page.p) : -1;
   if (k >= 0) o.cds[k] = 0;
+  for (const a of P.joueurs.values()) if (a.vole?.p === page.p) rendre(P, a);
   for (const m of P.mobs) if (m.k === 'illusion' && m.livre[0] === page) m.efface = true;
   P.ev.push({ k: 'arrache', x: r1(b.x), y: r1(b.y), id: j.id, p: page.p });
 }
@@ -169,7 +176,7 @@ export const COPIES = {
   tourbillon: {
     proche: c => c.proche,
     annonce: (P, b, c, v) => autour(b, v.rayon * c.rayon),
-    jeter(P, b, c, page) { b.moulin = { page, l: page.v.rayon * c.rayon, c }; etat(b, 'tourne', page.v.duree * c.duree); return true; },
+    jeter(P, b, c, page) { b.moulin = { page, l: page.v.rayon * c.rayon, c }; etat(b, 'tourne', page.v.duree * c.duree * (b.rafale ? 0.5 : 1)); return true; },      // plus court dans son dernier chapitre : d'autres pages attendent
   },
   charge: {
     vue: true,

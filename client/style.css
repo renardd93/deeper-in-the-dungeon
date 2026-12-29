@@ -88,6 +88,7 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .slot.roulade { border-color: #4a4a6a; }
 .slot.vide { opacity: .35; }
 /* Réduit au silence : cases barrées, avec le temps qui reste */
+#pouvoirs .slot.vole { border-color: #ff3058; } #pouvoirs .slot.vole::before { content: attr(data-vole); position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: 19px; font-weight: bold; color: #ffd0d8; text-shadow: 0 0 6px #000; background: repeating-linear-gradient(45deg, #2c0610e6 0 9px, #4a0c1ce6 9px 13px); }
 #pouvoirs.muet .slot:not(.vide):not(.roulade) { border-color: #9050ff; } #pouvoirs.muet .slot:not(.vide):not(.roulade)::after { content: attr(data-muet); position: absolute; inset: 0; display: grid; place-items: center; font-size: 19px; font-weight: bold; color: #e2ccff; text-shadow: 0 0 6px #000; background: linear-gradient(135deg, #1a0c2ce0 47%, #9050ff 47%, #9050ff 53%, #1a0c2ce0 53%); }
 .slot.cons { width: 46px; height: 46px; border-color: #3a5a3a; }
 #allies { position: absolute; left: 20px; top: 20px; display: grid; gap: 8px; width: 200px; }

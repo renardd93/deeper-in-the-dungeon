@@ -40,7 +40,7 @@
     "archiviste": {
       "archiviste_eveil": 1, "archiviste_lit": 0.8, "archiviste_murmure": 0.6, "page_copiee": 0.95, "fil_coupe": 0.8, "page_arrachee": 1.1,
       "archiviste_incante": 0.75, "archiviste_vise": 0.55, "plume_lancee": 0.6, "plume_plante": 0.5, "rature": 0.85, "archiviste_chut": 1,
-      "silence_tombe": 0.95, "archiviste_repli": 0.75, "archiviste_retour": 0.75, "pages_coupent": 0.8, "archiviste_mirage": 0.95, "illusion_dechiree": 0.8, "illusion_eclate": 0.85, "archiviste_ordonne": 0.9,
+      "silence_tombe": 0.95, "archiviste_repli": 0.75, "archiviste_retour": 0.75, "pages_coupent": 0.8, "archiviste_mirage": 0.95, "illusion_dechiree": 0.8, "illusion_eclate": 0.85, "pouvoir_vole": 1, "pouvoir_rendu": 0.8, "archiviste_dechire": 1.4, "archiviste_epuise": 1.1, "archiviste_ordonne": 0.9,
       "rayonnages_glissent": 1, "archiviste_heurte": 1.05, "copie_brisee": 1, "archiviste_touche": 0.4, "archiviste_douleur": 0.5,
       "archiviste_furie": 1.7, "archiviste_mort": 1.2, "grimoire_sort": 0.6, "grimoire_crache": 0.65, "grimoire_touche": 0.7,
       "grimoire_mort": 0.8, "ambiance_archiviste": 0.7

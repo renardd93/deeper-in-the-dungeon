@@ -186,14 +186,21 @@ Une **parade parfaite** sur un pouvoir copié arrache la page de son livre, et s
 | --- | --- | --- |
 | Pouvoir copié | annoncé au sol, puis lancé. Trop loin pour un pouvoir de près, il surgit à côté de sa cible | comme pour chaque pouvoir ; le bouclier copié se brise si on le frappe assez, et l'Archiviste reste étourdi |
 | Lecture | un fil d'encre le relie à un joueur ; au bout de 1,7 s, il lui copie un pouvoir et le lance | passer derrière un rayonnage ou s'éloigner : le fil casse, et il reste sans défense |
+| Vol (phase 2) | la même lecture, plus rapide, avec un fil rouge : le joueur perd le pouvoir pendant 15 s, et l'Archiviste le lance aussitôt | casser le fil ; sinon, une parade parfaite sur ce pouvoir le rend tout de suite |
 | Plumes | trois plumes d'affilée (une de plus par allié), une sur deux anticipe la course de sa cible | changer de direction, ou se cacher |
 | Ratures | quatre grands traits d'encre (un de plus par allié) rayent toute la salle, l'un après l'autre | sortir du trait annoncé, dans l'ordre |
 | Chut ! | cercle de silence : qui y reste ne peut plus lancer de pouvoir pendant 4 s (il peut attaquer et esquiver) | sortir du cercle |
 | Repli | on le colle trop longtemps ou il ne voit plus personne : il se défait en pages, qui coupent autour de lui, et réapparaît ailleurs | s'écarter dès qu'il se défait |
 
-**Phase 2**, à mi-vie : il lit d'un coup ce qui lui manque (huit pages au plus), des grimoires sortent des murs, et il lance ses pouvoirs copiés deux par deux.
+**Phase 2**, à mi-vie : il lit d'un coup ce qui lui manque (huit pages au plus), des grimoires sortent des murs, et il lance ses pouvoirs copiés deux par deux. Le second suit le premier avec logique : il ralentit puis fait tomber un météore, il tire sur qui sort d'une zone, il surgit après une salve. Ses propres attaques appellent aussi un pouvoir copié (`SUITES` dans `server/archiviste.js`).
 
 **Illusions**, en phase 2 : il disparaît, puis revient au milieu de deux doubles de lui-même (un de plus par allié), dispersés dans la salle. Chacun ne tient qu'une page de son livre et lance ce pouvoir quand vient son tour, annoncé au sol, avec des dégâts réduits de moitié. Tant qu'il en reste, l'Archiviste se comporte comme eux : seule son **ombre** le trahit. Un coup de joueur efface une illusion, mais elle éclate en encre un instant plus tard ; de près, il faut s'écarter. Arracher la page qu'elle tient l'efface sans éclat. Réglages : `illusion` dans `archiviste` (`premiere` : secondes après le début de la phase 2 ; `recharge` : temps minimum entre deux sortilèges ; `absence` ; `nombre` et `parJoueurEnPlus` ; `entre` : pause entre les sorts de deux illusions), et `illusion` dans `monstres` (`force` : part de ses dégâts ; `eclat` : l'encre qui éclate).
+
+**Dernier chapitre**, à 20 % de vie : il déchire son livre et lance toutes ses pages l'une après l'autre, de plus en plus vite. À plusieurs, des feuilles tombent sur ceux qu'il ne vise pas. Une page arrachée avant son tour ne part pas. Au bout, il est épuisé quelques secondes et subit plus de dégâts ; les pouvoirs volés reviennent, et il ne garde que quatre pages.
+
+Réglages, dans `archiviste` :
+- `vol` : `premiere` (secondes après le début de la phase 2), `recharge` (temps minimum entre deux vols), `lecture` (durée du fil), `rate` (temps sans défense si le fil casse), `duree` (temps avant que le pouvoir revienne).
+- `dernier` : `seuil`, `preparation`, `lancers` et `parJoueurEnPlus` (nombre de pouvoirs lancés), `allure` (multiplie ses préparations et ses pauses, de la première à la dernière page), `minimum` (durée la plus courte d'une annonce), `entre` (pause entre deux pages), `epuise` (secondes sans défense), `faiblesse` (dégâts subis pendant ce temps), `reprend` (pages qu'il garde), `feuilles` (celles qui tombent sur les autres joueurs).
 
 **Grimoires volants** : fragiles, ils passent au-dessus des rayonnages et tirent de loin un mot d'encre. Le grimoire scellé, plus rare, en tire trois, et sa mort laisse un petit cercle de silence. Les attaques de l'Archiviste les détruisent aussi.
 

@@ -17,7 +17,7 @@ import { creerPieuvre, stepPieuvre, stepEncres, touchable, pointProche, blesserT
 import { stepGladiateur, stepTraits, traitsVus, gestesVus, passeBouclier, gardeDevant, gardeVisible } from './gladiateurs.js';
 import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, couperCorde } from './centaure.js';
 import { stepGrimoire, maudire } from './grimoires.js';
-import { stepSorts } from './copies.js';
+import { stepSorts, rendre } from './copies.js';
 import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
 import { penserBots } from './bots.js';
 
@@ -89,6 +89,7 @@ export class Partie {
       boosts: {}, file: [], ack: 0, conso: new Set(), lv: null, tir: 0, cocon: null, salve: -9, debat: false,
       prise: null, encre: 0, eau: 0, eauK: 1,      // agrippé, aveuglé, niveau de l'eau (crypte)
       silence: 0,      // temps pendant lequel il ne peut lancer aucun pouvoir (bibliothèque)
+      vole: null,      // pouvoir que l'Archiviste lui a volé : { p, t : temps avant qu'il revienne }
       rollCd: 0, charge: 0, chargeV: 0, chargeP: null, coup: 0, tourb: null, fracas: null,      // corps à corps (barbare)
       bouclier: null, aura: 0,      // protections reçues d'un paladin
       parade: null,      // esquive qui vient de partir : { t (temps restant pour qu'elle soit parfaite), x, y (point de départ), gain }
@@ -128,7 +129,7 @@ export class Partie {
   placer(j, i) {
     const departs = this.arene.departs, p = departs[i % departs.length];
     Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
-      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, silence: 0, salve: -9, rollCd: 0, bouclier: null, aura: 0 });
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, silence: 0, vole: null, salve: -9, rollCd: 0, bouclier: null, aura: 0 });
     this.interrompre(j);
     j.cds = j.cds.map(() => 0);
     j.conso = new Set();
@@ -605,7 +606,7 @@ export class Partie {
 
   lancerPouvoir(j, i, e) {
     const p = j.pv[i];
-    if (!p || j.silence > 0 || j.cds[i] > 0 || j.res < p.cout || j.roll > 0 || j.charge > 0 || j.tourb || j.fracas) return;
+    if (!p || j.silence > 0 || j.vole?.p === p.id || j.cds[i] > 0 || j.res < p.cout || j.roll > 0 || j.charge > 0 || j.tourb || j.fracas) return;
     if (p.id === 'charge' && !demarrerCharge(j, j.aim, p.duree, p.vitesse)) return;      // englué : on ne peut pas charger
     const foudre = p.id === 'chaine_eclairs' ? this.viserFoudre(j, p) : null;
     if (p.id === 'chaine_eclairs' && !foudre) { this.ev.push({ k: 'rate', x: r1(j.x), y: r1(j.y), de: j.id }); return; }      // rien à portée : le pouvoir reste disponible
@@ -756,6 +757,7 @@ export class Partie {
       j.eau = this.eau ? this.eau.n : 0; j.eauK = eauK; j.encre -= dt;
       if (j.bouclier && (j.bouclier.t -= dt) <= 0) j.bouclier = null;
       if (j.parade && (j.parade.t -= dt) < 1e-6) j.parade = null;
+      if (j.vole && (j.vole.t -= dt) <= 0) rendre(this, j);
       for (const [k, b] of Object.entries(j.boosts)) {
         if (b.t > 0) { b.t -= dt; if (b.t <= 0) { delete j.boosts[k]; this.recalculer(j); } }
       }
@@ -1067,7 +1069,7 @@ export class Partie {
     for (const j of this.joueurs.values()) {
       j.profil.episode = Math.max(j.profil.episode || 1, this.episode + 1);
       if (j.etat !== 'ok') { j.etat = 'ok'; j.hp = j.st.pvMax * this.regles.pvRelever; }
-      ouvrirCocon(this, j); lacher(this, j); j.encre = j.silence = 0;
+      ouvrirCocon(this, j); lacher(this, j); j.encre = j.silence = 0; j.vole = null;
       this.surProfil(j.id, j.profil);
     }
   }
@@ -1240,7 +1242,7 @@ export class Partie {
         id: j.id, x: r1(j.x), y: r1(j.y), a: r2(j.aim), hp: Math.ceil(j.hp), hm: j.st.pvMax, re: Math.floor(j.res * 10) / 10, rm: j.st.ressourceMax,
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
-        pr: j.prise ? r2(etreinte(j)) : 0, si: j.silence > 0 ? r2(j.silence) : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
+        pr: j.prise ? r2(etreinte(j)) : 0, si: j.silence > 0 ? r2(j.silence) : undefined, vo: j.vole ? [j.vole.p, r2(j.vole.t), j.vole.d] : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
         // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre
         p: j.profil.perso || 'archer', rt: j.rollCd > 0 ? r2(j.rollCd) : 0, ch: j.charge > 0 ? r2(j.charge) : 0, cv: j.chargeV, tb: j.tourb ? 1 : 0, cg: j.boosts.criDegats ? 1 : 0,
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura

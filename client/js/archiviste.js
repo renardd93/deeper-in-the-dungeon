@@ -101,11 +101,13 @@ const POSES = {
   repli: { haut: 0.6, penche: 0, brasG: 1.2, ecartG: -0.3, coudeG: 1.9, brasD: 1.2, ecartD: -0.3, coudeD: 1.9, livreX: 0.3, livreH: 1.4, ouvre: 0.1, taille: 0.06, large: 0.5 },
   retour: { haut: 0.7, brasG: 1.4, ecartG: 0.9, coudeG: 0.3, brasD: 1.4, ecartD: 0.9, coudeD: 0.3 },
   range: { haut: 1.1, penche: -0.12, brasG: 2.4, ecartG: 0.7, coudeG: 0.3, brasD: 2.4, ecartD: 0.7, coudeD: 0.3, tete: 0.3, livreH: 2.6, livreX: 0.6 },
+  dechire: { haut: 1.2, penche: -0.15, brasG: 2.0, ecartG: 1.15, coudeG: 0.35, brasD: 2.0, ecartD: 1.15, coudeD: 0.35, tete: 0.35, livreH: 3.1, livreX: 0.7, livreI: 0.9 },
+  epuise: { haut: 0.02, penche: 0.85, brasG: 0.1, ecartG: 0.3, coudeG: 0.25, brasD: 0.1, ecartD: 0.3, coudeD: 0.25, livreH: 0.2, livreX: 1.35, livreI: 0, ouvre: 0.3, tete: -0.6, taille: 0.88, large: 1.06 },      // à genoux dans sa robe, le livre tombé devant lui
   mort: { haut: -0.2, penche: 1.0, brasG: 0.3, ecartG: 0.9, coudeG: 0.1, brasD: 0.3, ecartD: 0.9, coudeD: 0.1, tete: -0.6, livreH: 0.1, livreX: 1.4, livreI: 0, taille: 0.3, large: 1.25 },
 };
 Object.assign(POSES, { sonne: POSES.rate, cri: POSES.range, entre: POSES.incante });
 const DEUX = { livreH: 0.035, haut: 0.02 };      // tremblement quand il est sans défense
-const PAGES = 8;
+const PAGES = 8, FIL_LIT = couleur(0xa050ff), FIL_VOL = couleur(0xff2848);
 
 /** illusion : son double de papier et d'encre, en tout point pareil à lui, mais sans ombre */
 export function creerArchiviste(illusion = false) {
@@ -143,7 +145,7 @@ export function creerArchiviste(illusion = false) {
     const mort = b.d > 0, st = mort ? 'mort' : b.st, pose = POSES[st] || {}, k = 1 - Math.exp(-dt * (st === 'repli' || st === 'retour' || st === 'salve' ? 13 : mort ? 3 : 8));
     for (const c in REPOS) P[c] += ((pose[c] ?? REPOS[c]) - P[c]) * k;
     if (px !== null && dt > 0) { const e = Math.min(1, dt * 6); vx += (Math.max(-9, Math.min(9, (x - px) / dt)) - vx) * e; vz += (Math.max(-9, Math.min(9, (z - pz) / dt)) - vz) * e; } px = x; pz = z;
-    const c = Math.cos(b.f), s = Math.sin(b.f), avance = vx * c + vz * s, cote = -vx * s + vz * c, faible = st === 'rate' || st === 'sonne';
+    const c = Math.cos(b.f), s = Math.sin(b.f), avance = vx * c + vz * s, cote = -vx * s + vz * c, faible = st === 'rate' || st === 'sonne' || st === 'epuise';
     toupie = st === 'tourne' ? toupie + dt * 17 : 0; choc = Math.max(0, choc - dt * 5);
     gp.position.set(x, 0, z); corps.rotation.set(0, -b.f + toupie, 0);
     corps.position.y = Math.max(0, P.haut + (mort ? 0 : Math.sin(t * 1.9) * 0.1)) + 0.75 * P.taille; corps.scale.set(1.42 * P.large, 1.42 * P.taille, 1.42 * P.large);
@@ -153,7 +155,7 @@ export function creerArchiviste(illusion = false) {
     const ecrit = st === 'incante' || st === 'biffe' ? Math.sin(t * 13) * 0.22 : 0, geste = st === 'biffe' ? Math.sin(av * Math.PI * 3) * 0.7 : 0;
     o.brasG.rotation.set(P.ecartG, 0, P.brasG + Math.sin(t * 1.6) * 0.06); o.avantG.rotation.set(0, 0, P.coudeG + Math.sin(t * 2.1) * 0.05);
     o.brasD.rotation.set(-P.ecartD + geste, 0, P.brasD + Math.sin(t * 1.6 + 1) * 0.06 + ecrit * 0.5 - choc * 0.6); o.avantD.rotation.set(ecrit, 0, P.coudeD + ecrit);
-    const lueur = st === 'incante' || st === 'lecture' || st === 'entree' || st === 'cri';
+    const lueur = st === 'incante' || st === 'dechire' || st === 'lecture' || st === 'entree' || st === 'cri';
     oeil.color.copy(violet).lerp(rouge, furie).multiplyScalar(mort ? 0.08 : lueur ? 1.3 + 0.4 * Math.sin(t * 20) : 0.95 + 0.1 * Math.sin(t * 3));
     // Livre : il s'élève quand il incante, retombe à demi fermé quand on l'a surpris
     const tr = faible ? Math.sin(t * 40) * DEUX.livreH : 0; livre.position.set(P.livreX, P.livreH + Math.sin(t * 2.4) * 0.05 + tr, st === 'chut' ? 0.3 : 0); livre.rotation.set(0, Math.sin(t * 1.3) * 0.08, P.livreI * 0.8); livre.scale.setScalar(0.92);
@@ -173,6 +175,7 @@ export function creerArchiviste(illusion = false) {
     bulle.visible = !!b.bo && !mort; if (bulle.visible) { bulle.position.y = 2.6; bulle.scale.set(2.35, 3.0, 2.35).multiplyScalar(1 + Math.sin(t * 5) * 0.015 + choc * 0.05); bulle.rotation.y = t * 0.6; bulle.material.opacity = 0.09 + 0.2 * b.bo + choc * 0.25; }
     // Fil d'encre : il s'épaissit à mesure que la lecture avance
     for (const q of fil) q.visible = !!cible && !mort;
+    fil[1].material.color.copy(furie > 0.5 ? FIL_VOL : FIL_LIT);      // rouge quand il va voler ce qu'il lit
     if (cible && !mort) { const dx = cible.x - x, dz = cible.z - z, l = Math.hypot(dx, dz) || 1; for (let i = 0; i < FIL; i++) { const u = (i + 0.5 + (t * 3) % 1) / FIL, e = Math.sin(u * Math.PI), w = Math.sin(u * 9 - t * 9) * 0.28 * e, h = 3.1 + (1.35 - 3.1) * u + Math.sin(u * 7 + t * 6) * 0.2 * e, r = 0.055 + 0.075 * av + 0.03 * Math.sin(u * 30 - t * 24); fil.forEach((q, n) => { const g = r * (n ? 2.3 : 1); q.setMatrixAt(i, M4.makeScale(g, g, g).setPosition(x + dx * u - dz / l * w, h, z + dz * u + dx / l * w)); }); } for (const q of fil) q.instanceMatrix.needsUpdate = true; }
   }
   if (illusion) { ombre.visible = false; gp.traverse(q => { q.castShadow = false; }); }
