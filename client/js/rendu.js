@@ -822,7 +822,8 @@ export function creerRendu(scene3d) {
   for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM, encreM, flaqueM, traitM, plumeM, ...Object.values(encreurs), encrierM, motM, solMal, ...eclairMal]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
   let chauffe = 3; const chauds = {};      // chauds : modèles témoins de chaque arène
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
-    if (live.length > 700) return; let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
+    if (live.length > 700) return; if (!PM[type]) type = 'stone';      // une matière inconnue arrêterait tout l'affichage
+    let m = pool.pop(); if (!m) { m = new T3.Mesh(PG, PM[type]); m.castShadow = true; } else m.material = PM[type];
     m.scale.setScalar(s); m.position.set(x, y, z); m.userData = { vx, vy, vz, life, max: life, g: gv, s }; sc.add(m); live.push(m);
   }
   function burst(type, wx, wy, h, n, v0, v1, u0, u1, l0, l1, s0, s1, gv) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(v0, v1); part(type, tx(wx), h, tz(wy), Math.cos(a) * v, rnd(u0, u1), Math.sin(a) * v, rnd(l0, l1), rnd(s0, s1), gv); } }
@@ -932,7 +933,7 @@ export function creerRendu(scene3d) {
         flashes.push({ x: e.x + dx * 0.6, y: e.y + dy * 0.6, l: 0.12 }); secousse = Math.max(secousse, 12); break;
       }
       case 'tranche': burst('sang', e.x, e.y, 0.8, 60, 1, 7, 2, 8, 0.5, 1.2, 0.8, 1.7, -15); burst('eau', e.x, e.y, 0.3, 20, 1, 5, 1, 5, 0.4, 0.8, 0.6, 1.2, -14); ring(e.x, e.y, 60, 0x6a90ff); secousse = Math.max(secousse, 9); break;
-      case 'entaille': burst(e.q === 'fil' ? 'feu' : e.q === 'main' ? 'encre' : e.q === 'chaine' ? 'spark' : e.q || 'sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
+      case 'entaille': burst(e.q === 'fil' ? 'feu' : e.q === 'main' ? 'encre' : e.q === 'chaine' || e.q === 'maillon' ? 'spark' : e.q || 'sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
       case 'encre': burst('encre', e.x, e.y, 1.1, 30, 1, 6, 0, 4, 0.3, 0.7, 0.8, 1.7, -9); break;
       case 'tache': burst('encre', e.x, e.y, 0.8, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.7, 1.4, -12);
         lueur3d(flaqueG, flaqueM, tx(e.x), 0.03, tz(e.y), 2.4, (m, k) => { const q = 0.9 * (1 - Math.pow(k, 8) * 0.7); m.scale.set(q, 1, q * 0.8); }); break;

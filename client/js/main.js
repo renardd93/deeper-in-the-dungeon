@@ -705,6 +705,7 @@ if (sons) {
 if (sons && params.has('sons')) { $('accueil').hidden = true; $('ecoute').hidden = false; (await import('./ecoute.js')).creerEcoute($('ecoute'), sons); }
 let avant = performance.now(), accu = 0;
 function boucle(now) {
+  requestAnimationFrame(boucle);      // demandée d'abord : une erreur dans une image ne fige pas le jeu
   const dt = Math.min(0.1, (now - avant) / 1000); avant = now;
   const t0 = performance.now();
   if (banc) {
@@ -740,7 +741,6 @@ function boucle(now) {
     sons?.image(dt, null);
   }
   compteur.image(now, performance.now() - t0, rendu.infos());
-  requestAnimationFrame(boucle);
 }
 requestAnimationFrame(boucle);
 

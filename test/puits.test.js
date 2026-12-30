@@ -337,3 +337,11 @@ test('mort du Rampant : l\'épisode est gagné, même la torche dans le ventre',
   const { P, b, t } = combat(); Object.assign(t, { avale: true, par: null }); b.ventre = { reste: 1e9, max: 1e9 }; b.hp = 1; fleche(P, b);
   assert.equal(P.phase, 'victoire'); P.step(DT); assert.ok(!t.avale && t.feu);
 });
+
+test('chaque matière tranchée ou touchée a ses éclats à l\'écran', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs'), rendu = readFileSync(new URL('../client/js/rendu.js', import.meta.url), 'utf8');
+  const PM = rendu.slice(rendu.indexOf('const PM = {'), rendu.indexOf('for (const k in PM)')), connues = new Set([...PM.matchAll(/(\w+): (?:new T3|mat\()/g)].map(m => m[1])), ligne = rendu.split('\n').find(l => l.includes("case 'entaille':"));
+  const dossier = new URL('../server/', import.meta.url), q = new Set(readdirSync(dossier).filter(f => f.endsWith('.js')).flatMap(f => [...readFileSync(new URL(f, dossier), 'utf8').matchAll(/cle: [^{}]*?q: '(\w+)'/g)].map(m => m[1])));
+  assert.ok(q.has('maillon') && q.has('main') && q.has('fil'));
+  for (const m of q) assert.ok(connues.has(m) || ligne.includes(`e.q === '${m}'`), m);
+});
