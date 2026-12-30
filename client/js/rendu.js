@@ -590,6 +590,7 @@ export function creerRendu(scene3d) {
   const flaqueM = new T3.MeshBasicMaterial({ color: 0x07040d, transparent: true, opacity: 0.8, depthWrite: false }), flaqueG = new T3.CircleGeometry(1, 14); flaqueG.rotateX(-Math.PI / 2);
   // Annonce au sol d'une tentacule : couloir (elle va s'abattre), cercle (elle va jaillir ou balayer)
   const aAnneauG = new T3.RingGeometry(0.972, 1, 72), aDisqueG = new T3.CircleGeometry(1, 56), aPlan = new T3.PlaneGeometry(1, 1); for (const g of [aAnneauG, aDisqueG, aPlan]) g.rotateX(-Math.PI / 2); aPlan.translate(0.5, 0, 0);
+  const chocM = new T3.MeshBasicMaterial({ color: 0xffb070, transparent: true, opacity: 0.85, depthWrite: false });
   function annonce() {
     const o = new T3.Group(), M = op => new T3.MeshBasicMaterial({ transparent: true, opacity: op, depthWrite: false }), bord = M(0.9), plein = M(0.28);
     const [fond, g, d, bout, anneau, disque] = [[aPlan, plein], [aPlan, bord], [aPlan, bord], [aPlan, bord], [aAnneauG, bord], [aDisqueG, plein]].map(([q, m], i) => { const p = new T3.Mesh(q, m); p.position.y = m === bord ? 0.055 : 0.045; o.add(p); return p; });
@@ -999,7 +1000,8 @@ export function creerRendu(scene3d) {
       case 'flambe': for (const i of e.l || []) { const z = ARENES.echafaud.rigoles[i]; for (let u = 10; u < z.l; u += 26) burst('feu', z.x + Math.cos(z.a) * u, z.y + Math.sin(z.a) * u, 0.4, 6, 0.5, 2, 2, 6, 0.3, 0.8, 0.8, 1.6, -4); } secousse = Math.max(secousse, 6); break;
       case 'enchaine': burst('spark', e.x, e.y, 0.9, 22, 1, 5, 0.5, 5, 0.2, 0.6, 0.5, 1, -10); ring(e.x, e.y, 36, 0xff5030); { const a = archers.get(e.id); if (a) a.choc = 1; } if (e.id === moi) secousse = Math.max(secousse, 9); break;
       case 'brisee': burst('spark', e.x, e.y, 0.9, 34, 2, 8, 1, 6, 0.3, 0.7, 0.6, 1.2, -10); burst('lumiere', e.x, e.y, 0.9, 14, 1, 5, 1, 4, 0.3, 0.7, 0.6, 1.1, -5); ring(e.x, e.y, 60, 0xffe080); if (e.id === moi) secousse = Math.max(secousse, 6); break;
-      case 'lame': decors.echafaud?.tomber(); burst('stone', e.x, e.y, 0.3, 70, 3, 13, 3, 11, 0.7, 1.4, 1.2, 2.8, -18); burst('spark', e.x, e.y, 0.4, 50, 3, 12, 1, 8, 0.3, 0.8, 0.6, 1.2, -10); ring(e.x, e.y, e.r, 0xffe8d0); ring(e.x, e.y, e.r * 2.4, 0xff3020); flashes.push({ x: e.x, y: e.y, l: 0.45 }); secousse = Math.max(secousse, 26); break;
+      case 'lame': decors.echafaud?.tomber(); lueur3d(aDisqueG, chocM, tx(e.x), 0.07, tz(e.y), 0.7, m => m.scale.setScalar(e.r / U));      // tout le billot s'embrase : c'est la zone qui blesse
+        burst('stone', e.x, e.y, 0.3, 70, 3, 13, 3, 11, 0.7, 1.4, 1.2, 2.8, -18); burst('spark', e.x, e.y, 0.4, 50, 3, 12, 1, 8, 0.3, 0.8, 0.6, 1.2, -10); ring(e.x, e.y, e.r, 0xffe8d0); flashes.push({ x: e.x, y: e.y, l: 0.45 }); secousse = Math.max(secousse, 26); break;
       case 'hache': ring(e.x, e.y, e.r, 0xffb060); sable(tx(e.x), tz(e.y), 16, 1.4); secousse = Math.max(secousse, 7); break;
       case 'elance': if (areneId === 'echafaud') { burst('stone', e.x, e.y, 0.2, 24, 1, 6, 0.5, 3, 0.3, 0.7, 0.6, 1.4, -12); secousse = Math.max(secousse, 7); break; }
         sable(tx(e.x), tz(e.y), 26, 1.9); ring(e.x, e.y, 44, 0xffd090); secousse = Math.max(secousse, 8); break;

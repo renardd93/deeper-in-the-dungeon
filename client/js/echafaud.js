@@ -148,13 +148,13 @@ export function creerEchafaud() {
   for (const s of [-1, 1]) { brasero(s * 8.2, Z0 + 0.75); brasero(s * 12.5, Z1 - 0.45, 0.9); torche(s < 0 ? X0 : X1, 2.7, 0.4, -s, 0); torche(s * 3.75, 3, Z0 + 0.35, 0, 1); }
 
   // ---------- la lame ----------
-  const fl = new Forme(graine(66), 0.06), LL = 3.1, lame = new T3.Group();
+  const fl = new Forme(graine(66), 0.06), LL = BR, lame = new T3.Group();      // aussi large que le billot : là où elle blesse
   for (const e of [-1, 1]) {      // couperet géant suspendu, le fil vers le bas, légèrement en biais comme une guillotine
     fl.nappe([[[-LL, 2.7, 0.22 * e], [LL, 2.7, 0.22 * e]], [[-LL, 1.0, 0.18 * e], [LL, 0.6, 0.18 * e]]], C.fer); fl.nappe([[[-LL, 1.0, 0.18 * e], [LL, 0.6, 0.18 * e]], [[-LL, 0.35, 0], [LL, -0.05, 0]]], C.fil);
-    for (const x of [-1.9, 0, 1.9]) fl.boule([x, 1.9, 0.2 * e], 0.24, [1, 1, 0.3], C.noir, { detail: 1 });
-    for (const [x, y, r] of [[-2.3, 0.9, 0.3], [0.6, 0.75, 0.42], [2, 0.6, 0.25]]) fl.boule([x, y, 0.16 * e], r, [1.4, 0.8, 0.15], C.toile, { detail: 1, bosse: 0.2 });
+    for (const x of [-3.4, -1.7, 0, 1.7, 3.4]) fl.boule([x, 1.9, 0.2 * e], 0.24, [1, 1, 0.3], C.noir, { detail: 1 });
+    for (const [x, y, r] of [[-4, 0.95, 0.35], [-1.4, 0.8, 0.3], [0.9, 0.75, 0.45], [3.5, 0.65, 0.3]]) fl.boule([x, y, 0.16 * e], r, [1.4, 0.8, 0.15], C.toile, { detail: 1, bosse: 0.2 });
   }
-  boite(fl, 0, 2.9, 0, LL * 2 + 0.5, 0.55, 0.75, C.bois2); for (const s of [-1, 1]) { boite(fl, s * (LL - 0.2), 2.9, 0, 0.3, 0.7, 0.9, C.fer2); chaine(fl, [s * (LL - 0.4), 3.2, 0], [s * (LL - 0.4), 22, 0], 0, 0.2); }
+  boite(fl, 0, 2.9, 0, LL * 2 + 0.1, 0.55, 0.75, C.bois2); for (const s of [-1, 1]) { boite(fl, s * (LL - 0.2), 2.9, 0, 0.3, 0.7, 0.9, C.fer2); chaine(fl, [s * (LL - 0.4), 3.2, 0], [s * (LL - 0.4), 22, 0], 0, 0.2); }
 
   // ---------- maillages ----------
   const std = (col, o = {}) => { const m = new T3.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9, metalness: 0, side: T3.DoubleSide, ...o }); m.color.setScalar(col); return m; };
@@ -162,7 +162,8 @@ export function creerEchafaud() {
   const ferM = std(1.5, { roughness: 0.5, metalness: 0.3 }), feuM = new T3.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   maille(sol, std(1.5), false); maille(pierre, std(1.5)); maille(bois, std(1.5)); maille(fer, ferM); maille(feu, feuM, false).receiveShadow = false;
   for (const g of grilles) { maille(g.userData.f, ferM, true, g); g.userData.f = null; }
-  maille(fl, ferM, true, lame); gp.add(lame); lame.visible = false; lame.position.set(BX, 30, BZ);
+  // Deux couperets en croix : à eux deux, ils couvrent le billot
+  { const q = maille(fl, ferM, true, lame), croix = q.clone(); croix.rotation.y = Math.PI / 2; croix.scale.setScalar(0.985); lame.add(croix); } gp.add(lame); lame.visible = false; lame.position.set(BX, 30, BZ);
 
   const pieges = creerPieges(std(1.5), ferM, C); gp.add(pieges.gp);
 
