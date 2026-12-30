@@ -188,6 +188,12 @@ function dangers(P) {
     else if (b.st === 'arme') zone('b revers', b.tm, b.tm, g.revers.degats * b.mult + 8, secteur(b.x, b.y, b.face, g.revers.rayon, secteurRevers(b, g)));
     else if (b.st === 'inspire' || b.st === 'souffle') zone('b souffle', b.st === 'inspire' ? b.tm : 0, b.st === 'inspire' ? b.tm + g.souffle.duree : b.tm, 12, secteur(b.x, b.y, b.face, g.souffle.longueur, g.souffle.angle));
     else if (b.st === 'guette' || b.st === 'bond') { const t = b.tm + (b.st === 'guette' ? g.gobe.bond : 0); zone('b gobe', t, t, g.gobe.degats * b.mult, cercle(b.tx, b.ty, g.gobe.rayon)); }
+    else if (b.st === 'tend') zone('b main', b.tm, b.tm, g.couvre.degats * b.mult, cercle(b.tx, b.ty, g.couvre.rayon));
+    else if (b.st === 'tapit') zone('b jambe', b.tm, b.tm, 34, couloir(b.x, b.y, b.face, g.traine.longueur, g.traine.largeur / 2));
+    else if (b.st === 'plafond' && b.poussiere || b.st === 'chute') { const t = b.tm + (b.st === 'plafond' ? g.retombe.chute : 0); zone('b retombe', t, t, g.retombe.degats * b.mult + 8, cercle(b.tx, b.ty, g.retombe.rayon)); }
+    else if (b.st === 'retourne' || b.st === 'envers') course('b envers', b.x, b.y, b.face, distanceLibre(b.x, b.y, b.face, 0, P.arene), b.r, b.st === 'retourne' ? b.tm : 0, g.envers.vitesse, g.envers.degats * b.mult);
+    // L'onde : on la fuit de loin, ou on roule quand elle passe
+    if (b.st === 'dresse' || b.onde) { const o = b.onde || { x: b.x, y: b.y, r: b.r }, t = b.onde ? 0 : b.tm; l.push({ cle: 'b onde', poids: g.paumes.degats * b.mult + 14, attendu: true, fond: cercle(o.x, o.y, g.paumes.rayon), quand: (x, y) => { const d = hyp(x - o.x, y - o.y) - o.r; return d < -20 ? 1e9 : t + Math.max(0, d) / g.paumes.vitesse; } }); }
   }
   return l;
 }
@@ -389,7 +395,7 @@ function choisirCible(P, j, ia) {
     const q = a.prise, bonus = a === j ? -900 : a.bot ? -350 : -450;
     if (a.cocon && a !== j) ajouter('k' + a.id, { x: a.x, y: a.y, r: a.r + 4 }, bonus, { urgent: true, ami: a.id });
     if (q && q.par === 'croc' && a !== j && q.o.servi) { const f = P.boss.freres[1]; ajouter('b1', f, a.bot ? -250 : -350, { urgent: true, boss: true, o: f }); }      // harpon servi : frapper Croc le fait lâcher
-    if (!q || q.par === 'croc') continue;      // sinon, un harponné ne compte que sur lui-même
+    if (!q || q.par === 'croc' || q.par === 'traine') continue;      // le Rampant ne lâche qu'à la lumière (attribuerTorche) ; sinon, un harponné ne compte que sur lui-même
     // La corde du centaure file avec lui : de loin, on vise son milieu en anticipant, à l'écart du joueur traîné
     const o = q.par === 'noye' ? q.o : q.par !== 'corde' ? { ...pointProche(q.o, j.x, j.y) } : corps ? pointCorde(P, j.x, j.y, j.id)
       : a !== j && { x: (P.boss.x + a.x) / 2, y: (P.boss.y + a.y) / 2, r: 8, suivi: P.boss.suivi };
@@ -512,7 +518,7 @@ function auContact(P, j, c) {
 const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0, mirage: 0, repere: 0, hisse: null, sursaut: 0 });      // mirage, repere : quand il aura trouvé le vrai Archiviste parmi ses illusions ; hisse, sursaut : harpon qui le tient, et quand il s'en arrachera
 
 // ---------- torche du puits ----------
-/** Qui s'occupe de la torche, et pour quoi faire : 'porter' (couloir), 'rallumer' ou 'sauver'. Les joueurs passent d'abord */
+/** Qui s'occupe de la torche, et pour quoi faire : 'porter' (couloir), 'rallumer', 'sauver' ou 'suivre' (un allié traîné dans le noir). Les joueurs passent d'abord */
 function attribuerTorche(P) {
   const q = P.puits, bots = P.joueursActifs().filter(j => j.bot);
   for (const j of bots) j.ia.torche = null;
@@ -520,11 +526,11 @@ function attribuerTorche(P) {
   const { t } = q, b = P.boss, humains = P.joueursActifs().filter(j => !j.bot), combat = P.phase === 'boss';
   if (!combat && (humains.length || P.phase !== 'entree')) return;      // dans le couloir, c'est aux joueurs d'apprendre à s'en servir
   if (!combat && t.par === null && t.y < 592) return;      // posée dans la salle : on attend le Rampant
-  if (combat && t.par === null && humains.some(j => dist(j, t) < 90)) return;
-  const quoi = !combat ? 'porter' : !t.feu ? 'rallumer' : b.k === 'rampant' && ['guette', 'bond'].includes(b.st) ? 'sauver' : t.par !== null ? 'poser' : null;
+  if (b?.main || combat && t.par === null && humains.some(j => dist(j, t) < 90)) return;
+  const quoi = !combat ? 'porter' : !t.feu ? 'rallumer' : b.tire && b.st !== 'tapit' ? 'suivre' : t.par === null && b.st === 'tend' ? 'sauver' : b.k === 'rampant' && ['guette', 'bond'].includes(b.st) ? 'sauver' : t.par !== null ? 'poser' : null;
   if (!quoi || quoi === 'porter' && P.arene.etape === 0 && t.par === null && P.mobs.some(m => !m.tapi)) return;      // le rejeton est réveillé : on se bat à la lumière de la torche posée
-  const qui = t.par !== null ? P.joueurs.get(t.par) : bots.sort((a, c) => dist(a, t) - dist(c, t))[0];
-  if (qui.etat === 'ok' && !qui.ia.blesse) qui.ia.torche = quoi;
+  const qui = t.par !== null ? P.joueurs.get(t.par) : bots.filter(j => !j.prise).sort((a, c) => dist(a, t) - dist(c, t))[0];
+  if (qui && qui.etat === 'ok' && !qui.ia.blesse) qui.ia.torche = quoi;
 }
 // Couloir du puits : entre les trous, tâtonner ne suffit pas. On cherche le plus court chemin sur une grille de cases de 10 px
 const CASE = 10, grilles = new Map(), champs = new Map();
@@ -572,6 +578,7 @@ function menerTorche(P, j) {
   if (t.par !== j.id) return { x: t.x, y: t.y, max: 24 };
   if (j.ia.torche === 'rallumer') { const l = br.filter((z, i) => i > 1 && q.br[i].feu > 0).sort((a, c) => dist(a, j) - dist(c, j)); return l.length ? { x: l[0].x, y: l[0].y, max: 38 } : { x: ar.centre.x, y: ar.centre.y, max: 60 }; }
   if (j.ia.torche === 'sauver') { const a = vers({ x: b.tx, y: b.ty }, j), c = borner(j.x + Math.cos(a) * 130, j.y + Math.sin(a) * 130, ar, 40); return { x: c.x, y: c.y, max: 10 }; }
+  if (j.ia.torche === 'suivre') return { x: b.x, y: b.y, max: 90 };
   if (j.ia.torche === 'poser') return { x: ar.centre.x, y: ar.centre.y, max: 120, pose: true };
   if (ar.etape === 0) return { x: ar.tapi.x, y: ar.tapi.y + 78, max: 14, pose: true };
   if (ar.etape === 1) { const i = q.br[0].feu > 0 ? 1 : 0; return { x: br[i].x, y: br[i].y, max: 34 }; }

@@ -1,7 +1,7 @@
 // Visite guidée du niveau 7 dans un navigateur headless : le couloir et ses trois leçons, la grande salle, puis chaque attaque du Rampant,
 // avec une capture par étape (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO, ETAPES (ex. « 05,06 »),
-// PARTIES (« abcd » par défaut ; a : couloir, b : lumière et obscurité, c : attaques, d : torche avalée et fin), JOUR=1 (sans l'obscurité, pour vérifier le décor)
+// PARTIES (« abcdef » par défaut ; a : couloir, b : lumière et obscurité, c : attaques, d : torche avalée et fin, e : main sur la flamme, traîné, bond, paumes, f : braises, course à l'envers), JOUR=1 (sans l'obscurité, pour vérifier le décor)
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
@@ -17,7 +17,7 @@ let erreurs = 0;
 p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message, (e.stack || '').split('\n').slice(1, 3).join(' ')); });
 p.on('console', m => { if (m.type() === 'error' || m.type() === 'warn') { erreurs++; console.log(m.type(), m.text().slice(0, 900)); } });
 const pause = ms => new Promise(r => setTimeout(r, ms));
-const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcd').includes(l);
+const voulues = process.env.ETAPES?.split(','), partie = l => (process.env.PARTIES || 'abcdef').includes(l);
 const photo = async nom => { if (voulues && !voulues.includes(nom.slice(0, 2))) return; await p.screenshot({ path: `${DOSSIER}/n7_${nom}.png` }); console.log('capture', nom); };
 const quand = async (f, max = 9000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > max) throw new Error('attente trop longue : ' + f); await pause(3); } };
 
@@ -59,12 +59,26 @@ P.attenteBoss = 0; await quand(() => P.boss); const b = P.boss;
 const etat = (st, tm) => Object.assign(b, { st, tm, td: tm, vr: 0 });
 const face = (bx, by, x, y) => { P.mobs = []; P.spawnT = 1e9; place(x, y); Object.assign(b, { x: bx, y: by, z: 0, face: Math.atan2(y - by, x - bx), cible: j.id, sac: [], hp: Math.max(b.hp, b.max * 0.8) }); etat('tourne', 99); };
 const lancer = nom => { b.suite = nom; etat('fond', 4); };
-if (partie('c') || partie('d')) await quand(() => b.st !== 'entree');
+if ([...'cdef'].some(partie)) await quand(() => b.st !== 'entree');
 if (partie('c')) {
   poser(480, 300); face(480, 60, 480, 330); b.sens = 1; await pause(900); await photo('30_rode'); await pause(700); await photo('31_rode');
   poser(480, 280); face(480, 200, 480, 330); await viser(480, 200); etat('sonne', 3); await pause(900); await photo('32_eclaire');
   face(400, 270, 500, 280); porter(); lancer('revers'); await quand(() => b.st === 'arme'); await pause(560); await photo('33_arme'); await quand(() => b.st === 'rec'); await pause(120); await photo('34_revers'); await pause(130); await photo('35_projete'); await pause(700); await photo('36_dans_le_noir');
   poser(560, 300); face(400, 290, 520, 330); lancer('souffle'); await quand(() => b.st === 'inspire'); await pause(900); await photo('37_inspire'); await quand(() => b.st === 'souffle'); await pause(280); await photo('38_souffle'); await quand(() => !t.feu); await pause(300); await photo('39_eteinte');
+}
+
+if (partie('e')) {
+  poser(500, 280); face(400, 270, 480, 340); lancer('couvre'); await quand(() => b.st === 'tend'); await pause(750); await photo('60_tend'); await quand(() => b.st === 'couvre'); await pause(90); await photo('61_couvre'); await pause(1100); await photo('62_noir');
+  b.main.hp = b.main.max * 0.3; await pause(300); await photo('63_cede'); b.main.hp = 0; await quand(() => b.st === 'sonne'); await pause(200); await photo('64_decouvre');
+  poser(480, 280); face(390, 270, 490, 300); lancer('traine'); await quand(() => b.st === 'tapit'); await pause(650); await photo('65_tapit'); await quand(() => b.st === 'traine', 3000).catch(() => console.log('manqué')); await pause(120); await photo('66_happe'); await pause(380); await photo('67_traine'); await quand(() => b.st === 'serre'); await pause(300); await photo('68_serre');
+  poser(b.x + 60, b.y + 40); await pause(450); await photo('69_eclaire'); await quand(() => b.st === 'sonne'); await pause(150); await photo('70_delivre');
+  poser(480, 280); face(480, 150, 470, 330); lancer('retombe'); await quand(() => b.st === 'grimpe'); await pause(250); await photo('71_grimpe'); await quand(() => b.st === 'monte'); await pause(330); await photo('72_monte'); await quand(() => b.st === 'plafond' && b.poussiere); await pause(700); await photo('73_poussiere'); await quand(() => b.st === 'chute'); await pause(170); await photo('74_chute'); await quand(() => b.st === 'rec'); await pause(130); await photo('75_retombe');
+  poser(480, 280); face(420, 230, 520, 330); q.br[3].feu = 30; lancer('paumes'); await quand(() => b.st === 'dresse'); await pause(850); await photo('76_dresse'); await quand(() => b.onde); await pause(150); await photo('77_onde'); await pause(220); await photo('78_renverse'); await pause(300); await photo('79_au_sol');
+}
+if (partie('f')) {
+  poser(480, 280); b.furie = 1; b.gobeCd = 1e9; face(360, 230, 520, 330); lancer('braises'); await quand(() => b.st === 'contracte'); await pause(700); await photo('80_contracte'); await quand(() => b.st === 'rec'); await pause(300); await photo('81_crache'); place(400, 400); await pause(1100); await photo('82_flaques'); t.feu = false; await pause(700); await photo('83_flaques_seules');
+  P.nappes = []; poser(480, 280); face(560, 270, 700, 290); lancer('envers'); await quand(() => b.st === 'retourne'); await pause(700); await photo('84_retourne'); await quand(() => b.st === 'envers'); await pause(180); await photo('85_envers'); await quand(() => b.st !== 'envers'); await pause(150); await photo('86_mur'); console.log(b.st); await pause(700); await photo('87_etourdi');
+  b.furie = 0; b.gobeCd = 0;
 }
 if (partie('d')) {
   poser(480, 280); face(300, 260, 520, 330); b.furie = 1; b.gobeCd = 0; lancer('gobe'); await quand(() => b.st === 'guette'); await pause(800); await photo('40_guette'); await quand(() => b.st === 'bond'); await pause(230); await photo('41_bond'); await quand(() => b.st === 'avale'); await pause(250); await photo('42_avale'); await pause(500); await photo('43_se_retourne');

@@ -17,7 +17,7 @@ const TOUJOURS = 1e9;      // brasero qui ne s'éteint pas : ceux du couloir, et
 export function debutPuits(P) {
   const appris = !!P.puits?.appris;
   P.puits = null;
-  for (const j of P.joueurs.values()) { j.geste = null; j.noir = j.mains = 0; j.clic = false; j.retient = 0; j.solide = null; }
+  for (const j of P.joueurs.values()) { j.geste = null; j.noir = j.mains = j.renverse = 0; j.clic = false; j.retient = 0; j.solide = null; }
   if (!P.arene.etapes) return;
   P.brisees = appris ? 2 : 0;
   const ar = P.arene, but = appris ? { x: ar.socle.x, y: 835 } : ar.socle;
@@ -29,9 +29,14 @@ export function debutPuits(P) {
 }
 
 // ---------- lumière ----------
+/** Le Rampant a la main sur la torche */
+export const couverte = P => !!P.boss?.main && !(P.boss.dead > 0);
 /** Tout ce qui éclaire assez pour se battre : [{ x, y, r }] */
 export function sources(P) {
-  const q = P.puits, g = conf(P), l = [], b = P.boss;
+  const q = P.puits, g = conf(P), l = [], b = P.boss, R = P.d.episodes.monstres.rampant;
+  for (const z of P.nappes) if (z.k === 'braise' && z.vol <= 0) l.push({ x: z.x, y: z.y, r: R.braises.lumiere });
+  if (b?.nu && !(b.dead > 0)) l.push({ x: b.x, y: b.y, r: R.envers.lumiere });
+  if (couverte(P)) return l;      // sa main étouffe la torche, et les braseros se couchent
   if (q.t.feu && !q.t.avale) l.push({ x: q.t.x, y: q.t.y, r: g.torche.rayon });
   for (const [i, z] of P.arene.braseros.entries()) if (q.br[i].feu > 0) l.push({ x: z.x, y: z.y, r: g.brasero.rayon });
   if (b?.ventre && !(b.dead > 0)) l.push({ x: b.x, y: b.y, r: P.d.episodes.monstres.rampant.ventre.rayon });
@@ -67,7 +72,7 @@ export function couperGeste(j) { if (j.geste) { j.geste = null; j.imm = 0; } }
 function geste(P, j, q, t) { j.geste = { q, t, d: t }; j.imm = t; j.roll = 0; P.ev.push({ k: 'torche', q, id: j.id, x: r1(j.x), y: r1(j.y) }); }
 
 /** Peut-il se baisser pour ramasser la torche ? */
-export const aPortee = (P, j) => { const t = P.puits?.t; return !!t && t.par === null && !t.avale && j.etat === 'ok' && !j.geste && !j.prise && !j.cocon && !j.tourb && !j.fracas && !(j.charge > 0) && dist(j, t) < conf(P).torche.portee + j.r; };
+export const aPortee = (P, j) => { const t = P.puits?.t; return !!t && t.par === null && !t.avale && !couverte(P) && j.etat === 'ok' && !j.geste && !j.prise && !j.cocon && !j.tourb && !j.fracas && !(j.charge > 0) && dist(j, t) < conf(P).torche.portee + j.r; };
 /** Entrée d'un joueur : prendre ou poser la torche. @returns vrai s'il ne peut ni attaquer ni lancer de pouvoir */
 export function manierTorche(P, j, e) {
   const q = P.puits;
@@ -91,7 +96,7 @@ function stepTorche(P, dt) {
     if (j.etat !== 'ok') { lacherTorche(P, j); j.geste = null; continue; }
     if (!j.geste || (j.geste.t -= dt) > 0) continue;
     const { q } = j.geste; j.geste = null;
-    if (q === 'prend') { if (t.par === null && !t.avale && dist(j, t) < g.portee + j.r + 10) { t.par = j.id; j.coup = 0; P.ev.push({ k: 'torche', q: 'prise', id: j.id, x: r1(j.x), y: r1(j.y) }); } continue; }
+    if (q === 'prend') { if (t.par === null && !t.avale && !couverte(P) && dist(j, t) < g.portee + j.r + 10) { t.par = j.id; j.coup = 0; P.ev.push({ k: 'torche', q: 'prise', id: j.id, x: r1(j.x), y: r1(j.y) }); } continue; }
     if (t.par !== j.id) continue;
     const p = { x: j.x + Math.cos(j.aim) * g.devant, y: j.y + Math.sin(j.aim) * g.devant, r: 8 };
     collision(p, ar);
@@ -151,8 +156,8 @@ function stepTrous(P, j) {
 }
 function stepMains(P, j, dt) {
   const g = conf(P).mains;
-  j.mains = Math.max(0, j.mains - dt);
-  if (P.phase !== 'boss' && P.phase !== 'entree' || eclaire(P, j.x, j.y, j.r)) { j.noir = Math.max(0, j.noir - dt * 3); return; }
+  j.mains = Math.max(0, j.mains - dt); j.renverse = Math.max(0, (j.renverse || 0) - dt);
+  if (P.phase !== 'boss' && P.phase !== 'entree' || j.prise || eclaire(P, j.x, j.y, j.r)) { j.noir = Math.max(0, j.noir - dt * 3); return; }
   if ((j.noir += dt) < g.delai || j.roll > 0) return;
   j.noir = g.delai - g.intervalle;
   if (!P.blesserJoueur(j, g.degats * P.confEpisode().mult, j.x, j.y)) return;
@@ -187,12 +192,12 @@ export function stepPuits(P, dt) {
 }
 
 // ---------- vers le navigateur ----------
-/** pu : t (torche : x, y, 0 éteinte, 1 allumée ou 2 avalée, son porteur, force du souffle sur elle), b (feu de chaque brasero, de 0 à 1), r (rayons éclairés) */
+/** pu : t (torche : x, y, 0 éteinte, 1 allumée, 2 avalée ou 3 sous la main du Rampant, son porteur, force du souffle sur elle), b (feu de chaque brasero, de 0 à 1), r (rayons éclairés) */
 export function puitsVu(P) {
   const q = P.puits;
   if (!q) return undefined;
-  const g = conf(P);
-  return { t: [r1(q.t.x), r1(q.t.y), q.t.avale ? 2 : q.t.feu ? 1 : 0, q.t.par, r2(q.t.souffle / g.tient)], b: q.br.map(o => (o.feu > 0 ? r2(Math.min(1, o.feu / g.brasero.duree)) : 0)), r: [g.torche.rayon, g.brasero.rayon, P.d.episodes.monstres.rampant.ventre.rayon] };
+  const g = conf(P), R = P.d.episodes.monstres.rampant;
+  return { t: [r1(q.t.x), r1(q.t.y), q.t.avale ? 2 : couverte(P) ? 3 : q.t.feu ? 1 : 0, q.t.par, r2(q.t.souffle / g.tient)], b: q.br.map(o => (o.feu > 0 && !couverte(P) ? r2(Math.min(1, o.feu / g.brasero.duree)) : 0)), r: [g.torche.rayon, g.brasero.rayon, R.ventre.rayon, R.braises.lumiere, R.envers.lumiere] };
 }
-/** Champs ajoutés à chaque joueur : gt (geste en cours : 'prend' ou 'pose', et son avancement), mn (saisi par des mains), no (temps passé dans le noir, de 0 à 1) */
-export const joueurVu = (P, j) => (P.puits ? { gt: j.geste ? [j.geste.q, r2(1 - j.geste.t / j.geste.d)] : undefined, mn: j.mains > 0 ? 1 : undefined, no: j.noir > 0 ? r2(Math.min(1, j.noir / conf(P).mains.delai)) : undefined } : undefined);
+/** Champs ajoutés à chaque joueur : gt (geste en cours : 'prend' ou 'pose', et son avancement), mn (saisi par des mains), rn (renversé par l'onde : temps avant qu'il se relève), no (temps passé dans le noir, de 0 à 1) */
+export const joueurVu = (P, j) => (P.puits ? { gt: j.geste ? [j.geste.q, r2(1 - j.geste.t / j.geste.d)] : undefined, mn: j.mains > 0 ? 1 : undefined, rn: j.renverse > 0 ? r2(j.renverse) : undefined, no: j.noir > 0 ? r2(Math.min(1, j.noir / conf(P).mains.delai)) : undefined } : undefined);

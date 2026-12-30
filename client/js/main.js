@@ -503,6 +503,10 @@ function piege(s, p) {
 function aidePuits(s, me, autres) {
   const { pu } = s, b = s.b && !(s.b.d > 0) ? s.b : null; if (!pu) return '';
   const [x, y, feu, par] = pu.t, porte = par === me.id, loin = Math.hypot(me.x - x, me.y - y), F = etiquettes.KeyF;
+  const tire = b?.ti && b.ti[0];
+  if (tire === me.id) return autres.some(j => j.e === 'ok') ? 'Il t\'emporte dans le noir ! Un allié doit venir avec la torche.' : 'Il t\'emporte dans le noir ! Martèle Espace pour te dégager.';
+  if (feu === 3) return `Il étouffe la flamme ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} sa main, là où la lueur filtre.`;
+  if (tire) return porte ? `Rattrape ${nomDe(tire)} ! Le Rampant lâche prise quand la torche l'éclaire.` : par ? `${nomDe(tire)} est traîné dans le noir ! Suivez-le avec la torche.` : `${nomDe(tire)} est traîné dans le noir ! Prends la torche (${F}) et suis-le.`;
   if (me.mn) return 'Des mains te tiennent ! Reviens vers la lumière.';
   if (me.no > 0.45) return 'Quelque chose rampe sous tes pieds… Reviens vers la lumière !';
   if (feu === 0 && porte) return 'La torche est éteinte ! Passe tout près d\'un brasero allumé pour la rallumer.';
@@ -510,6 +514,11 @@ function aidePuits(s, me, autres) {
   if (b?.ve !== undefined) return 'Il a avalé la torche ! Frappe son ventre qui luit pour qu\'il la rende.';
   if (b?.st === 'guette') return porte ? 'Il va se jeter sur la torche ! Cours, ou roule au dernier moment.' : par ? 'Il va se jeter sur la torche !' : `Il va se jeter sur la torche ! ${F} pour l'emporter.`;
   if (b?.st === 'inspire') return porte ? 'Il va souffler la flamme ! Sors de devant lui, ou roule.' : 'Il va souffler ! Écarte-toi, et éloigne la torche.';
+  if (b?.nu) return 'Il s\'est assommé, le ventre à découvert ! C\'est le moment de frapper.';
+  if (b?.st === 'tend') return par ? '' : `Il va étouffer la flamme sous sa main ! ${F} pour emporter la torche.`;
+  if (b?.st === 'plafond' && s.an?.some(z => z.id === 'b')) return 'De la poussière tombe… Écarte-toi de la lumière !';
+  if (b?.st === 'dresse' || s.an?.some(z => z.id === 'onde')) return 'Roule quand l\'onde arrive sur toi !';
+  if (b?.st === 'retourne') return 'Il va traverser la salle ! Attire-le contre un mur pour l\'assommer.';
   if (b?.st === 'vide' || b?.st === 'sonne') return 'Il est sonné ! C\'est le moment de frapper.';
   if (feu === 0) return par ? `La torche est éteinte ! Protège ${nomDe(par)} jusqu'à un brasero.` : 'La torche est éteinte ! Trouve sa braise, et rallume-la à un brasero.';
   if (porte && s.ph === 'boss') return autres.some(j => j.e === 'ok') ? 'Tu éclaires le combat. Clic gauche : poser la torche.' : 'Clic gauche : poser la torche devant toi, pour pouvoir attaquer.';

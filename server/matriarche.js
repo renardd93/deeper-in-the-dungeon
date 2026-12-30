@@ -302,7 +302,7 @@ export function stepNappes(P, dt) {
     for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(j.x - z.x, j.y - z.y) >= z.r) continue;
       if (z.ralenti) P.ralentir(j, 0.12, z.ralenti);
-      if (z.dps) P.drainer(j, z.dps * dt);
+      if (z.dps) P.drainer(j, z.dps * dt, z.k !== 'braise');
     }
   }
 }

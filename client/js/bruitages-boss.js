@@ -571,6 +571,22 @@ const rampant = {
   rampant_avale: s(BO, 1, al => couches(1.9, [chair(al, 0.7), 0, 1], [brasier(al, 0.5, chute(0.02, 0.14), 26), 0, 0.8], [glaire(al, 0.8, 30, [120, 560]), 0.18, 1], [coup(al, { de: 210, a: 62, vite: 0.09, tenue: 0.12, claque: 0.2 }), 0.62, 0.9], [brasier(al, 0.9, cloche(0.9, 0.4, 1), 20), 0.95, 0.5]), FORT),
   rampant_recrache: s(BO, 1, al => couches(1.6, [glaire(al, 0.6, 26, [150, 800]), 0, 0.9], [huer(al, { duree: 0.7, hz: courbe([0, 240], [0.2, 470], [0.7, 200]), force: courbe([0, 0.3], [0.15, 1], [0.7, 0]) }), 0.12, 0.9], [brasier(al, 1, chute(0.03, 0.3), 50), 0.35, 1]), FORT),
   rampant_manque: s(BO, 1, al => couches(1.2, [ecrasement(al, 1, 0.8), 0, 0.9], [os(al, 0.8, 16), 0.02, 0.9], [claquettes(al, 0.4, 7, 2300), 0.4, 0.4])),
+  // La main sur la flamme : une paume énorme, puis le feu qui suffoque dessous
+  rampant_etouffe: s(BO, 1, al => couches(1.5, [paume(al), 0, 1.2], [coup(al, { de: 200, a: 58, tenue: 0.1, claque: 0.9, clair: 1500 }), 0, 1], [caler(gagner(filtrer(bruit(al, 1.2, 'rose'), 'bas', courbe([0, 2600], [0.25, 500], [1.2, 160])), chute(0.02, 0.35))), 0.03, 0.9], [gravats(al, 0.6, 14), 0.08, 0.35])),
+  rampant_lache: s(BO, 2, al => couches(0.9, [huer(al, { duree: 0.65, hz: courbe([0, 620], [0.12, 760], [0.65, 300]), force: courbe([0, 0.4], [0.05, 1], [0.65, 0]) }), 0, 1], [os(al, 0.4, 7), 0.1, 0.5])),
+  // Le bond : ses ongles montent le long du mur, la poussière tombe, puis tout son poids
+  rampant_grimpe: s(BO, 1, al => couches(1.1, [claquettes(al, 0.95, 20, 2000, k => 0.9 * k ** 0.8), 0, 1], ...[0.05, 0.22, 0.39, 0.56].map((t, i) => [paume(al), t, 0.9 - i * 0.18]), [gravats(al, 0.9, 18), 0.1, 0.5])),
+  rampant_poussiere: s(BO, 1, al => couches(1.3, [gravats(al, 1.2, 34), 0, 1], [caler(gagner(filtrer(bruit(al, 1.2), 'haut', 3400), courbe([0, 0], [0.3, 0.7], [1, 1], [1.2, 0]))), 0, 0.35], [claquettes(al, 0.5, 8, 2600), 0.6, 0.5])),
+  rampant_retombe: s(BO, 1, al => couches(1.8, [impact(al, 1.2), 0, 1.1], [ecrasement(al, 1.1, 1.1), 0.01, 0.9], [os(al, 0.6, 12), 0.04, 0.6], [gravats(al, 1.2, 30), 0.1, 0.5]), FORT),
+  // Les paumes : il se déplie, retient l'air, puis les deux mains et la pierre qui roule
+  rampant_dresse: s(BO, 1, al => couches(1.05, [os(al, 0.8, 16), 0, 1], [grince(al, { duree: 0.85, rythme: courbe([0, 24], [0.85, 110]), caisse: [280, 700, 1500], q: 8 }), 0, 0.5], [souffle(al, { duree: 0.9, hz: courbe([0, 420], [0.9, 1500]), q: 1.8, forme: courbe([0, 0], [0.8, 1], [0.9, 0]) }), 0.1, 0.5])),
+  rampant_paumes: s(BO, 1, al => couches(1.7, [paume(al), 0, 1], [paume(al), 0.025, 1], [impact(al, 1.1), 0.01, 1.1], [seisme(al, 1.1, courbe([0, 0.4], [0.1, 1], [1.1, 0])), 0.04, 0.8], [gravats(al, 1.1, 34), 0.1, 0.5]), FORT),
+  // Le crachat : son ventre se tord, puis le feu
+  rampant_contracte: s(BO, 1, al => couches(0.95, [glaire(al, 0.85, 26, [140, 700]), 0, 1], [os(al, 0.6, 7), 0.15, 0.5], [brasier(al, 0.8, courbe([0, 0], [0.7, 0.8], [0.8, 0]), 16), 0.05, 0.6])),
+  rampant_crache: s(BO, 2, al => couches(1.2, [glaire(al, 0.35, 16, [200, 1100]), 0, 0.8], [brasier(al, 1, chute(0.03, 0.28), 46), 0.02, 1.1], [coup(al, { de: 210, a: 66, tenue: 0.08, claque: 0.4 }), 0.01, 0.7])),
+  // La course à l'envers : toutes ses articulations tournent d'un coup ; au bout, le mur
+  rampant_retourne: s(BO, 1, al => couches(1, [os(al, 0.55, 26), 0, 1.1], [chair(al, 0.9), 0.3, 0.6], [claquettes(al, 0.5, 12, 1800, k => 0.5 * k), 0.4, 0.8])),
+  rampant_percute: s(BO, 1, al => couches(1.9, [impact(al, 1.2), 0, 1.1], [os(al, 0.7, 20), 0.03, 0.9], [ecrasement(al, 1.1, 1), 0.02, 0.8], [gravats(al, 1.3, 36), 0.12, 0.5], [huer(al, { duree: 0.6, hz: courbe([0, 480], [0.6, 190]), force: chute(0.03, 0.25) }), 0.35, 0.6]), FORT),
   rampant_touche: s(BO, 4, al => couches(0.24, [chair(al, 1.2), 0, 1], [os(al, 0.1, 2), 0, 0.4])),
   dans_le_noir: s(BO, 3, al => couches(0.2, [coup(al, { de: 130, a: 70, tenue: 0.03, claque: 0.15, clair: 500 }), 0, 1])),      // coup qui ne porte presque pas : mat, sans éclat
   // Phase 2 : tambours qui courent, cuivres qui montent, et son cri par-dessus

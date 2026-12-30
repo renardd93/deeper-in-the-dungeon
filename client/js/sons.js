@@ -20,7 +20,7 @@ export const ETATS = {
   centaure: { tournoie: 'centaure_tournoie', arc: 'arc_tend', arme: 'hache_arme' },
   archiviste: { vise: 'archiviste_vise', biffe: 'archiviste_vise', chut: 'archiviste_chut' },
   jumeaux: { arme: 'couperet_arme', leve: 'couperet_arme', vise: 'croc_vise', amorce: 'croc_vise', epuise: 'jumeaux_essouffle' },      // états de chaque frère, voir suivreJumeaux
-  rampant: { arme: 'rampant_arme' },      // aspiration, souffle et guet : par leurs événements
+  rampant: { arme: 'rampant_arme' },      // le reste : par ses événements
 };
 // Tentacules de l'Engloutisseuse
 export const TENTACULES = { abat: 'tentacule_abat' };
@@ -42,7 +42,7 @@ export const PERSONNAGES = {
   spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
   soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'], rendu: ['id'],
   croche: ['id'], echappe: ['id'], enchaine: ['id'], brisee: ['id'], fosse: ['id'],
-  torche: ['id'], chute: ['id'], mains: ['id'], projete: ['id'],
+  torche: ['id'], chute: ['id'], mains: ['id'], projete: ['id'], happe: ['id'], renverse: ['id'],
 };
 export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
 // Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
@@ -111,20 +111,20 @@ export const EVENEMENTS = {
   libere: (e, S) => S.la('cocon_libere'),
   bond: (e, S) => S.la('matriarche_bond'),
   crache: (e, S) => S.la(e.q === 'poison' ? 'matriarche_crache_poison' : 'matriarche_crache_toile'),
-  etale: (e, S) => S.la(e.q === 'poison' ? 'poison_etale' : 'toile_etale'),
+  etale: (e, S) => S.la(e.q === 'braise' ? 'feu_prend' : e.q === 'poison' ? 'poison_etale' : 'toile_etale', e.q === 'braise' ? { vol: 0.45, ecart: 0.12 } : undefined),
   // Engloutisseuse
   gerbe: (e, S) => { S.la('pieuvre_gerbe'); S.la(S.boss.sortie ? 'pieuvre_gronde' : 'pieuvre_cri', { retard: 0.35, varie: 0 }); S.boss.sortie = 1; },
   sort: (e, S) => S.la('tentacule_sort'),
   jaillit: (e, S) => S.la('tentacule_jaillit'),
   claque: (e, S) => S.jouer('tentacule_claque', { x: (e.x + e.x2) / 2, y: (e.y + e.y2) / 2 }),
   tranche: (e, S) => S.la('tentacule_tranchee'),
-  entaille: (e, S) => S.la(e.q === 'corde' ? 'corde_coup' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'tentacule_touche', { ecart: 0.07 }),
+  entaille: (e, S) => S.la(e.q === 'main' ? 'rampant_touche' : e.q === 'corde' ? 'corde_coup' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'tentacule_touche', { ecart: 0.07 }),
   encre: (e, S) => S.la('pieuvre_crache'),
   tache: (e, S) => S.la('encre_tache'),
   maree: (e, S) => { if (e.st === 'monte') S.jouer('maree_monte'); if (e.st === 'descend') S.jouer('maree_descend'); },
-  agrippe: (e, S) => S.la(S.lieu === 'centaure' || S.lieu === 'jumeaux' ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
-  degage: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_coup' : !S.mien ? '' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'pas_eau', { vol: 1.5 }),
-  lache: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_casse' : S.lieu === 'jumeaux' ? '' : 'tentacule_sort', { vol: 0.8 }),
+  agrippe: (e, S) => S.la(['centaure', 'jumeaux', 'rampant'].includes(S.lieu) ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
+  degage: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_coup' : !S.mien ? '' : S.lieu === 'jumeaux' ? 'chaine_coup' : S.lieu === 'rampant' ? 'rejeton_frappe' : 'pas_eau', { vol: S.lieu === 'rampant' ? 0.7 : 1.5 }),
+  lache: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_casse' : S.lieu === 'jumeaux' || S.lieu === 'rampant' ? '' : 'tentacule_sort', { vol: 0.8 }),
   // Centaure et gladiateurs (voir aussi SILENCES)
   bloque: (e, S) => S.la('bouclier_bloque'),
   lance: (e, S) => { if (e.q === 'c_glace') S.la('fleche_glacante', COPIE); else S.la({ fleche: 'arc_lache', plume: 'plume_lancee', mot: 'grimoire_crache', croc: 'croc_lance' }[e.q]); },
@@ -205,6 +205,24 @@ export const EVENEMENTS = {
   avale: (e, S) => S.la('rampant_avale'),
   recrache: (e, S) => S.la('rampant_recrache'),
   manque: (e, S) => S.la('rampant_manque'),
+  tend: (e, S) => S.la('rampant_arme'),
+  fonce: (e, S) => S.la('rampant_revers', { vol: 0.6, vitesse: 0.85 }),
+  etouffe: (e, S) => S.la('rampant_etouffe'),
+  decouvre: (e, S) => { S.la('rampant_lache'); S.la('feu_prend', { retard: 0.05 }); },
+  tapit: (e, S) => S.la('rampant_guette'),
+  griffe: (e, S) => S.la('rampant_revers', { vol: 0.55, vitesse: 1.25 }),
+  happe: (e, S) => S.la('mains_saisissent'),
+  delivre: (e, S) => S.la('rampant_lache'),
+  grimpe: (e, S) => S.la('rampant_grimpe'),
+  poussiere: (e, S) => S.la('rampant_poussiere'),
+  retombe: (e, S) => S.la('rampant_retombe'),
+  dresse: (e, S) => S.la('rampant_dresse'),
+  paumes: (e, S) => S.la('rampant_paumes'),
+  renverse: (e, S) => S.la('projete', { vol: 0.7 }),
+  contracte: (e, S) => S.la('rampant_contracte'),
+  crachebraise: (e, S) => S.la('rampant_crache'),
+  retourne: (e, S) => S.la('rampant_retourne'),
+  percute: (e, S) => S.la('rampant_percute'),
   // déroulé de la partie
   episode: (e, S) => S.jouer('debut', { varie: 0 }),
   phase: (e, S) => { if (e.phase === 'niveau') S.jouer('niveau_sup', { varie: 0 }); if (e.phase === 'victoire') S.jouer('victoire', { retard: 2.2, varie: 0 }); if (e.phase === 'echec') S.jouer('echec', { retard: 0.5, varie: 0 }); },
@@ -389,7 +407,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
       else if (b.st !== 'monte' && b.st !== 'entree') marcher('boss', b, 24, () => jouer('matriarche_pattes', o));
     }
     if (b.k === 'centaure') suivreCentaure(b, o, B, dt);
-    if (b.k === 'rampant' && !(b.z > 0)) marcher('boss', b, 40, () => jouer('rampant_pas', { ...o, ecart: 0.03 }));      // dans le noir, ses mains sur la pierre disent seules où il est
+    if (b.k === 'rampant' && !(b.z > 0)) marcher('boss', b, b.st === 'envers' ? 52 : 40, () => jouer('rampant_pas', { ...o, ecart: 0.03, vol: b.st === 'envers' || b.st === 'grimpe' ? 1.7 : 1 }));      // dans le noir, ses mains sur la pierre disent seules où il est
   }
   /** Jumeaux : chaque frère a ses gestes et ses pas ; à deux, une boucle par phase (le treuil accélère pendant l'exécution). Le compte à rebours bat chaque seconde */
   function suivreJumeaux(b, B, dt) {

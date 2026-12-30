@@ -147,14 +147,15 @@ export function creerRampant(ech = 0.86, boss = true) {
     const k = 1 - Math.exp(-dt * 10); if (saut) { vx = vz = 0; } else if (dt > 0) { vx += ((x - avX) / dt - vx) * k; vz += ((z - avZ) / dt - vz) * k; }
     avX = x; avZ = z;
     // Sur le dos tant qu'il a la torche dans le ventre : il bascule en l'avalant, et en la rendant
-    const couche = boss && b.ve !== undefined && (st !== 'avale' || av > 0.45); dos = saut ? +couche : cl(dos + (couche ? 1 : -1) * dt / 0.45, 0, 1);
+    const plein = b.ve !== undefined, renverse = st === 'retourne' && av > 0.15 || st === 'envers' || st === 'etourdi' || st === 'rec' && st0 === 'envers' && av < 0.6;      // sa course à l'envers
+    const couche = boss && (plein && (st !== 'avale' || av > 0.45) || renverse); dos = saut ? +couche : cl(dos + (couche ? 1 : -1) * dt / 0.45, 0, 1);
     const roule = dos > 0 && dos < 1, R = POSTURES[dos > 0.5 ? 1 : 0], i2 = dos > 0.5 && boss;
     troncs[0].visible = !i2; if (boss) troncs[1].visible = i2;
 
     // ---- posture voulue ----
     const v = { y: 0, tangage: 0, tete: 0, tourne: 0, gueule: 0.75, lacet: 0, roulis: 0, gonfle: 0 }, W = Math.sin(t * 2.1);
     v.y = 0.06 * W; v.tete = 0.08 * W; v.tourne = 0.18 * Math.sin(t * 1.3);
-    let vif = 9; const co = b.co || 1, frappe = st === 'rec' && st0 === 'arme' && depuis < 0.45;
+    let vif = 9; const co = b.co || 1, frappe = st === 'rec' && st0 === 'arme' && depuis < 0.45, griffe = (st === 'rec' || st === 'traine') && st0 === 'tapit' && depuis < 0.32, claque = st === 'rec' && st0 === 'dresse' && depuis < 0.7, crache = st === 'rec' && st0 === 'contracte' && depuis < 0.5;
     if (st === 'arme') { v.lacet = -0.45 * co * lisse(av * 1.4); v.tangage = 0.12; v.y = 0.25; v.gueule = 1.15; v.tourne = 0.35 * co; }
     else if (frappe) { v.lacet = 0.6 * co; v.tangage = -0.1; v.gueule = 1.3; vif = 26; }
     else if (st === 'inspire') { const q = lisse(av * 1.3); v.tangage = 0.42 * q; v.tete = 0.55 * q; v.y = 0.4 * q + 0.04 * Math.sin(t * 40) * q; v.gonfle = q; v.gueule = 0.75 + 0.35 * q; v.tourne = 0; }
@@ -165,6 +166,21 @@ export function creerRampant(ech = 0.86, boss = true) {
     else if (st === 'sonne' || st === 'vide') { v.y = -0.75; v.tete = -0.5 + 0.12 * Math.sin(t * 4); v.tourne = 0.45 * Math.sin(t * 3.1); v.roulis = 0.07 * Math.sin(t * 2.4); v.gueule = 1.2; }
     else if (st === 'cri') { v.tangage = 0.55 * lisse(av * 3); v.tete = 0.4; v.gueule = 1.9 + 0.1 * Math.sin(t * 50); v.tourne = 0.3 * Math.sin(t * 24); v.y = 0.5; }
     else if (st === 'entree') { v.y = -0.9 * (1 - lisse(av)); v.gueule = 1; }
+    else if (st === 'tend') { const q = lisse(av * 1.6); v.tangage = 0.3 * q; v.y = 0.3 * q; v.lacet = -0.2 * co * q; v.gueule = 1 + 0.5 * av; v.tete = -0.1; v.tourne = 0; }
+    else if (st === 'couvre') { v.tangage = -0.14; v.y = -0.25 + 0.05 * Math.sin(t * 26); v.lacet = 0.12 * co; v.tete = -0.1 + 0.2 * Math.sin(t * 1.9); v.tourne = 0.5 * Math.sin(t * 1.2); v.gueule = 1.3; vif = 16; }
+    else if (st === 'tapit') { v.y = -1.05 * lisse(av * 2) + 0.04 * Math.sin(t * 34) * av; v.tangage = -0.12; v.lacet = -0.3 * co * lisse(av * 1.5); v.tete = 0.3; v.gueule = 1 + 0.6 * av; v.tourne = 0; }
+    else if (griffe) { v.y = -0.7; v.lacet = 0.35 * co; v.tangage = -0.18; v.gueule = 1.8; vif = 28; }
+    else if (st === 'traine' || st === 'serre') { v.y = -0.3; v.tangage = 0.08; v.tete = 0.1; v.tourne = 0.5 * Math.sin(t * 2.6); v.gueule = 1.5; v.lacet = st === 'traine' ? 0.25 * co : 0; }
+    else if (st === 'grimpe') { v.y = -0.25; v.tangage = 0.1; v.gueule = 1.2; }
+    else if (st === 'monte') { v.tangage = 1.35 * lisse(av * 3); v.tete = 0.5; v.gueule = 1.3; v.roulis = 0.12 * Math.sin(t * 16); vif = 18; }
+    else if (st === 'chute') { v.tangage = -0.25; v.gueule = 2.1; v.tete = 0.3; vif = 30; }
+    else if (st === 'dresse') { const q = lisse(av * 1.5); v.tangage = 0.72 * q; v.y = 1.0 * q + 0.05 * Math.sin(t * 36) * av; v.tete = -0.35 * q; v.gueule = 1 + 0.9 * av; v.tourne = 0; }
+    else if (claque) { v.tangage = -0.22; v.y = -0.75; v.gueule = 1.9; vif = 30; }
+    else if (st === 'contracte') { const q = 0.5 + 0.5 * Math.sin(t * (10 + 18 * av)); v.gonfle = 0.3 + 0.9 * q * av; v.tangage = 0.3 * lisse(av * 2); v.tete = 0.35; v.y = 0.15 - 0.3 * q * av; v.gueule = 0.8 + 0.5 * av; v.tourne = 0; }
+    else if (crache) { v.tangage = -0.22; v.tete = 0.3; v.gueule = 2.2; vif = 28; }
+    else if (st === 'retourne') { v.y = -0.35 * lisse(av * 2) + 0.05 * Math.sin(t * 30) * av; v.gueule = 1.2; v.tourne = 0.3 * Math.sin(t * 9) * (1 - av); }
+    else if (st === 'envers') { v.y = 0.1; v.gueule = 1.8; v.tete = 0.2; v.roulis = 0.08 * Math.sin(t * 22); vif = 18; }
+    else if (st === 'etourdi') { v.y = -1.15; v.tete = -0.4 + 0.15 * Math.sin(t * 4); v.tourne = 0.5 * Math.sin(t * 3.1); v.roulis = 0.1 * Math.sin(t * 2.4); v.gueule = 1.4; }
     else if (st === 'rec') { v.y = -0.35; v.tete = -0.25; v.gueule = 1.1; }
     else if (st === 'mort') { v.y = -1.75; v.tete = -0.4; v.roulis = 0.35; v.gueule = 1.5; vif = 5; }
     if (st !== 'mort' && Math.hypot(vx, vz) > 3) v.y += 0.13 * Math.sin(t * 15);      // il court
@@ -181,7 +197,8 @@ export function creerRampant(ech = 0.86, boss = true) {
     tete.rotation.set(i2 ? Math.PI : 0, -P.tourne, (i2 ? 0.35 - P.tete : P.tete - P.tangage * 0.4), 'YZX');
     machoire.scale.set(1, P.gueule, 1);
     cheveux.rotation.set(0.1 * Math.sin(t * 1.7), 0, i2 ? Math.PI * 0.94 : cl(-P.tete * 0.7 - Math.hypot(vx, vz) * 0.02, -0.9, 0.6)); cheveux.position.set(i2 ? 0.95 : 0, i2 ? 0.55 : 0, 0);
-    if (braise) { const q = b.ve ?? 1; braise.vaciller(t, 1); braise.scale.setScalar(1.55 + 0.12 * Math.sin(t * 9)); ventreM.opacity = 0.55 + 0.1 * Math.sin(t * (4 + (1 - q) * 14)); lueurM.color.setScalar(0.8 + 0.35 * Math.sin(t * (4 + (1 - q) * 14)) + (1 - q) * 0.5); }
+    if (braise) braise.visible = plein; if (braise && !plein) { const f = 0.22 + 0.1 * Math.sin(t * 7), nu = st === 'etourdi'; ventreM.opacity = nu ? 0.3 : 0.12; lueurM.color.setScalar(nu ? f + 0.3 : f); }      // plus de torche : quelques braises
+    if (braise && plein) { const q = b.ve ?? 1; braise.vaciller(t, 1); braise.scale.setScalar(1.55 + 0.12 * Math.sin(t * 9)); ventreM.opacity = 0.55 + 0.1 * Math.sin(t * (4 + (1 - q) * 14)); lueurM.color.setScalar(0.8 + 0.35 * Math.sin(t * (4 + (1 - q) * 14)) + (1 - q) * 0.5); }
 
     // ---- membres ----
     const inv = _q.copy(gp.quaternion).invert(), vers = (p, o) => o.set(p.x - x, 0, p.z - z).applyQuaternion(inv).multiplyScalar(1 / ech), enPas = membres.filter(o => o.pas < 1);
@@ -199,6 +216,19 @@ export function creerRampant(ech = 0.86, boss = true) {
       const bras = o.avant && o.s === co;
       if (bras && st === 'arme') { const q = lisse(av * 1.5); c.set(-0.6 + 0.12 * Math.sin(t * 38) * av, 4.6 + 0.6 * q, 4.4 * o.s); libre = q; }
       else if (bras && frappe) { const q = lisse(depuis / 0.2), a = (1.75 - 3.1 * q) * o.s, d = 6.4; c.set(Math.cos(a) * d + 0.6, 0.7 + 3.6 * (1 - q) ** 2, Math.sin(a) * d); libre = 1 - lisse((depuis - 0.27) / 0.18); }
+      else if (o.avant && o.s === co && (st === 'tend' || st === 'couvre')) {      // sa main sur la torche
+        const w = b.ma ? vers({ x: b.ma[0], z: b.ma[1] }, V()) : vers({ x: b.mx ?? x, z: b.mz ?? z }, V()), q = lisse(av * 1.7);
+        if (st === 'tend') { c.set(w.x * (0.45 + 0.4 * q), 2 + 3.6 * q + 0.08 * Math.sin(t * 34) * av, w.z * (0.45 + 0.4 * q) + 0.8 * o.s * (1 - q)); libre = q; }
+        else { c.set(w.x - 0.5, 0.75 + 0.06 * Math.sin(t * 21) + (b.ma ? 0.5 * (1 - b.ma[2]) : 0), w.z); libre = lisse(depuis / 0.09); }
+      }
+      else if (bras && st === 'tapit') { const q = lisse(av * 1.6); c.set(-1.6 * q + 1, 0.9 + 0.5 * q, 3.6 * o.s); libre = q; }
+      else if (bras && griffe && !b.pj) { const q = lisse(depuis / 0.12); c.set(1 + 6.2 * q, 0.6, 2.2 * o.s * (1 - q)); libre = 1 - lisse((depuis - 0.18) / 0.14); }
+      else if (bras && b.pj) { const w = vers(b.pj, V()); c.set(w.x, 0.75 + 0.12 * Math.sin(t * 17), w.z); libre = lisse(depuis / 0.1); if (st === 'serre') libre = 1; }
+      else if (st === 'monte') { const q = t * 13 + (o.i % 3 ? Math.PI : 0); c.set((o.avant ? 2.6 : 1.9), (b.z || 0) / 20 / ech + (o.avant ? 5.4 : 0.9) + 0.7 * Math.sin(q), (o.avant ? 2 : 1.5) * o.s); libre = lisse(av * 5); }
+      else if (st === 'chute') { c.set(o.avant ? 4.4 : -3.8, (b.z || 0) / 20 / ech + 0.4, (o.avant ? 3 : 2.5) * o.s); libre = lisse((b.z || 0) / 40); }
+      else if (o.avant && st === 'dresse') { const q = lisse(av * 1.5); c.set(2.2 + 0.5 * q, 3 + 4.6 * q + 0.1 * Math.sin(t * 36 + o.i) * av, 2.1 * o.s); libre = q; }
+      else if (o.avant && claque) { const q = lisse(depuis / 0.1); c.set(4.4, 7.6 * (1 - q) ** 2, 1.9 * o.s); libre = 1 - lisse((depuis - 0.45) / 0.25); }
+      else if (st === 'etourdi') { c.set(p.x * 1.1, 0.5 + 0.5 * Math.max(0, Math.sin(t * 5 + o.i * 1.7)), p.z * 1.15); libre = 1; }
       else if (o.avant && st === 'cri') { c.set(3.2, 5 + 0.4 * Math.sin(t * 9 + o.i), 3 * o.s); libre = lisse(av * 4) * (1 - lisse((av - 0.85) / 0.15)); }
       else if (st === 'bond') { c.set(o.avant ? 5.2 : -5, (b.z || 0) / 20 / ech + (o.avant ? 1.6 : 1.2), (o.avant ? 2 : 1.6) * o.s); libre = Math.sin(av * Math.PI) ** 0.5; }
       else if (o.avant && st === 'avale' && av < 0.45) { c.set(3.6, 3.4, 0.7 * o.s); libre = Math.sin(av / 0.45 * Math.PI); }

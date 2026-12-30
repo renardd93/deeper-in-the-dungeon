@@ -503,7 +503,7 @@ export function creerRendu(scene3d) {
   // Fil de soie auquel elle est suspendue quand elle descend ou remonte
   const filSoie = new T3.Mesh(new T3.CylinderGeometry(0.05, 0.05, 40, 4), new T3.MeshBasicMaterial({ color: 0xcfd0d8, transparent: true, opacity: 0.7 })); filSoie.visible = false; sc.add(filSoie);
   // Crachat qui se forme dans sa gueule pendant la préparation (blanc : toile, vert : poison)
-  const crachatM = { toile: new T3.MeshBasicMaterial({ color: 0xe8e6f0 }), poison: new T3.MeshBasicMaterial({ color: VERT_POISON }) };
+  const crachatM = { toile: new T3.MeshBasicMaterial({ color: 0xe8e6f0 }), poison: new T3.MeshBasicMaterial({ color: VERT_POISON }), braise: luisant(new T3.MeshBasicMaterial({ color: 0xff7a18, toneMapped: false })) };
   const bouleG = new T3.IcosahedronGeometry(1, 1);
   const crachat = new T3.Mesh(bouleG, crachatM.toile); crachat.visible = false; sc.add(crachat);
 
@@ -531,17 +531,26 @@ export function creerRendu(scene3d) {
     if (!o) { o = new T3.Group(); const b = new T3.Mesh(bouleG, jetM); b.scale.set(0.42, 0.24, 0.24); const q = new T3.Mesh(queueG, queueM); q.position.x = -1.0; o.add(b, q); sc.add(o); jets.set(id, o); }
     return o;
   }
+  // Flaque de braises : un bord déchiqueté, rouge sombre, et un cœur presque jaune
+  let flaqueBG = null;
+  function flaque() {
+    if (flaqueBG) return flaqueBG;
+    const al = graine(41), n = 40, R = [0, 0.3, 0.55, 0.78, 1], teintes = [0xff8a1c, 0xd84c08, 0x9c2402, 0x4c0c00, 0x0c0200].map(c => new T3.Color(c)), p = [], c = [], bords = Array.from({ length: n }, () => al.entre(0.78, 1.02));
+    const mettre = (k, i) => { const a = (i % n) / n * 6.2832, d = R[k] * (k ? 1 + (bords[i % n] - 1) * k / 4 : 1), q = teintes[k]; p.push(Math.cos(a) * d, Math.sin(a) * d, 0); c.push(q.r, q.g, q.b); };
+    for (let k = 0; k < 4; k++) for (let i = 0; i < n; i++) { mettre(k, i); mettre(k + 1, i); mettre(k + 1, i + 1); if (k) { mettre(k, i); mettre(k + 1, i + 1); mettre(k, i + 1); } }
+    flaqueBG = new T3.BufferGeometry(); flaqueBG.setAttribute('position', new T3.Float32BufferAttribute(p, 3)); flaqueBG.setAttribute('color', new T3.Float32BufferAttribute(c, 3)); return flaqueBG;
+  }
   const bordG = new T3.RingGeometry(0.965, 1, 64), disqueG = new T3.CircleGeometry(1, 48);
   function nappe(z) {
     let o = nappes.get(z.id);
     if (o) return o;
     o = new T3.Group(); o.position.set(tx(z.x), 0, tz(z.y));
-    const poison = z.k === 'poison', plat = (g, m, y) => { const q = new T3.Mesh(g, m); q.rotation.x = -Math.PI / 2; q.position.y = y; o.add(q); return q; };
-    const bord = plat(bordG, new T3.MeshBasicMaterial({ color: poison ? VERT_POISON : 0xb8b6cc, transparent: true, opacity: 0.6, depthWrite: false }), 0.05);
-    const fond = poison ? plat(disqueG, new T3.MeshBasicMaterial({ color: 0x2a7a0c, transparent: true, opacity: 0.2, depthWrite: false }), 0.04)
+    const poison = z.k === 'poison', braise = z.k === 'braise', plat = (g, m, y) => { const q = new T3.Mesh(g, m); q.rotation.x = -Math.PI / 2; q.position.y = y; o.add(q); return q; };
+    const bord = plat(bordG, luisant(new T3.MeshBasicMaterial({ color: braise ? 0xe03010 : poison ? VERT_POISON : 0xb8b6cc, transparent: true, opacity: 0.6, depthWrite: false })), 0.05);
+    const fond = braise ? plat(flaque(), luisant(new T3.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false, blending: T3.AdditiveBlending, toneMapped: false })), 0.045) : poison ? plat(disqueG, new T3.MeshBasicMaterial({ color: 0x2a7a0c, transparent: true, opacity: 0.2, depthWrite: false }), 0.04)
       : plat(new T3.PlaneGeometry(2.04, 2.04), new T3.MeshBasicMaterial({ map: textureToile(), color: 0xc8c6d6, transparent: true, opacity: 0.8, depthWrite: false }), 0.045);
     fond.rotation.z = rnd(0, 6.28);
-    const balle = new T3.Mesh(bouleG, crachatM[z.k]); balle.scale.setScalar(0.65); sc.add(balle);
+    const balle = new T3.Mesh(bouleG, crachatM[z.k]); balle.scale.setScalar(z.k === 'braise' ? 0.3 : 0.65); sc.add(balle);
     const volutes = [];
     let vm = null;
     if (poison) {
@@ -911,8 +920,8 @@ export function creerRendu(scene3d) {
       case 'agrippe': if (areneId === 'echafaud') { burst('blood', e.x, e.y, 1, 18, 1, 4, 0.5, 4, 0.3, 0.7, 0.5, 1, -12); burst('spark', e.x, e.y, 1, 12, 1, 5, 0, 3, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
         if (areneId === 'amphitheatre') { burst('corde', e.x, e.y, 1, 16, 1, 3, 0.5, 3, 0.3, 0.6, 0.5, 0.9, -8); sable(tx(e.x), tz(e.y), 18, 1.6); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
         burst('eau', e.x, e.y, 0.8, 22, 1, 4, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 34, 0xff7a50); if (e.id === moi) secousse = Math.max(secousse, 8); break;
-      case 'degage': burst(areneId === 'amphitheatre' ? 'corde' : areneId === 'echafaud' ? 'spark' : 'eau', e.x, e.y, 0.9, 7, 1, 3, 0.5, 3, 0.2, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
-      case 'lache': burst(areneId === 'amphitheatre' ? 'sable' : areneId === 'echafaud' ? 'spark' : 'eau', e.x, e.y, 0.9, 26, 2, 6, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 36, 0xffe080); break;
+      case 'degage': burst(areneId === 'amphitheatre' ? 'corde' : areneId === 'echafaud' ? 'spark' : areneId === 'puits' ? 'stone' : 'eau', e.x, e.y, 0.9, 7, 1, 3, 0.5, 3, 0.2, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
+      case 'lache': burst(areneId === 'amphitheatre' ? 'sable' : areneId === 'echafaud' ? 'spark' : areneId === 'puits' ? 'stone' : 'eau', e.x, e.y, 0.9, 26, 2, 6, 1, 5, 0.3, 0.7, 0.6, 1.1, -12); ring(e.x, e.y, 36, 0xffe080); break;
       case 'gerbe': for (let i = 0; i < 40; i++) { const a = rnd(0, 6.283), d = rnd(2.4, e.r / U); part('eau', tx(e.x) + Math.cos(a) * d, 0.1, tz(e.y) + Math.sin(a) * d, Math.cos(a) * 2, rnd(4, 9), Math.sin(a) * 2, rnd(0.6, 1.1), rnd(0.8, 1.8), -15); }
         burst('eau', e.x, e.y, 0.4, 90, 2, 9, 4, 13, 0.7, 1.4, 0.8, 2, -16); burst('stone', e.x, e.y, 0.3, 14, 2, 8, 3, 8, 0.6, 1.1, 0.8, 1.8, -18); ring(e.x, e.y, e.r, 0xbfeee6); ring(e.x, e.y, e.r * 0.6, 0xbfeee6); secousse = Math.max(secousse, 15); break;
       case 'sort': burst('eau', e.x, e.y, 0, 18, 0.5, 2.5, 2, 7, 0.4, 0.9, 0.6, 1.3, -14); ring(e.x, e.y, 34, 0x9fe0da); break;
@@ -923,7 +932,7 @@ export function creerRendu(scene3d) {
         flashes.push({ x: e.x + dx * 0.6, y: e.y + dy * 0.6, l: 0.12 }); secousse = Math.max(secousse, 12); break;
       }
       case 'tranche': burst('sang', e.x, e.y, 0.8, 60, 1, 7, 2, 8, 0.5, 1.2, 0.8, 1.7, -15); burst('eau', e.x, e.y, 0.3, 20, 1, 5, 1, 5, 0.4, 0.8, 0.6, 1.2, -14); ring(e.x, e.y, 60, 0x6a90ff); secousse = Math.max(secousse, 9); break;
-      case 'entaille': burst(e.q === 'fil' ? 'feu' : e.q === 'chaine' ? 'spark' : e.q || 'sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
+      case 'entaille': burst(e.q === 'fil' ? 'feu' : e.q === 'main' ? 'encre' : e.q === 'chaine' ? 'spark' : e.q || 'sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
       case 'encre': burst('encre', e.x, e.y, 1.1, 30, 1, 6, 0, 4, 0.3, 0.7, 0.8, 1.7, -9); break;
       case 'tache': burst('encre', e.x, e.y, 0.8, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.7, 1.4, -12);
         lueur3d(flaqueG, flaqueM, tx(e.x), 0.03, tz(e.y), 2.4, (m, k) => { const q = 0.9 * (1 - Math.pow(k, 8) * 0.7); m.scale.set(q, 1, q * 0.8); }); break;
@@ -1032,6 +1041,18 @@ export function creerRendu(scene3d) {
       case 'avale': burst('feu', e.x, e.y, 2.2, 60, 1, 7, 1, 8, 0.5, 1.2, 0.9, 1.9, -6); burst('ember', e.x, e.y, 2.2, 40, 1, 6, 2, 9, 0.8, 1.6, 0.5, 1, -6); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = Math.max(secousse, 15); break;
       case 'recrache': for (let i = 0; i < 70; i++) { const k = rnd(0, 1); part(i % 3 ? 'feu' : 'encre', tx(e.x + (e.x2 - e.x) * k), rnd(0.6, 2) + Math.sin(k * Math.PI) * 1.4, tz(e.y + (e.y2 - e.y) * k), rnd(-1.5, 1.5), rnd(0.5, 4), rnd(-1.5, 1.5), rnd(0.4, 1), rnd(0.8, 1.7), -9); }
         ring(e.x2, e.y2, 60, 0xffa028); flashes.push({ x: e.x2, y: e.y2, l: 0.3 }); secousse = Math.max(secousse, 12); break;
+      case 'etouffe': burst('stone', e.x, e.y, 0.2, 30, 2, 8, 0.5, 4, 0.3, 0.8, 0.8, 1.7, -14); burst('ember', e.x, e.y, 0.4, 22, 2, 7, 0.3, 2.5, 0.3, 0.7, 0.4, 0.8, -7); secousse = Math.max(secousse, 12); break;
+      case 'decouvre': burst('feu', e.x, e.y, 0.6, 34, 1, 6, 2, 8, 0.4, 0.9, 0.9, 1.8, -5); burst('encre', e.x, e.y, 1, 20, 2, 6, 1, 6, 0.4, 0.8, 0.6, 1.2, -12); ring(e.x, e.y, 90, 0xffa028); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = Math.max(secousse, 9); break;
+      case 'griffe': for (let i = 0; i < 22; i++) { const d = e.l / U * rnd(0.3, 1); part('stone', tx(e.x) + Math.cos(e.a) * d + rnd(-0.6, 0.6), 0.15, tz(e.y) + Math.sin(e.a) * d + rnd(-0.6, 0.6), Math.cos(e.a) * rnd(1, 5), rnd(0.5, 3), Math.sin(e.a) * rnd(1, 5), rnd(0.3, 0.6), rnd(0.6, 1.3), -11); } secousse = Math.max(secousse, 5); break;
+      case 'happe': burst('blood', e.x, e.y, 0.6, 16, 1, 4, 1, 4, 0.4, 0.8, 0.5, 1, -12); { const a = archers.get(e.id); if (a) a.choc = 1; } if (e.id === moi) secousse = Math.max(secousse, 13); break;
+      case 'delivre': burst('encre', e.x, e.y, 1.6, 30, 2, 7, 1, 6, 0.4, 0.9, 0.7, 1.4, -11); ring(e.x, e.y, 80, 0xffe080); secousse = Math.max(secousse, 7); break;
+      case 'grimpe': burst('stone', e.x, e.y, 0.6, 26, 1, 5, 1, 6, 0.5, 1, 0.7, 1.5, -13); secousse = Math.max(secousse, 5); break;
+      case 'retombe': burst('stone', e.x, e.y, 0.3, 70, 3, 12, 2, 10, 0.6, 1.3, 1.1, 2.5, -17); burst('ember', e.x, e.y, 0.4, 24, 2, 9, 1, 6, 0.4, 0.9, 0.4, 0.9, -8); ring(e.x, e.y, e.r, 0xffc890); flashes.push({ x: e.x, y: e.y, l: 0.25 }); secousse = Math.max(secousse, 20); break;
+      case 'paumes': burst('stone', e.x, e.y, 0.3, 60, 3, 13, 2, 9, 0.5, 1.2, 1.1, 2.4, -17); flashes.push({ x: e.x, y: e.y, l: 0.18 }); secousse = Math.max(secousse, 18); break;
+      case 'renverse': burst('stone', e.x, e.y, 0.2, 14, 1, 4, 1, 4, 0.3, 0.7, 0.6, 1.2, -12); if (e.id === moi) secousse = Math.max(secousse, 12); break;
+      case 'crachebraise': for (let i = 0; i < 46; i++) { const q = e.a + rnd(-0.5, 0.5), v = rnd(3, 13); part(i % 3 ? 'feu' : 'ember', tx(e.x), rnd(1.4, 2.2), tz(e.y), Math.cos(q) * v, rnd(1, 6), Math.sin(q) * v, rnd(0.3, 0.7), rnd(0.8, 1.7), -8); } flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = Math.max(secousse, 8); break;
+      case 'fonce': burst('stone', e.x, e.y, 0.2, 26, 1, 7, 0.5, 4, 0.3, 0.8, 0.7, 1.5, -12); secousse = Math.max(secousse, 7); break;
+      case 'percute': burst('stone', e.x, e.y, 1.8, 60, 2, 10, 1, 9, 0.7, 1.5, 1.2, 2.8, -17); burst('ember', e.x, e.y, 2, 30, 1, 6, 1, 7, 0.6, 1.2, 0.4, 0.9, -8); ring(e.x, e.y, 70, 0xffc080); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = Math.max(secousse, 20); break;
       case 'manque': burst('stone', e.x, e.y, 0.3, 40, 2, 8, 1, 7, 0.5, 1, 0.9, 1.9, -15); ring(e.x, e.y, 60, 0xffe080); secousse = Math.max(secousse, 11); break;
       case 'hache': ring(e.x, e.y, e.r, 0xffb060); sable(tx(e.x), tz(e.y), 16, 1.4); secousse = Math.max(secousse, 7); break;
       case 'elance': if (areneId === 'echafaud') { burst('stone', e.x, e.y, 0.2, 24, 1, 6, 0.5, 3, 0.3, 0.7, 0.6, 1.4, -12); secousse = Math.max(secousse, 7); break; }
@@ -1045,7 +1066,8 @@ export function creerRendu(scene3d) {
         burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
       case 'bond': burst('stone', e.x, e.y, 0.2, 30, 2, 7, 1, 6, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 60, 0xc0b8d0); secousse = Math.max(secousse, 8); break;
       case 'crache': burst(e.q === 'poison' ? 'poison' : 'soie', e.x + Math.cos(e.ang) * 40, e.y + Math.sin(e.ang) * 40, 2.2, 16, 1, 4, 1, 4, 0.3, 0.6, 0.6, 1.1, -8); break;
-      case 'etale': burst(e.q === 'poison' ? 'poison' : 'soie', e.x, e.y, 0.4, 46, 3, 11, 1, 4, 0.4, 0.8, 0.7, 1.4, -8); ring(e.x, e.y, e.r * 0.62, e.q === 'poison' ? VERT_POISON : 0xb8b6cc); break;
+      case 'etale': if (e.q === 'braise') { burst('feu', e.x, e.y, 0.4, 26, 1.5, 6, 1, 5, 0.3, 0.7, 0.8, 1.6, -6); burst('ember', e.x, e.y, 0.4, 14, 1, 5, 2, 6, 0.5, 1, 0.4, 0.8, -8); flashes.push({ x: e.x, y: e.y, l: 0.14 }); break; }
+        burst(e.q === 'poison' ? 'poison' : 'soie', e.x, e.y, 0.4, 46, 3, 11, 1, 4, 0.4, 0.8, 0.7, 1.4, -8); ring(e.x, e.y, e.r * 0.62, e.q === 'poison' ? VERT_POISON : 0xb8b6cc); break;
       case 'bossdie': if (areneId === 'crypte') { burst('sang', e.x, e.y, 1.8, 90, 1, 9, 1, 9, 0.8, 1.8, 0.8, 1.7, -10); burst('encre', e.x, e.y, 1.2, 60, 1, 8, 1, 6, 0.8, 1.6, 0.8, 1.8, -8); }
         if (areneId === 'amphitheatre') { burst('blood', e.x, e.y, 1.8, 70, 1, 7, 1, 8, 0.8, 1.6, 0.7, 1.5, -10); sable(tx(e.x), tz(e.y), 50, 2.2); decors.amphitheatre.acclamer(2.2); }
         if (areneId === 'bibliotheque') { burst('page', e.x, e.y, 2, 150, 1, 9, 1, 10, 1, 2.4, 1.2, 2.6, -3); burst('encre', e.x, e.y, 1.4, 60, 1, 7, 1, 7, 0.8, 1.6, 0.8, 1.7, -9); }
@@ -1170,12 +1192,15 @@ export function creerRendu(scene3d) {
       a.relev.visible = j.e === 'aterre' || tenu > 0; a.relev.material.color.setHex(j.co > 0 ? 0xf4f0ff : tenu ? 0xff7a50 : 0xffe080);
       if (a.relev.visible) { a.relev.geometry.dispose(); a.relev.geometry = new T3.RingGeometry(tenu ? 1.05 : 0.8, tenu ? 1.22 : 0.95, 48, 1, Math.PI / 2, Math.max(0.001, (tenu || (j.rv || 0) / 2.5) * Math.PI * 2)); }
       const crocheteur = j.pr && E.b?.fr?.find(f => f.hi === j.id);
-      if (j.tr && E.b?.lx || crocheteur) trainer(a, j, crocheteur || E.b, ang, px, pz, t, dt);
+      const remorque = j.pr && E.b?.ti?.[0] === j.id;      // le Rampant le tient par la jambe
+      if (j.tr && E.b?.lx || crocheteur || remorque) trainer(a, j, crocheteur || E.b, ang, px, pz, t, dt);
       else if (a.traine) { a.traine = false; a.corps.rotation.set(0, -ang + a.toupie, 0); a.corps.position.set(0, 0, 0); a.relev.position.y = 0.06; }
       else if (j.pr) { a.choc = Math.max(0, a.choc - dt * 4); a.corps.rotation.z = Math.sin(t * 38) * (0.05 + 0.12 * a.choc); a.relev.position.y = 0.06 - ys; } else if (a.corps.rotation.z) { a.corps.rotation.z = 0; a.relev.position.y = 0.06; }
       // Tombé dans une trappe : le sol cache ce qui est dessous
       const pose = j.fo ? -1.25 : 0;
       if (pose || a.pose) { a.pose = Math.abs((a.pose || 0) - pose) < 0.02 ? pose : (a.pose || 0) + (pose - (a.pose || 0)) * Math.min(1, dt * (pose ? 14 : 9)); if (!a.traine) a.corps.position.y = a.pose; }
+      // Renversé par l'onde des paumes : à plat dos, puis il se relève
+      if (j.rn || a.sol) { a.sol = Math.max(0, Math.min(1, (a.sol || 0) + dt * (j.rn > 0.28 ? 9 : -4))); if (!a.traine) { a.corps.rotation.z = 1.45 * a.sol; a.corps.position.y = 0.28 * a.sol; } }
       // Il se baisse pour prendre ou poser la torche
       if (j.gt || a.baisse) { const k = j.gt ? Math.sin(Math.min(1, j.gt[1]) * Math.PI) : 0; a.baisse = j.gt ? Math.max(k, 0.01) : 0; if (!a.traine) { a.corps.position.y = -0.22 * k; a.corps.rotation.z = -0.75 * k; } }
       if (j.en > 0 && j.e === 'ok' && Math.random() < dt * 16) part('encre', px + rnd(-0.35, 0.35), rnd(1.4, 2), pz + rnd(-0.35, 0.35), 0, -0.5, 0, 0.5, rnd(0.5, 0.9), -6);      // aveuglé par l'encre
@@ -1337,7 +1362,7 @@ export function creerRendu(scene3d) {
     if (jumeaux) jumeaux.gp.visible = false;
     if (estJ) imageJumeaux(t, dt, E.b, E);
     if (rampant) rampant.gp.visible = false;
-    if (estR) imageRampant(t, dt, E.b);
+    if (estR) imageRampant(t, dt, E.b, E);
     if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.pieges(dt, t, E.pg, (x, z, f) => { part('feu', x + rnd(-0.5, 0.5), rnd(0.3, 0.9), z + rnd(-0.5, 0.5), rnd(-0.4, 0.4), rnd(1.2, 3), rnd(-0.4, 0.4), rnd(0.4, 0.9), rnd(0.35, 0.8) * f, 0.6); });
     if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.executer(estJ && E.b.st === 'execution' && E.b.sc === 'tire' ? Math.min(1, 1 - E.b.tm / (E.b.td || 1)) : null);
     nuage(E.nu || [], t);
@@ -1423,7 +1448,11 @@ export function creerRendu(scene3d) {
       if (vole) { const k = 1 - z.v / (z.vt || 1); u.balle.position.set(tx(z.sx + (z.x - z.sx) * k), 2.2 * (1 - k) + Math.sin(k * Math.PI) * 3, tz(z.sy + (z.y - z.sy) * k)); }
       const age = vole ? 0 : z.tt - z.t, ouvre = vole ? 0.001 : Math.min(1, age / 0.25), fin = Math.min(1, z.t / 0.9);
       u.bord.scale.setScalar(R); u.fond.visible = !vole; u.fond.scale.setScalar(R * ouvre);
-      u.bord.material.opacity = 0.55 * (vole ? 1 : fin); u.fond.material.opacity = (z.k === 'poison' ? 0.22 : 0.85) * fin;
+      u.bord.material.opacity = 0.55 * (vole ? 1 : fin); u.fond.material.opacity = (z.k === 'poison' ? 0.22 : z.k === 'braise' ? 0.6 + 0.12 * Math.sin(t * 7 + z.id) : 0.85) * fin;
+      if (z.k === 'braise') {
+        if (vole) { if (Math.random() < dt * 60) part('feu', u.balle.position.x, u.balle.position.y, u.balle.position.z, rnd(-0.5, 0.5), rnd(0, 1), rnd(-0.5, 0.5), rnd(0.25, 0.5), rnd(0.7, 1.4), -2); }
+        else for (let i = Math.random() < dt * 34 * fin ? 1 : 0; i > 0; i--) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * R * 0.8; part(Math.random() < 0.7 ? 'feu' : 'ember', o.position.x + Math.cos(a) * d, 0.15, o.position.z + Math.sin(a) * d, 0, rnd(1.2, 2.8), 0, rnd(0.35, 0.8), rnd(0.6, 1.3), 0.5); }
+      }
       if (u.vm) {
         u.vm.opacity = 0.2 * fin;
         for (const q of u.volutes) { const w = q.userData, a = w.a + t * 0.22, d = w.d * R * ouvre; q.visible = !vole; q.position.set(Math.cos(a) * d, w.h + Math.sin(t * 1.3 + w.p) * 0.3, Math.sin(a) * d); q.scale.setScalar(Math.max(0.01, w.s * R * ouvre * (1 + 0.15 * Math.sin(t * 2 + w.p)))); }
@@ -1614,14 +1643,24 @@ export function creerRendu(scene3d) {
   let rampant = null; const saisies = [], boucheR = new T3.Vector3();
   /** Des mains sortent du sol et se referment sur lui */
   function saisir(x, y) { const m = creerMains(); m.gp.position.set(tx(x), 0, tz(y)); m.t = 0; sc.add(m.gp); saisies.push(m); if (saisies.length > 6) sc.remove(saisies.shift().gp); }
-  function imageRampant(t, dt, b) {
+  function imageRampant(t, dt, q, E) {
+    const prise = q.ti && E.j.find(j => j.id === q.ti[0]), b = { ...q, ma: q.ma && [tx(q.ma[0]), tz(q.ma[1]), q.ma[2]], mx: tx(q.tx), mz: tz(q.ty), pj: prise ? { x: tx(prise.x), z: tz(prise.y) } : null };
     if (!rampant) { rampant = creerRampant(); sc.add(rampant.gp); }
     const K = rampant, x = tx(b.x), z = tz(b.y), mort = b.d > 0;
-    K.gp.visible = !mort || b.d > 0.15; K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z);
+    K.gp.visible = (!mort || b.d > 0.15) && (mort || b.st !== 'plafond');
+    K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z);
     K.peau.emissive.setHex(b.hu ? 0x503028 : b.ra && !mort ? 0x4a2a80 : b.le ? 0x203860 : 0);
     const plein = !mort && b.ve !== undefined;
     bL.position.set(x, 3.4, z + 0.6); bL.color.setHex(0xff8a30); bL.distance = plein ? 14 : 9; bL.intensity = plein ? 2.6 + 0.4 * Math.sin(t * 9) : 0;
+    if (b.nu && !mort) { bL.intensity = 1.5 + 0.3 * Math.sin(t * 6); bL.distance = 8; }
     if (mort) return;
+    if (b.st === 'plafond') {      // il est là-haut : de la poussière et des gravats tombent là où il va s'abattre
+      const zo = annonces.get('b'); if (zo) { secousse = Math.max(secousse, 2.5); const R = zo.userData.anneau.scale.x; for (let i = Math.min(4, dt * 150 | 0) + 1; i > 0; i--) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * R * 0.8; part(i % 2 ? 'sable' : 'stone', b.mx + Math.cos(a) * d, rnd(5, 9), b.mz + Math.sin(a) * d, 0, rnd(-9, -5), 0, rnd(0.6, 1), rnd(0.5, 1.2), -6); } }
+      return;
+    }
+    if (b.st === 'monte' && Math.random() < dt * 40) part('stone', x + rnd(-1, 1), (b.z || 0) / U + rnd(0, 2), z + rnd(-1, 1), rnd(-1, 1), rnd(-2, 1), rnd(-1, 1), rnd(0.5, 0.9), rnd(0.6, 1.3), -12);
+    if ((b.st === 'contracte' || b.st === 'retourne') && Math.random() < dt * 40) { K.bouche(boucheR); part('ember', boucheR.x, boucheR.y, boucheR.z, rnd(-1, 1), rnd(0.5, 2.5), rnd(-1, 1), rnd(0.4, 0.8), rnd(0.35, 0.7), 0); }
+    if (b.st === 'envers' && Math.random() < dt * 90) part(Math.random() < 0.6 ? 'stone' : 'ember', x + rnd(-1.2, 1.2), rnd(0.1, 0.8), z + rnd(-1.2, 1.2), rnd(-2, 2), rnd(1, 4), rnd(-2, 2), rnd(0.3, 0.7), rnd(0.6, 1.4), -11);
     if (plein && Math.random() < dt * 16) part('ember', x + rnd(-0.7, 0.7), rnd(2.6, 3.6), z + rnd(-0.7, 0.7), rnd(-0.5, 0.5), rnd(1, 2.5), rnd(-0.5, 0.5), rnd(0.4, 0.9), rnd(0.35, 0.7), 0.5);
     const c = Math.cos(b.f), s = Math.sin(b.f);
     if (b.st === 'souffle') {      // le vent : la poussière file dans le cône annoncé
@@ -1629,7 +1668,7 @@ export function creerRendu(scene3d) {
       for (let i = Math.min(8, dt * 260 | 0) + 1; i > 0; i--) { const q = b.f + rnd(-0.42, 0.42), v = rnd(13, 24), d = rnd(0, 11); part(i % 3 ? 'sable' : 'soie', boucheR.x + Math.cos(q) * d, rnd(0.2, 2), boucheR.z + Math.sin(q) * d, Math.cos(q) * v, rnd(-0.6, 1.2), Math.sin(q) * v, rnd(0.2, 0.45), rnd(0.4, 1), 0); }
     }
     if (b.st === 'inspire') { K.bouche(boucheR); for (let i = Math.random() < dt * 90 ? 2 : 0; i > 0; i--) { const q = b.f + rnd(-0.5, 0.5), d = rnd(2.5, 7), v = d / 0.45; part('sable', boucheR.x + Math.cos(q) * d, rnd(0.3, 2.2), boucheR.z + Math.sin(q) * d, -Math.cos(q) * v, 0.4, -Math.sin(q) * v, 0.42, rnd(0.4, 0.9), 0); } }
-    if ((b.st === 'sonne' || b.st === 'vide') && Math.random() < dt * 40) { const q = t * 7 + (Math.random() * 3 | 0) * 2.094; part('gold', x + c * 2.4 + Math.cos(q) * 1.1, 3.2, z + s * 2.4 + Math.sin(q) * 1.1, 0, 0, 0, 0.35, 0.95, 0); }
+    if ((b.st === 'sonne' || b.st === 'vide' || b.st === 'etourdi') && Math.random() < dt * 40) { const q = t * 7 + (Math.random() * 3 | 0) * 2.094; part('gold', x + c * 2.4 + Math.cos(q) * 1.1, 3.2, z + s * 2.4 + Math.sin(q) * 1.1, 0, 0, 0, 0.35, 0.95, 0); }
     if (b.st === 'vide' && Math.random() < dt * 30) part('fumee', x + c * 2.8 + rnd(-0.3, 0.3), 1.6, z + s * 2.8 + rnd(-0.3, 0.3), c * 0.6, rnd(0.8, 2), s * 0.6, rnd(0.6, 1.2), rnd(0.8, 1.6), 0.3);
   }
   // La torche, les braseros, et tout ce qui éclaire : sans source, il ne reste que le noir
@@ -1647,7 +1686,11 @@ export function creerRendu(scene3d) {
     if (lampe) lampe.intensity = 0;
     if (q) {
       const [x, y, feu, par, souf] = q.t, j = par && E.j.find(o => o.id === par), g = j?.gt?.[1] ?? (E.j.find(o => o.gt?.[0] === 'prend')?.gt[1] || 0);
-      if (feu < 2) {
+      if (feu === 3) {      // sous la main du Rampant : un peu de lueur filtre entre ses doigts, davantage à mesure qu'elle cède
+        const k = 1 - (E.b?.ma?.[2] ?? 1), px = tx(x), pz = tz(y); noir.source(px, pz, (1.9 + 1.3 * k) * vac, 0.62 + 0.3 * k + 0.08 * Math.sin(t * 13));
+        if (Math.random() < dt * (10 + 30 * k)) { const a = rnd(0, 6.283); part('ember', px + Math.cos(a) * 0.7, 0.25, pz + Math.sin(a) * 0.7, Math.cos(a) * rnd(0.5, 2), rnd(0.6, 1.8), Math.sin(a) * rnd(0.5, 2), rnd(0.3, 0.7), rnd(0.3, 0.55), -2); }
+        if (lampe) { lampe.position.set(px, 0.7, pz); lampe.color.setHex(0xff7020); lampe.distance = 5; lampe.intensity = 2 + 2 * k; }
+      } else if (feu < 2) {
         T.g.visible = true;
         if (j) {      // dans sa main gauche ; il la baisse devant lui pour la poser
           const c = Math.cos(j.a), s = Math.sin(j.a), k = j.gt?.[0] === 'pose' ? g * g : 0, roule = j.ro > 0;
@@ -1664,7 +1707,9 @@ export function creerRendu(scene3d) {
           noir.source(p.x, p.z, 0.9, 0.55 + 0.15 * Math.sin(t * 5));
           if (Math.random() < dt * 5) part('fumee', p.x, p.y + 0.4, p.z, rnd(-0.1, 0.1), rnd(0.5, 1), rnd(-0.1, 0.1), rnd(0.7, 1.2), rnd(0.5, 0.9), 0);
         }
-      } else if (E.b && !(E.b.d > 0)) noir.source(tx(E.b.x), tz(E.b.y), q.r[2] / U * vac, 1);
+      } else if (feu === 2 && E.b && !(E.b.d > 0)) noir.source(tx(E.b.x), tz(E.b.y), q.r[2] / U * vac, 1);
+      if (E.b?.nu && !(E.b.d > 0)) noir.source(tx(E.b.x), tz(E.b.y), q.r[4] / U * vac, 0.9);
+      for (const z of E.n || []) if (z.k === 'braise') { if (z.v > 0) { const k = 1 - z.v / (z.vt || 1); noir.source(tx(z.sx + (z.x - z.sx) * k), tz(z.sy + (z.y - z.sy) * k), 2, 0.7); } else { const f = Math.min(1, z.t / 0.9, (z.tt - z.t) / 0.2 + 0.2); noir.source(tx(z.x), tz(z.y), q.r[3] / U * (0.6 + 0.4 * f) * vac, 0.9 * f); } }
       const L = [...torches.map(o => o.L), ...(arene ? arene.braz : [])];
       D.braseros.forEach((b, i) => {
         const v = 1 + 0.04 * Math.sin(t * 9 + i * 2) + 0.03 * Math.sin(t * 19 + i); if (L[i]) { L[i].intensity = 2.1 * b.k * v; L[i].distance = 13; }

@@ -199,7 +199,65 @@ test('Rampant : en deux phases, tous ses états passent, sans valeur invalide ni
     P.step(DT); vus.add(b.st); P.instantane();
     assert.ok(Number.isFinite(b.x + b.y + b.face) && hyp(b.x - S7.x, b.y - S7.y) < S7.a + 1, `${b.x},${b.y}`);
   }
-  for (const st of ['tourne', 'fond', 'arme', 'inspire', 'souffle', 'rec', 'cri', 'bond', 'avale', 'guette', 'vide']) assert.ok(vus.has(st), `état ${st} jamais vu`);
+  for (const st of ['tourne', 'fond', 'arme', 'inspire', 'souffle', 'rec', 'cri', 'bond', 'avale', 'guette', 'vide', 'tend', 'couvre', 'tapit', 'traine', 'serre', 'grimpe', 'monte', 'plafond', 'chute', 'dresse', 'contracte', 'retourne', 'envers', 'etourdi']) assert.ok(vus.has(st), `état ${st} jamais vu`);
+});
+
+// ---------- les six autres attaques ----------
+const couvrir = (P, b, t) => { seul(b, 'tend', 0.05, { tx: t.x, ty: t.y }); jusqua(P, () => b.st !== 'tend'); };
+test('la main sur la flamme : noir complet, braseros compris, jusqu\'à ce qu\'on ait assez frappé la main', () => {
+  for (const perso of PERSOS) {
+    const { P, b, j, t } = combat({ perso, x: 480, y: 445 }); P.puits.br[2].feu = 30;
+    couvrir(P, b, t); assert.equal(b.st, 'couvre'); const z = AR.braseros[2];
+    assert.ok(!eclaire(P, t.x, t.y) && !eclaire(P, z.x, z.y), 'tout est noir'); assert.equal(P.instantane().pu.t[2], 3);
+    agir(P, 5, { rel: true }); assert.equal(j.geste, null, 'on ne ramasse pas une torche couverte');
+    P.ev.length = 0; jusqua(P, () => { Object.assign(j, { x: 480, y: 430, hp: j.st.pvMax, res: j.st.ressourceMax, inv: 1 }); return b.st !== 'couvre'; }, { fire: true }, 30 * 6);
+    assert.equal(b.st, 'sonne', perso); assert.ok(t.feu && !b.main && eclaire(P, t.x, t.y));
+  }
+});
+test('la main sur la flamme : emportée à temps, la torche lui échappe ; personne ne frappe, il l\'écrase', () => {
+  const A = combat({ x: 480, y: 425 }); seul(A.b, 'tend', 1, { tx: 480, ty: 400 }); prendre(A.P, A.j); A.j.x = 700; jusqua(A.P, () => A.b.st !== 'tend');
+  assert.equal(A.b.st, 'sonne'); assert.ok(!A.b.main);
+  const B = combat({ x: 200, y: 250 }); couvrir(B.P, B.b, B.t); assert.equal(B.b.st, 'couvre'); B.b.tm = 0.01; agir(B.P, 2); assert.ok(!B.t.feu && !B.b.main);
+});
+const attraper = n => { const o = combat({ n, x: 480, y: 360 }); if (o.k) Object.assign(o.k, { x: 480, y: 520 }); seul(o.b, 'tapit', 0.05); jusqua(o.P, () => o.b.st !== 'tapit'); assert.equal(o.b.st, 'traine'); return o; };
+test('traîné dans le noir : la lumière de la torche le fait lâcher', () => {
+  const { P, b, j, k, t } = attraper(2); assert.equal(j.prise.par, 'traine');
+  jusqua(P, () => b.st === 'serre'); assert.ok(!eclaire(P, b.x, b.y), 'il l\'emmène hors de la lumière'); assert.ok(hyp(j.x - b.x, j.y - b.y) < 90);
+  for (let i = 0; i < 40; i++) agir(P, 1, { roll: i % 2 === 0 }); assert.ok(j.prise, 'un allié est libre : se débattre ne suffit pas');
+  Object.assign(k, { x: b.x + 60 * Math.sign(480 - b.x || 1), y: b.y }); t.par = 'j1'; jusqua(P, () => !j.prise, {}, secondes(G.traine.lumiere) + 3); assert.equal(b.st, 'sonne'); assert.equal(b.tire, null);
+});
+test('traîné dans le noir : seul, on se dégage ; une roulade l\'évite ; à la fin il jette sa prise', () => {
+  const A = attraper(1); for (let i = 0; i < 60 && A.j.prise; i++) agir(A.P, 1, { roll: i % 2 === 0 }); assert.ok(!A.j.prise);
+  const B = combat({ x: 480, y: 360 }); seul(B.b, 'tapit', 0.08); agir(B.P, 6, { roll: true, mx: 1 }); assert.ok(!B.j.prise);
+  const C = attraper(2); C.k.y = 600; jusqua(C.P, () => C.b.st === 'serre'); C.b.tm = 0.01; const hp = C.j.hp; agir(C.P, 2); assert.ok(!C.j.prise && C.j.hp < hp);
+});
+test('le bond : il disparaît au plafond, la poussière prévient, et il retombe sur la torche', () => {
+  const { P, b, j, t } = combat({ x: 480, y: 400 }); t.par = 'j0'; seul(b, 'monte', 0.05); jusqua(P, () => b.st === 'plafond');
+  assert.equal(P.corps().length, 0, 'intouchable'); assert.ok(!P.instantane().an?.length); P.ev.length = 0;
+  jusqua(P, () => evs(P, 'poussiere').length); assert.equal(P.instantane().an.length, 1); const hp = j.hp;
+  jusqua(P, () => b.st === 'rec'); assert.ok(hyp(b.x - 480, b.y - 400) < 40); assert.ok(j.hp < hp); assert.equal(t.par, null); assert.equal(b.z, 0);
+});
+test('les paumes : l\'onde éteint les braseros proches et renverse qui n\'a pas roulé', () => {
+  const { P, b, j, k } = combat({ n: 2, x: 400, y: 330, by: 280 }); Object.assign(k, { x: 560, y: 330 }); P.puits.br[2].feu = P.puits.br[4].feu = 30; Object.assign(b, { x: 400, y: 200 }); Object.assign(j, { x: 400, y: 290 });
+  seul(b, 'dresse', 0.02); agir(P, 1); assert.ok(b.onde); k.roll = 0.6; const hk = k.hp;
+  jusqua(P, () => !b.onde); assert.ok(j.renverse > 0 && j.imm > 0, 'renversé'); assert.equal(k.hp, hk, 'il a roulé'); assert.equal(P.puits.br[2].feu, 0);
+  const x = j.x; j.kx = j.ky = 0; agir(P, 3, { mx: 1 }); assert.ok(Math.abs(j.x - x) < 1, 'à terre, il ne marche pas'); agir(P, secondes(G.paumes.renverse)); assert.equal(j.renverse, 0);
+});
+test('le crachat de braises : les flaques brûlent et éclairent', () => {
+  const { P, b, j, t } = combat({ x: 480, y: 400 }); t.feu = false; b.furie = 1; seul(b, 'contracte', 0.02); agir(P, 1); assert.equal(P.nappes.length, G.braises.nombre); figer(b);
+  const z = P.nappes[0]; assert.ok(!eclaire(P, z.x, z.y)); jusqua(P, () => z.vol <= 0); assert.ok(eclaire(P, z.x, z.y) && eclaire(P, z.x + G.braises.lumiere * 0.8, z.y));
+  Object.assign(j, { x: z.x, y: z.y }); const hp = j.hp; agir(P, 15); assert.ok(j.hp < hp); agir(P, secondes(G.braises.duree)); assert.equal(P.nappes.length, 0); assert.ok(!eclaire(P, z.x, z.y));
+});
+test('la course à l\'envers : contre un mur il s\'assomme, le ventre à découvert ; au milieu de la salle, non', () => {
+  const { P, b, j, t } = combat({ x: 480, y: 560, by: 420 }); t.feu = false; b.furie = 1; b.gobeCd = 99; b.face = Math.PI / 2; seul(b, 'retourne', 0.2, { tx: 480, ty: 560 }); const hp = j.hp;
+  jusqua(P, () => !['retourne', 'envers'].includes(b.st)); assert.equal(b.st, 'etourdi'); assert.ok(j.hp < hp); assert.ok(eclaire(P, b.x, b.y));
+  P.mobs = []; Object.assign(j, { x: 200, y: 200 }); assert.ok(Math.abs(fleche(P, { x: b.x, y: b.y, r: b.r, get hp() { return b.hp; } }) - 10 * G.envers.ventre) < 0.1, 'coups plus forts');
+  jusqua(P, () => b.st !== 'etourdi'); assert.equal(b.nu, 0);
+  const B = combat({ x: 480, y: 250, by: 30 }); B.b.furie = 1; B.b.gobeCd = 99; seul(B.b, 'retourne', 0.2, { tx: 480, ty: 60 }); B.j.x = 200; B.j.y = 300; B.b.cible = null; B.b.face = Math.PI / 2; B.b.st = 'retourne'; B.b.tm = 0.01; jusqua(B.P, () => !['retourne', 'envers'].includes(B.b.st)); assert.equal(B.b.st, 'rec');
+});
+test('sa faim ou sa mort lui fait tout lâcher', () => {
+  const A = attraper(2); A.b.hp = A.b.max * 0.3; agir(A.P, 1); assert.equal(A.b.st, 'cri'); assert.ok(!A.j.prise);
+  const B = combat({ x: 200, y: 250 }); couvrir(B.P, B.b, B.t); B.b.hp = 1; B.P.toucherBoss(B.b, 50, 0, 0, null, { x: 0, y: 0, ang: 0 }); assert.equal(B.P.phase, 'victoire'); assert.ok(eclaire(B.P, B.t.x, B.t.y));
 });
 
 test('mort du Rampant : l\'épisode est gagné, même la torche dans le ventre', () => {

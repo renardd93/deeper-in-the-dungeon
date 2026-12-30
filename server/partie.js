@@ -24,7 +24,7 @@ import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchivi
 import { stepPieges, piegesVus, annoncesPieges } from './pieges.js';
 import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
 import { debutPuits, stepPuits, manierTorche, lacherTorche, couperGeste, ombre, tapi, puitsVu, joueurVu } from './puits.js';
-import { creerRampant, stepRampant, partRampant, ressentir, annoncesRampant, rampantVu } from './rampant.js';
+import { creerRampant, stepRampant, partRampant, ressentir, annoncesRampant, rampantVu, lienMain, toutLacher } from './rampant.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -436,7 +436,7 @@ export class Partie {
   /** Ce qu'un coup peut trancher : corde du centaure, fil et chaînes des jumeaux. { x, y, r (point le plus proche du coup), cle, q (matière), couper(d) } */
   liens(x, y, de) {
     const co = pointCorde(this, x, y, de);
-    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : liensJumeaux(this, x, y);
+    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : [...liensJumeaux(this, x, y), ...lienMain(this)];
   }
 
   // Zone au sol sur les tentacules de la pieuvre, et sur ce qui se tranche. @returns vrai si le boss en est mort
@@ -1118,7 +1118,7 @@ export class Partie {
 
   tuerBoss() {
     const b = this.boss;
-    b.hp = 0; b.dead = 4; b.z = 0;
+    b.hp = 0; b.dead = 4; b.z = 0; toutLacher(this, b);
     this.ev.push({ k: 'bossdie', x: r1(b.x), y: r1(b.y) });
     for (const m of this.mobs) m.hp = 0;
     this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = [];

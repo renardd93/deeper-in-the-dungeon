@@ -258,11 +258,17 @@ L'épisode commence par un **couloir**, sans combat contre le boss, avec trois l
 | --- | --- | --- |
 | Le revers | son bras fauche devant lui et projette les joueurs hors de la lumière ; le porteur lâche la torche, qui reste sur place | rouler, ou passer dans son dos |
 | Le souffle | il gonfle la poitrine, puis souffle : le vent repousse les joueurs et éteint torche et braseros | sortir la torche du cône annoncé ; une roulade du porteur protège la flamme |
+| La main sur la flamme | il abat sa main sur la torche posée : c'est le noir complet, braseros compris. Trop longtemps, et il écrase la flamme | emporter la torche à temps, sinon frapper sa main, là où la lueur filtre |
+| Traîné dans le noir | il attrape un joueur par la jambe et l'emporte loin de la lumière | rouler ; ensuite, un allié doit le rejoindre avec la torche. Seul, marteler la touche de roulade |
+| Le bond | il grimpe au mur, disparaît, et retombe sur la lumière | de la poussière tombe juste avant : s'écarter de la torche |
+| Les paumes | il frappe le sol des deux mains ; l'onde éteint les braseros proches et renverse les joueurs | rouler quand l'onde arrive |
+| Le crachat de braises (phase 2) | des flaques de feu qui brûlent, mais qui éclairent aussi | en sortir, et s'en servir comme lumière |
+| La course à l'envers (phase 2) | il traverse la salle ventre en l'air | rouler. S'il heurte un mur, il reste sonné et son ventre à découvert craint davantage les coups |
 | La torche avalée (phase 2) | il bondit sur la torche et l'avale. Il court alors ventre au ciel, et son ventre est la seule lumière de la salle | le frapper : il finit par la recracher et reste sonné. La fois suivante, le bond est annoncé : si on emporte la torche à temps, il s'écrase |
 
 **Rejetons** : plus petits que lui, ils arrivent un par un pendant le combat.
 
-Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `rampant.puits` pour la torche (`rayon`, `prend` et `pose` : durée des gestes, `devant` : distance où elle est posée), les braseros (`duree` : temps avant qu'ils s'éteignent), les trous et les mains ; `rampant.puits.tient` : secondes de souffle qu'une flamme supporte. Lieux : `ARENES.puits` dans `shared/arene.js`. Portée des lueurs à l'écran : `imagePuits` dans `client/js/rendu.js`. Pour ajouter une attaque, suivre l'en-tête de `server/rampant.js`.
+Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `rampant.puits` pour la torche (`rayon`, `prend` et `pose` : durée des gestes, `devant` : distance où elle est posée), les braseros (`duree` : temps avant qu'ils s'éteignent), les trous et les mains ; `rampant.puits.tient` : secondes de souffle qu'une flamme supporte. Attaques du Rampant : `revers`, `souffle`, `couvre`, `traine`, `retombe`, `paumes`, `braises`, `envers` et `gobe` ; `attaques` (et `furie.attaques` en phase 2) dit combien de fois chacune revient. Lieux : `ARENES.puits` dans `shared/arene.js`. Portée des lueurs à l'écran : `imagePuits` dans `client/js/rendu.js`. Pour ajouter une attaque, suivre l'en-tête de `server/rampant.js`.
 
 ## Sons
 
@@ -297,7 +303,7 @@ server/grimoires.js  épisode 5 : grimoires volants
 server/pieges.js    pièges de l'épisode 6 : trappes et rigoles en feu
 server/jumeaux.js   boss de l'épisode 6 : deux corps, attaques de chacun et à deux, couture, exécution, survivant
 server/puits.js     épisode 7 : torche, braseros, lumière et noir, trous, leçons du couloir
-server/rampant.js   boss de l'épisode 7 : revers, souffle, torche avalée
+server/rampant.js   boss de l'épisode 7 : ses neuf attaques
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up, volumes des sons
