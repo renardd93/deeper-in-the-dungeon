@@ -133,7 +133,7 @@ Les fosses sont trop profondes pour y marcher ; on tire et on frappe par-dessus.
 | Coup de tentacule | une tentacule par joueur se dresse, vise, puis s'abat en ligne droite | sortir du couloir quand il devient orange : la direction est alors verrouillée |
 | Balayage | une tentacule fait un tour complet autour de la fosse | sortir du cercle, ou esquiver au passage |
 | Étreinte | un remous suit un joueur, une tentacule en jaillit, le serre et le blesse | faire un pas de côté quand le cercle devient orange ; sinon frapper la tentacule ou marteler Espace |
-| Jet d'encre | éventail de boules ; touché, on ne voit plus que tout près de soi pendant 4 s | esquiver, ou se cacher derrière une colonne |
+| Jet d'encre | éventail de boules ; touché, l'écran entier se couvre d'encre pendant 4 s, sauf un petit cercle autour de soi | esquiver, ou se cacher derrière une colonne |
 | Plongée | elle disparaît, l'eau bouillonne dans une autre fosse, puis elle surgit et frappe tout autour | s'éloigner de la fosse annoncée |
 
 - **Tentacules** : à marée basse, elles ne sortent que de sa fosse ; à marée haute, partout où il y a assez d'eau. Une tentacule au sol se frappe : la moitié des dégâts passe au boss, et la trancher lui coûte 4 % de sa vie en plus.
