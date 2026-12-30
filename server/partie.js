@@ -1162,14 +1162,14 @@ export class Partie {
       if (!p) continue;
       const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
       m.face = Math.atan2(dy, dx);
-      const v = s.vitesse * (m.hargne || 1) * (m.lent > 0 ? 0.45 : 1);
+      const v = s.vitesse * (m.hargne || 1) * (m.rue || 1) * (m.lent > 0 ? 0.45 : 1);
       // Les araignées courent en zigzag tant qu'elles sont loin (plus dures à viser)
       if (s.zigzag && d > 70) m.face += Math.sin(this.temps * 5 + m.ph) * s.zigzag;
       if (d > m.r + p.r + 4 && m.hurt <= 0) { m.x += Math.cos(m.face) * v * pas; m.y += Math.sin(m.face) * v * pas; }
       this.ecarter(m, s);
       if (s.explosion) { if (d < m.r + p.r + s.portee && m.cd <= 0) this.amorcer(m.x, m.y, s.explosion, s.explosion.meche, mult, m, m.id); continue; }      // il ne frappe pas : il saute
       if (m.cd <= 0) this.coupEsquive(m, s, p, d, defi);
-      if (d < m.r + p.r + s.portee && m.cd <= 0) { m.cd = s.cadence; m.atk = 0.25; this.blesserJoueur(p, s.degats * mult, m.x, m.y); }
+      if (d < m.r + p.r + s.portee && m.cd <= 0) { m.cd = s.cadence; m.atk = 0.25; m.rue = 0; this.blesserJoueur(p, s.degats * mult, m.x, m.y); }      // rue : il se jette sur le groupe, jusqu'à son premier coup (puits.js)
     }
   }
 

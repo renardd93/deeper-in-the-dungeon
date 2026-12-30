@@ -1,4 +1,4 @@
-// Visite guidée du niveau 7 dans un navigateur headless : le couloir et ses trois leçons, la grande salle, puis chaque attaque du Rampant,
+// Visite guidée du niveau 7 dans un navigateur headless : le couloir, la grande salle, puis chaque attaque du Rampant,
 // avec une capture par étape (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO, ETAPES (ex. « 05,06 »),
 // PARTIES (« abcdef » par défaut ; a : couloir, b : lumière et obscurité, c : attaques, d : torche avalée et fin, e : main sur la flamme, traîné, bond, paumes, f : braises, course à l'envers), JOUR=1 (sans l'obscurité, pour vérifier le décor)
@@ -40,7 +40,7 @@ const touche = async ms => { await p.keyboard.down('KeyF'); await pause(ms); awa
 if (partie('a')) {
   await pause(900); await photo('01_titre'); await pause(2800); await photo('02_depart');
   place(t.x + 24, t.y); await pause(400); await photo('03_prendre'); await touche(330); await photo('04_se_baisse'); await quand(() => t.par === j.id); await viser(480, 1300); await pause(500); await photo('05_porte');
-  place(480, 1290); await pause(1100); await photo('06_trous');
+  place(480, 1290); await pause(1100); await photo('06_trous'); for (const [n, x] of [['est', 580], ['ouest', 380]]) { place(x, 1230); await pause(700); await photo('06_mur_' + n); }
   place(480, 1110); await pause(900); await photo('07_rejeton');
   await viser(480, 1000); await p.mouse.down(); await pause(200); await p.mouse.up(); await photo('08_pose'); await quand(() => t.par === null); await pause(300); await photo('09_posee');
   P.mobs[0] && (P.mobs[0].hp = 0); await pause(250); await photo('10_mort'); await pause(700);
@@ -49,7 +49,7 @@ if (partie('a')) {
 }
 P.brisees = 2; P.mobs = []; place(480, 560); porter(); await quand(() => P.arene.etape === 3); await pause(900); P.attenteBoss = 1e9; P.spawnT = 1e9; await photo('15_salle');
 if (partie('b')) {
-  place(480, 300); await viser(480, 200); await pause(1200); await photo('16_centre'); place(480, 60); await pause(1200); await photo('17_nord'); place(260, 280); await pause(1200); await photo('18_ouest');
+  place(480, 300); await viser(480, 200); await pause(1200); await photo('16_centre'); place(480, 60); await pause(1200); await photo('17_nord'); place(100, 280); await pause(1200); await photo('18_ouest'); place(860, 280); await pause(1200); await photo('18_est'); place(480, 660); await pause(1200); await photo('18_sud');
   poser(480, 280); place(480, 340); await pause(900); await photo('19_torche_posee'); place(700, 330); await pause(1500); await photo('20_dans_le_noir');
   j.noir = 2.6; await pause(150); await photo('21_menace'); await quand(() => j.mains > 0, 12000); await pause(160); await photo('22_mains');
   place(480, 380); t.feu = false; for (const b of q.br) b.feu = 0; await pause(1000); await photo('23_eteinte'); q.br[4].feu = 1e9; await pause(900); await photo('24_brasero');

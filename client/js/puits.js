@@ -79,12 +79,12 @@ export function creerPuits() {
   }
 
   // ---------- murs ----------
-  // Pan de mur en blocs, de (x0, z0) à (x1, z1), intérieur du côté droit quand on le suit
+  // Pan de mur en blocs, de (x0, z0) à (x1, z1), la salle à droite quand on le suit : la face des blocs est sur ce trait, là où la collision arrête les joueurs
   const mur = (x0, z0, x1, z1, h, ep = 1) => {
     const l = Math.hypot(x1 - x0, z1 - z0), a = Math.atan2(z1 - z0, x1 - x0), nx = Math.sin(a), nz = -Math.cos(a), rangs = Math.max(1, Math.round(h / 0.95)), hr = h / rangs;
     for (let i = 0; i < rangs; i++) for (let u = -(i % 2) * 0.7; u < l;) {
       const w = al.entre(1.2, 2), a0 = Math.max(0, u), a1 = Math.min(l, u + w), m = (a0 + a1) / 2, r = al.entre(-0.06, 0.1); u += w; if (a1 - a0 < 0.1) continue;
-      boite(pierre, x0 + Math.cos(a) * m + nx * (ep / 2 - r), (i + 0.5) * hr, z0 + Math.sin(a) * m + nz * (ep / 2 - r), a1 - a0 - 0.05, hr - 0.05, ep, al() < 0.3 ? C.pierre2 : al() < 0.85 ? C.pierre : C.pierre3, -a);
+      boite(pierre, x0 + Math.cos(a) * m - nx * (ep / 2 - r), (i + 0.5) * hr, z0 + Math.sin(a) * m - nz * (ep / 2 - r), a1 - a0 - 0.05, hr - 0.05, ep, al() < 0.3 ? C.pierre2 : al() < 0.85 ? C.pierre : C.pierre3, -a);
     }
   };
   mur(X0, ZP, X0, ZS, 3.6); mur(X1, ZS, X1, ZP, 3.6); mur(X0 - 0.4, ZS, X1 + 0.4, ZS, 0.7);      // le couloir

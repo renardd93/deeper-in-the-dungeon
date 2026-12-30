@@ -525,30 +525,20 @@ function aidePuits(s, me, autres) {
   if (!par && s.ph === 'boss' && s.pt < 25 && loin < 45) return `${F} : prendre la torche`;
   return '';
 }
-/** Niveau 7 : les leçons du couloir. @returns [étape, titre, texte] ; {X} s'affiche comme une touche */
+/** Niveau 7 : la seule leçon du couloir, jusqu'à la grille. Les braseros et la salle, c'est aux joueurs de les comprendre. @returns [titre, texte] ; {X} s'affiche comme une touche */
 function lecon(s, me) {
-  const { pu } = s; if (!pu || s.ph !== 'entree' || s.ca >= 3 || !me || me.e !== 'ok') return null;
-  const [x, y, feu, par] = pu.t, porte = par === me.id, F = etiquettes.KeyF, qui = par && !porte ? nomDe(par) : '', p = etat.pred || me, rejeton = s.m.find(m => m.k === 'rejeton');
-  if (!(s.ca > 0)) {
-    if (rejeton && Math.hypot(rejeton.x - p.x, rejeton.y - p.y) < 240) return porte
-      ? ['1 / 3', 'La lumière est ton arme', 'Dans le noir, tes coups ne lui font presque rien. {Clic gauche} pose la torche devant toi, puis attaque-le dans la lumière.']
-      : ['1 / 3', 'La lumière est ton arme', 'Un rejeton du puits ! Attaque-le quand il est dans la lumière. Dans le noir, tes coups ne lui font presque rien.'];
-    if (porte) return ['1 / 3', 'Tu portes la torche', 'Tu peux marcher et rouler avec {Espace}, mais plus attaquer. Avance vers le nord et évite les trous.'];
-    if (qui) return ['1 / 3', `${qui} porte la torche`, 'Reste dans sa lumière et évite les trous. Tant que tes mains sont libres, c\'est à toi de le protéger.'];
-    return ['1 / 3', 'Une seule torche pour descendre', Math.hypot(x - p.x, y - p.y) < 45 ? `Appuie sur {${F}} pour la prendre.` : `Approche-toi de la torche et appuie sur {${F}} pour la prendre.`];
-  }
-  if (s.ca === 1) {
-    const n = (pu.b[0] > 0) + (pu.b[1] > 0), fin = ` (${n} sur 2)`;
-    if (porte) return ['2 / 3', 'Allume les braseros', 'La torche en main, passe tout près des deux braseros pour ouvrir la porte.' + fin];
-    if (qui) return ['2 / 3', 'Les braseros', `${qui} doit passer tout près des deux braseros pour ouvrir la porte.${fin}`];
-    return ['2 / 3', 'Reprends la torche', `{${F}} pour la reprendre, puis passe tout près des deux braseros.${fin}`];
-  }
-  if (y >= 592) return ['3 / 3', 'La grande salle', (porte ? 'Entre avec la torche.' : qui ? `Entre avec ${qui}, dans sa lumière.` : `Emporte la torche dans la salle : {${F}} pour la prendre.`) + ' Si elle s\'éteint, un brasero allumé la ranime. Ne reste pas longtemps dans le noir : des mains y sortent du sol.'];
-  return ['3 / 3', 'La grande salle', 'La porte se refermera quand tout le groupe sera entré.'];
+  const { pu } = s; if (!pu || s.ph !== 'entree' || s.ca > 0 || !me || me.e !== 'ok') return null;
+  const [x, y, , par] = pu.t, porte = par === me.id, F = etiquettes.KeyF, qui = par && !porte ? nomDe(par) : '', p = etat.pred || me, rejeton = s.m.find(m => m.k === 'rejeton');
+  if (rejeton && Math.hypot(rejeton.x - p.x, rejeton.y - p.y) < 170) return porte
+    ? ['La lumière est ton arme', 'Dans le noir, tes coups ne lui font presque rien. {Clic gauche} pose la torche devant toi, puis attaque-le dans la lumière.']
+    : ['La lumière est ton arme', 'Un rejeton du puits ! Attaque-le quand il est dans la lumière. Dans le noir, tes coups ne lui font presque rien.'];
+  if (porte) return ['Tu portes la torche', 'Tu peux marcher et rouler avec {Espace}, mais plus attaquer. Avance vers le nord et évite les trous.'];
+  if (qui) return [`${qui} porte la torche`, 'Reste dans sa lumière et évite les trous. Tant que tes mains sont libres, c\'est à toi de le protéger.'];
+  return ['Une seule torche pour descendre', Math.hypot(x - p.x, y - p.y) < 45 ? `Appuie sur {${F}} pour la prendre.` : `Approche-toi de la torche et appuie sur {${F}} pour la prendre.`];
 }
 function majLecon(l) {
   const el = $('lecon'), cle = l ? l.join('|') : ''; el.hidden = !l; if (!l || el.dataset.cle === cle) return;
-  el.dataset.cle = cle; const [n, titre, txt] = l; el.querySelector('small').textContent = 'Leçon ' + n; el.querySelector('b').textContent = titre;
+  el.dataset.cle = cle; const [titre, txt] = l; el.querySelector('b').textContent = titre;
   el.querySelector('p').replaceChildren(...txt.split(/\{([^}]+)\}/).map((q, i) => { if (!(i % 2)) return q; const k = document.createElement('kbd'); k.textContent = q; return k; }));
 }
 function majHud(E, s) {

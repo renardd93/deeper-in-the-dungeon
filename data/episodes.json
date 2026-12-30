@@ -183,7 +183,7 @@
       "envers": { "portee": 260, "preparation": 0.95, "verrou": 0.3, "vitesse": 600, "longueur": 260, "elan": 190, "degats": 28, "ventre": 1.4, "lumiere": 80, "sonne": 2.6, "recuperation": 0.9 },
       "ventre": { "rayon": 125, "rend": 0.13, "vitesse": 150, "pause": [0.5, 1.1], "sonne": 2.4 },
       "puits": {
-        "noir": 0.15, "tient": 0.5, "reveil": 125, "retardataires": 9,
+        "noir": 0.15, "tient": 0.5, "reveil": 125, "ruee": 2, "retardataires": 9,
         "torche": { "rayon": 175, "portee": 30, "prend": 0.55, "pose": 0.5, "devant": 26 },
         "brasero": { "rayon": 125, "portee": 46, "allume": 0.45, "duree": 38, "ravive": 4 },
         "trous": { "degats": 12 },

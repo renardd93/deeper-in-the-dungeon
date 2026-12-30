@@ -580,6 +580,7 @@ function menerTorche(P, j) {
   if (j.ia.torche === 'sauver') { const a = vers({ x: b.tx, y: b.ty }, j), c = borner(j.x + Math.cos(a) * 130, j.y + Math.sin(a) * 130, ar, 40); return { x: c.x, y: c.y, max: 10 }; }
   if (j.ia.torche === 'suivre') return { x: b.x, y: b.y, max: 90 };
   if (j.ia.torche === 'poser') return { x: ar.centre.x, y: ar.centre.y, max: 120, pose: true };
+  if (ar.etape === 0 && P.mobs.some(m => !m.tapi)) return { x: j.x, y: j.y, max: 10, pose: true };      // le rejeton arrive : il pose la torche tout de suite
   if (ar.etape === 0) return { x: ar.tapi.x, y: ar.tapi.y + 78, max: 14, pose: true };
   if (ar.etape === 1) { const i = q.br[0].feu > 0 ? 1 : 0; return { x: br[i].x, y: br[i].y, max: 34 }; }
   return { x: 480, y: 430, max: 20, pose: true };

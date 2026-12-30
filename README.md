@@ -250,7 +250,7 @@ Une seule torche pour tout le groupe. **On ne voit que ce qui est éclairé** : 
 - **Les braseros** : le porteur les allume en passant tout près, et y rallume la torche. Ils s'éteignent avec le temps, sauf le dernier. Si plus rien ne brûle, l'un d'eux finit par se raviver.
 - **Petites lueurs** : elles laissent voir, mais ne rendent pas le boss vulnérable. Tirs du mage, boule de feu (un peu plus), météore, brûlures, marteau du paladin, éclat d'une parade parfaite.
 
-L'épisode commence par un **couloir**, sans combat contre le boss, avec trois leçons à l'écran : porter la torche entre les trous, la poser pour battre un rejeton, allumer deux braseros pour ouvrir la porte. Quand tout le groupe est entré avec la torche, la porte retombe. Après un échec, on repart devant la porte ouverte.
+L'épisode commence par un **couloir**, sans combat contre le boss, avec une leçon à l'écran : porter la torche entre les trous, et la poser pour battre un rejeton, qui se rue sur le groupe dès que la lumière l'atteint. Ensuite, aux joueurs de comprendre qu'il faut allumer deux braseros pour ouvrir la porte. Quand tout le groupe est entré avec la torche, la porte retombe. Après un échec, on repart devant la porte ouverte.
 
 **Le Rampant** : un géant décharné, sans yeux, qui tourne à quatre pattes au bord de la lumière.
 

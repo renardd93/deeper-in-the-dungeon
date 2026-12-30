@@ -3,7 +3,7 @@
 //             instant, pendant lequel il ne bouge plus. Un coup reçu interrompt le geste
 //   lumière   une créature qui n'est pas éclairée ne craint presque pas les coups ; un joueur qui reste trop longtemps dans le noir est saisi par des mains
 //   braseros  le porteur les allume en passant tout près. Pendant le combat ils s'éteignent avec le temps, sauf le dernier : il faut pouvoir rallumer la torche
-//   couloir   trois leçons avant la grande salle : porter la torche entre les trous, la poser pour se battre, allumer deux braseros
+//   couloir   avant la grande salle, une leçon à l'écran : porter la torche entre les trous, la poser pour se battre, allumer deux braseros
 // Les lieux sont dans shared/arene.js (« puits » ; P.brisees donne l'étape), les valeurs dans data/episodes.json (rampant, « puits »).
 
 import { hyp, collision } from '../shared/arene.js';
@@ -51,10 +51,10 @@ export function ombre(P, m) {
   if (m.vu !== undefined && m.hp < m.vu && P.phase !== 'victoire') m.hp = m.vu - (m.vu - m.hp) * partEclairee(P, m);
   m.vu = m.hp;
 }
-/** Il se tait et ne bouge pas tant que personne n'approche */
+/** Il se tait et ne bouge pas tant qu'on ne le voit pas. Dès qu'une lumière l'atteint (torche, projectile de feu), qu'on le touche ou qu'on le frôle, il se rue */
 export function tapi(P, m) {
   const p = m.tapi && P.plusProche(m.x, m.y);
-  if (m.tapi && (p && dist(p, m) < conf(P).reveil || m.hp < m.max)) { m.tapi = false; P.ev.push({ k: 'rampe', x: r1(m.x), y: r1(m.y) }); }
+  if (m.tapi && (p && dist(p, m) < conf(P).reveil || m.hp < m.max || eclaire(P, m.x, m.y, m.r) || P.fleches.some(a => a.feu && dist(a, m) < 60))) { m.tapi = false; m.rue = conf(P).ruee; P.ev.push({ k: 'rampe', x: r1(m.x), y: r1(m.y) }); }
   return !!m.tapi;
 }
 

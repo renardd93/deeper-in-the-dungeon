@@ -90,7 +90,13 @@ test('torche : un coup reçu interrompt le geste, et le porteur à terre la lâc
 });
 
 // ---------- couloir ----------
-test('couloir : trois leçons, puis la porte retombe derrière le groupe et le Rampant arrive', () => {
+test('couloir : le rejeton se rue sur le groupe dès que la lumière l\'atteint', () => {
+  const { P, j, t } = couloir(), m = P.mobs[0], y = m.y; prendre(P, j);
+  Object.assign(j, { x: 480, y: y + L.torche.rayon + 40 }); agir(P, 10); assert.ok(m.tapi && m.y === y, 'dans le noir, il attend');
+  j.y = y + L.torche.rayon * 0.9; agir(P, 2); assert.ok(!m.tapi); const d = hyp(m.x - j.x, m.y - j.y); agir(P, 15); assert.ok(d - hyp(m.x - j.x, m.y - j.y) > 60, 'il fonce');
+  const hp = j.hp; jusqua(P, () => j.hp < hp, {}, 60); assert.ok(!m.rue); assert.equal(t.par, 'j0');
+});
+test('couloir : une leçon, puis la porte retombe derrière le groupe et le Rampant arrive', () => {
   const { P, j, k, t } = couloir({ n: 2 });
   assert.equal(P.phase, 'entree'); assert.equal(P.arene.etape, 0); assert.equal(P.mobs.length, 1);
   agir(P, 300); assert.equal(P.boss, null, 'rien ne presse le groupe'); assert.equal(P.arene.etape, 0);
