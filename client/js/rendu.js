@@ -952,7 +952,8 @@ export function creerRendu(scene3d) {
       case 'rattrape': burst('spark', e.x, e.y, 2.8, 12, 1, 4, 0, 3, 0.15, 0.35, 0.5, 0.8, -7); break;
       case 'signal': ring(e.x, e.y, 30, 0xff7a50); ring(e.x, e.y, 16, 0xff7a50); burst('spark', e.x, e.y, 2.6, 14, 0.5, 2.5, 1, 4, 0.25, 0.5, 0.5, 1, -6); break;
       case 'essouffle': sable(tx(e.x), tz(e.y), 30, 1.8); ring(e.x, e.y, 70, VIOLET); decors.amphitheatre?.acclamer(1.2); break;
-      case 'colonne': secousse = Math.max(secousse, 12); burst('stone', e.x, e.y, 1, 26, 1, 6, 2, 7, 0.5, 1.1, 0.8, 1.8, -17); sable(tx(e.x), tz(e.y), 24, 1.8); decors.amphitheatre?.acclamer(1.2);
+      case 'colonne': if (areneId === 'puits') { decors.puits.tomber(e.i, e.ang); burst('stone', e.x, e.y, 2, 90, 2, 10, 1, 9, 0.7, 1.6, 1.3, 3, -17); for (let i = 0; i < 40; i++) { const d = rnd(0, 4.5); part('stone', tx(e.x) + Math.cos(e.ang) * d + rnd(-0.8, 0.8), rnd(0.1, 0.6), tz(e.y) + Math.sin(e.ang) * d + rnd(-0.8, 0.8), rnd(-3, 3), rnd(1, 6), rnd(-3, 3), rnd(0.6, 1.2), rnd(0.9, 2), -14); } secousse = Math.max(secousse, 24); break; }
+        secousse = Math.max(secousse, 12); burst('stone', e.x, e.y, 1, 26, 1, 6, 2, 7, 0.5, 1.1, 0.8, 1.8, -17); sable(tx(e.x), tz(e.y), 24, 1.8); decors.amphitheatre?.acclamer(1.2);
         decors.amphitheatre?.briser(e.i, e.ang, (x, z, l, a) => {      // elle touche le sol : éclats et poussière sur toute sa longueur
           for (let i = 0; i < 60; i++) { const d = rnd(0, l), q = rnd(-1, 1), k = i % 3; part(k ? 'sable' : 'stone', x + Math.cos(a) * d - Math.sin(a) * q, rnd(0.1, 0.9), z + Math.sin(a) * d + Math.cos(a) * q, -Math.sin(a) * q * rnd(2, 6), rnd(1.5, k ? 4 : 7), Math.cos(a) * q * rnd(2, 6), rnd(0.4, 1), k ? rnd(1.2, 2.6) : rnd(0.8, 2), k ? -7 : -17); }
           secousse = Math.max(secousse, 15);
@@ -1029,7 +1030,18 @@ export function creerRendu(scene3d) {
       case 'torche': if (e.q === 'posee' || e.q === 'tombe') { burst('ember', e.x, e.y, 0.5, e.q === 'tombe' ? 26 : 9, 0.6, e.q === 'tombe' ? 4 : 2, 0.5, 3, 0.3, 0.7, 0.4, 0.8, -6); burst('stone', e.x, e.y, 0.1, 6, 0.5, 2, 0.3, 1.5, 0.3, 0.5, 0.4, 0.8, -10); } break;
       case 'eteint': burst('fumee', e.x, e.y, 1.6, 22, 0.2, 1.4, 0.8, 2.6, 0.7, 1.5, 0.9, 2, 0.4); burst('ember', e.x, e.y, 1.6, 14, 0.8, 4, 0.2, 2, 0.4, 0.9, 0.35, 0.7, -5); break;
       case 'allume': burst('feu', e.x, e.y, 1.6, e.q === 'torche' ? 24 : 40, 0.5, 3, 1.5, 6, 0.4, 0.9, 0.7, 1.5, -4); burst('ember', e.x, e.y, 1.6, 20, 0.6, 3, 2, 6, 0.6, 1.3, 0.4, 0.8, -4); flashes.push({ x: e.x, y: e.y, l: 0.22 }); break;
-      case 'chute': burst('stone', e.x, e.y, 0.1, 16, 0.5, 2.5, 0.5, 3, 0.4, 0.8, 0.5, 1.1, -14); if (e.id === moi) secousse = Math.max(secousse, 10); break;
+      case 'chute': burst('stone', e.x, e.y, 0.1, 16, 0.5, 2.5, 0.5, 3, 0.4, 0.8, 0.5, 1.1, -14); if (e.q !== 'pieux') { const a = archers.get(e.id); if (a) a.vide = { t: 0, x: tx(e.x), z: tz(e.y) }; } if (e.id === moi) secousse = Math.max(secousse, 10); break;
+      case 'empale': burst('blood', e.x, e.y, -0.8, 34, 1, 5, 2, 8, 0.5, 1, 0.6, 1.3, -15); if (e.id === moi) secousse = Math.max(secousse, 14); break;
+      case 'tremble': burst('stone', e.x, e.y, 0.1, 12, 0.3, 1.6, 0.4, 2, 0.3, 0.7, 0.5, 1, -8); break;
+      case 'effondre': burst('stone', e.x, e.y, 0, 34, 0.5, 3.5, 0.5, 4, 0.5, 1.1, 0.8, 1.8, -15); secousse = Math.max(secousse, 5); break;
+      case 'decroche': burst('spark', e.x, e.y, 1.1, 30, 2, 8, 1, 7, 0.2, 0.6, 0.6, 1.2, -10); secousse = Math.max(secousse, 4); break;
+      case 'cage': burst('feu', e.x, e.y, 0.8, 110, 3, 14, 2, 12, 0.5, 1.4, 1.1, 2.5, -8); burst('ember', e.x, e.y, 0.8, 80, 2, 12, 3, 13, 0.8, 1.9, 0.5, 1.1, -7); burst('stone', e.x, e.y, 0.2, 60, 3, 12, 1, 8, 0.5, 1.1, 1, 2.2, -17); ring(e.x, e.y, e.r, 0xffa028); ring(e.x, e.y, e.r * 1.8, 0xff5a20); flashes.push({ x: e.x, y: e.y, l: 0.45 }); secousse = Math.max(secousse, 26); break;
+      case 'ecrase': burst('blood', e.x, e.y, 1.6, 50, 2, 9, 1, 8, 0.5, 1.2, 0.8, 1.7, -13); break;
+      case 'glisse': burst('stone', e.x, e.y, 0.1, 44, 1, 6, 0.5, 4, 0.5, 1.1, 0.9, 1.9, -14); secousse = Math.max(secousse, 12); break;
+      case 'hisse': burst('stone', e.x, e.y, 0.2, 26, 1, 5, 1, 5, 0.4, 0.9, 0.7, 1.5, -13); secousse = Math.max(secousse, 7); break;
+      case 'precipite': burst('blood', e.x, e.y, 0.2, 40, 1, 6, 1, 6, 0.5, 1, 0.7, 1.5, -13); burst('stone', e.x, e.y, 0.1, 36, 1, 6, 1, 5, 0.5, 1.1, 0.8, 1.8, -15); ring(e.x, e.y, 70, 0xffe080); secousse = Math.max(secousse, 14); break;
+      case 'abime': for (let i = 0; i < 40; i++) { const a = rnd(0, 6.283), d = rnd(4, 8.5); part('fumee', tx(AR7.x) + Math.cos(a) * d, rnd(-3, -1), tz(AR7.y) + Math.sin(a) * d, 0, rnd(1.5, 4), 0, rnd(0.8, 1.6), rnd(1.4, 2.8), 0); } secousse = Math.max(secousse, 22); break;
+      case 'remonte': burst('stone', e.x, e.y, 0, 26, 1, 4, 1, 5, 0.5, 1.1, 0.7, 1.6, -13); secousse = Math.max(secousse, 5); break;
       case 'mains': saisir(e.x, e.y); if (e.id === moi) secousse = Math.max(secousse, 7); break;
       case 'rampe': case 'inspire': case 'guette': secousse = Math.max(secousse, 2); break;
       case 'grille': case 'porte': secousse = Math.max(secousse, 5); break;
@@ -1075,7 +1087,8 @@ export function creerRendu(scene3d) {
         if (areneId === 'puits') { burst('encre', e.x, e.y, 1.8, 90, 1, 8, 1, 8, 0.8, 1.7, 0.8, 1.8, -11); burst('feu', e.x, e.y, 1.8, 80, 1, 9, 2, 10, 0.7, 1.6, 0.9, 2, -6); }
         if (areneId === 'nid') burst('ichor', e.x, e.y, 1.8, 120, 1, 9, 1, 9, 0.8, 1.8, 0.7, 1.5, -10);   // puis comme les autres morts
 
-      case 'pdie': burst('ember', e.x, e.y, 1.5, 140, 1, 8, 1, 8, 0.8, 1.8, 0.5, 1.1, -3); flashes.push({ x: e.x, y: e.y, l: 0.6 }); break;
+      case 'pdie': if (e.v) break;      // tombé dans le vide : voir « chute »
+        burst('ember', e.x, e.y, 1.5, 140, 1, 8, 1, 8, 0.8, 1.8, 0.5, 1.1, -3); flashes.push({ x: e.x, y: e.y, l: 0.6 }); break;
     }
   }
 
@@ -1136,12 +1149,13 @@ export function creerRendu(scene3d) {
         // Celui des deux qui est le plus au nord ne doit pas passer derrière les barres de vie
         if (E.b.fr && E.b.sv === undefined) { const nord = Math.min(...E.b.fr.map(f => tz(f.y))); if (E.b.st === 'chaine') large = 2.2; visee = Math.min(visee, Math.max(pz - 7.5, nord + 7)); } } }
       if (areneId === 'puits') {
-        const sud = pz > tz(600), q = E.pu?.t; large = sud ? 0.2 : 1.1; visee = sud ? pz - 1.5 : pz * 0.92 - 0.4;
+        const sud = pz > tz(600), q = E.pu?.t; large = sud ? 0.2 : 1.2; visee = sud ? pz - 1.5 : pz * 0.94 - 0.7;
         if (q && !sud) { const qx = q[2] === 2 && E.b ? E.b.x : q[0], qy = q[2] === 2 && E.b ? E.b.y : q[1]; vers = Math.max(-4, Math.min(4, (tx(qx) - px) * 0.3)); visee += Math.max(-3.5, Math.min(3, (tz(qy) - pz) * 0.3)); }
       }
       recul += (large - recul) * Math.min(1, dt * 1.5);
-      if (premier) { cx = px * 0.55; cz = visee; premier = false; }
-      cx += (px * 0.55 + vers - cx) * Math.min(1, dt * 4); cz += (visee - cz) * Math.min(1, dt * 4);
+      const suitX = areneId === 'puits' ? 0.95 : 0.55;      // la grande salle du puits est bien plus large que l'écran
+      if (premier) { cx = px * suitX; cz = visee; premier = false; }
+      cx += (px * suitX + vers - cx) * Math.min(1, dt * 4); cz += (visee - cz) * Math.min(1, dt * 4);
     }
     secousse = Math.max(0, secousse - dt * 40);
     const shk = RM ? 0 : secousse * 0.03;
@@ -1175,7 +1189,12 @@ export function creerRendu(scene3d) {
       a.gp.position.set(px, ys, pz);
       a.L.position.set(px, a.braise ? 4.2 : 3, pz);      // plus haut pour le mage : son chapeau ferait de l'ombre tout autour de lui
       a.L.castShadow = j.id === moi; a.L.intensity = j.e === 'mort' || areneId === 'puits' ? 0 : j.id === moi ? 1.4 : 0.9;
-      a.gp.visible = j.e !== 'mort' || false;
+      a.gp.visible = j.e !== 'mort';
+      if (j.px !== undefined) {      // sur les pieux : il tombe, reste au fond, puis se hisse
+        const prof = decors.puits?.fond(px, pz) || 1.5, k = j.px; a.gp.position.y = -(prof - 0.25) * (k < 0.28 ? (k / 0.28) ** 2 : 1 - Math.max(0, (k - 0.72) / 0.28) ** 1.5);
+      } else if (a.vide) {      // précipité dans le vide : on le voit disparaître
+        const o = a.vide; o.t += dt; if (o.t > 1.6 || j.e === 'ok' && o.t > 0.3) { a.vide = null; a.gp.rotation.set(0, 0, 0); } else { a.gp.visible = true; a.gp.position.set(o.x, -9 * o.t * o.t, o.z); a.gp.rotation.set(o.t * 1.7, 0, o.t * 1.1); }
+      }
       a.corps.visible = !j.co && !(j.iv && j.ro <= 0 && !j.ch && !j.tb && j.e === 'ok' && ((t * 24 | 0) & 1));
       const ang = j.ro > 0 && !a.braise || j.ch > 0 ? Math.atan2(j.ry, j.rx) : j.a;
       if (perso === 'barbare' || perso === 'paladin') majMelee(a, j, dt);
@@ -1640,20 +1659,25 @@ export function creerRendu(scene3d) {
   }
 
   // ---------- niveau 7 : le puits ----------
+  const AR7 = ARENES.puits.gouffre;
+  // La cage à feu est tombée sur le Rampant : elle reste sur son dos tant qu'il est sonné
+  let CL = false; const cloue = () => CL;
   let rampant = null; const saisies = [], boucheR = new T3.Vector3();
   /** Des mains sortent du sol et se referment sur lui */
   function saisir(x, y) { const m = creerMains(); m.gp.position.set(tx(x), 0, tz(y)); m.t = 0; sc.add(m.gp); saisies.push(m); if (saisies.length > 6) sc.remove(saisies.shift().gp); }
   function imageRampant(t, dt, q, E) {
-    const prise = q.ti && E.j.find(j => j.id === q.ti[0]), b = { ...q, ma: q.ma && [tx(q.ma[0]), tz(q.ma[1]), q.ma[2]], mx: tx(q.tx), mz: tz(q.ty), pj: prise ? { x: tx(prise.x), z: tz(prise.y) } : null };
+    const prise = q.ti && E.j.find(j => j.id === q.ti[0]), b = { ...q, cl: cloue(), pr: q.pr && [tx(q.pr[0]), tz(q.pr[1]), q.pr[2]], ma: q.ma && [tx(q.ma[0]), tz(q.ma[1]), q.ma[2]], mx: tx(q.tx), mz: tz(q.ty), pj: prise ? { x: tx(prise.x), z: tz(prise.y) } : null };
     if (!rampant) { rampant = creerRampant(); sc.add(rampant.gp); }
     const K = rampant, x = tx(b.x), z = tz(b.y), mort = b.d > 0;
-    K.gp.visible = (!mort || b.d > 0.15) && (mort || b.st !== 'plafond');
+    K.gp.visible = (!mort || b.d > 0.15) && (mort || b.st !== 'plafond' && b.st !== 'abime');
     K.maj(dt * (mort ? 1 : b.ra || 1), b, x, z);
     K.peau.emissive.setHex(b.hu ? 0x503028 : b.ra && !mort ? 0x4a2a80 : b.le ? 0x203860 : 0);
     const plein = !mort && b.ve !== undefined;
     bL.position.set(x, 3.4, z + 0.6); bL.color.setHex(0xff8a30); bL.distance = plein ? 14 : 9; bL.intensity = plein ? 2.6 + 0.4 * Math.sin(t * 9) : 0;
     if (b.nu && !mort) { bL.intensity = 1.5 + 0.3 * Math.sin(t * 6); bL.distance = 8; }
     if (mort) return;
+    if (b.st === 'abime') return;
+    if ((b.st === 'pend' || b.st === 'remonte') && Math.random() < dt * 26) { const [px, pz] = b.pr || [x, z]; part('stone', px + rnd(-1, 1), rnd(-0.6, 0), pz + rnd(-1, 1), rnd(-0.6, 0.6), rnd(-1, 1), rnd(-0.6, 0.6), rnd(0.6, 1.1), rnd(0.5, 1.2), -14); }
     if (b.st === 'plafond') {      // il est là-haut : de la poussière et des gravats tombent là où il va s'abattre
       const zo = annonces.get('b'); if (zo) { secousse = Math.max(secousse, 2.5); const R = zo.userData.anneau.scale.x; for (let i = Math.min(4, dt * 150 | 0) + 1; i > 0; i--) { const a = rnd(0, 6.283), d = Math.sqrt(Math.random()) * R * 0.8; part(i % 2 ? 'sable' : 'stone', b.mx + Math.cos(a) * d, rnd(5, 9), b.mz + Math.sin(a) * d, 0, rnd(-9, -5), 0, rnd(0.6, 1), rnd(0.5, 1.2), -6); } }
       return;
@@ -1674,7 +1698,8 @@ export function creerRendu(scene3d) {
   // La torche, les braseros, et tout ce qui éclaire : sans source, il ne reste que le noir
   function imagePuits(t, dt, E, moi) {
     const D = decors.puits, q = E.pu, T = D.torche;
-    D.vivre(dt, t, E.ca || 0, q?.b, (x, z) => { if (Math.random() < dt * 40) part('stone', x, rnd(0, 0.4), z + rnd(-0.4, 0.4), rnd(-0.8, 0.8), rnd(0.5, 2), rnd(-0.8, 0.8), rnd(0.4, 0.8), rnd(0.5, 1.2), -9); });
+    CL = !!E.b && E.b.st === 'sonne' && q?.c[0] === 2 && Math.hypot(E.b.x - ARENES.puits.cage.x, E.b.y - ARENES.puits.cage.y) < 90;
+    D.vivre(dt, t, E.ca || 0, q, CL ? [tx(E.b.x), tz(E.b.y)] : null, (x, z) => { if (Math.random() < dt * 40) part('stone', x, rnd(0, 0.4), z + rnd(-0.4, 0.4), rnd(-0.8, 0.8), rnd(0.5, 2), rnd(-0.8, 0.8), rnd(0.4, 0.8), rnd(0.5, 1.2), -9); });
     T.g.visible = false;
     if (fauche) {      // traînée du revers, dans le sens du bras
       fauche.t += dt; if (!balai) { balai = sillage(165); sc.add(balai); }
@@ -1694,7 +1719,7 @@ export function creerRendu(scene3d) {
         T.g.visible = true;
         if (j) {      // dans sa main gauche ; il la baisse devant lui pour la poser
           const c = Math.cos(j.a), s = Math.sin(j.a), k = j.gt?.[0] === 'pose' ? g * g : 0, roule = j.ro > 0;
-          T.g.position.set(tx(j.x) + (c * 0.35 + s * 0.42) * (1 - k) + c * 1.3 * k, (roule ? 0.9 : 1.9 + (j.mv ? 0.05 * Math.sin(t * 14) : 0)) * (1 - k) + 0.95 * k, tz(j.y) + (s * 0.35 - c * 0.42) * (1 - k) + s * 1.3 * k); T.g.rotation.set(0, 0, 0);
+          T.g.position.set(tx(j.x) + (c * 0.35 + s * 0.42) * (1 - k) + c * 1.3 * k, (roule ? 0.9 : 1.9 + (j.mv ? 0.05 * Math.sin(t * 14) : 0)) * (1 - k) + 0.95 * k + (j.px !== undefined ? archers.get(j.id)?.gp.position.y || 0 : 0), tz(j.y) + (s * 0.35 - c * 0.42) * (1 - k) + s * 1.3 * k); T.g.rotation.set(0, 0, 0);
         } else { T.g.position.set(tx(x), 0.95, tz(y)); T.g.rotation.set(0.1, 0, 0.12); }
         T.flamme.visible = feu === 1; T.braise.visible = true; const p = T.g.position, b = E.b;
         if (feu === 1) {
@@ -1710,12 +1735,18 @@ export function creerRendu(scene3d) {
       } else if (feu === 2 && E.b && !(E.b.d > 0)) noir.source(tx(E.b.x), tz(E.b.y), q.r[2] / U * vac, 1);
       if (E.b?.nu && !(E.b.d > 0)) noir.source(tx(E.b.x), tz(E.b.y), q.r[4] / U * vac, 0.9);
       for (const z of E.n || []) if (z.k === 'braise') { if (z.v > 0) { const k = 1 - z.v / (z.vt || 1); noir.source(tx(z.sx + (z.x - z.sx) * k), tz(z.sy + (z.y - z.sy) * k), 2, 0.7); } else { const f = Math.min(1, z.t / 0.9, (z.tt - z.t) / 0.2 + 0.2); noir.source(tx(z.x), tz(z.y), q.r[3] / U * (0.6 + 0.4 * f) * vac, 0.9 * f); } }
-      const L = [...torches.map(o => o.L), ...(arene ? arene.braz : [])];
+      const L = [...torches.map(o => o.L), ...(arene ? arene.braz : [])], feux = [], K = D.cage();
+      if (K.k > 0.02) {      // la cage à terre : un grand feu
+        const v = 1 + 0.04 * Math.sin(t * 8) + 0.03 * Math.sin(t * 21); feux.push([K.x, K.z, 2.9 * K.k * v, 19]); noir.source(K.x, K.z, q.r[5] / U * (0.4 + 0.6 * K.k) * v, Math.min(1, K.k * 1.5));
+        for (let i = Math.random() < dt * 40 ? 2 : 0; i > 0; i--) part(i % 2 ? 'ember' : 'feu', K.x + rnd(-1.3, 1.3), rnd(0.5, 2.4), K.z + rnd(-1.1, 1.1), rnd(-0.5, 0.5), rnd(1.5, 4), rnd(-0.5, 0.5), rnd(0.5, 1.2), rnd(0.5, 1.1), 0.5);
+      } else if (K.pend && Math.random() < dt * 5) part('ember', K.x + rnd(-0.7, 0.7), K.y, K.z + rnd(-0.7, 0.7), rnd(-0.15, 0.15), -1, rnd(-0.15, 0.15), 1.5, rnd(0.3, 0.55), -3);      // des braises en tombent : on sait où elle pend
       D.braseros.forEach((b, i) => {
-        const v = 1 + 0.04 * Math.sin(t * 9 + i * 2) + 0.03 * Math.sin(t * 19 + i); if (L[i]) { L[i].intensity = 2.1 * b.k * v; L[i].distance = 13; }
+        const v = 1 + 0.04 * Math.sin(t * 9 + i * 2) + 0.03 * Math.sin(t * 19 + i); if (b.k > 0.02) feux.push([b.x, b.z, 2.1 * b.k * v, 13]);
         noir.source(b.x, b.z, q.r[1] / U * b.k * v, Math.min(1, b.k * 1.6));
         if (b.k > 0.1 && Math.random() < dt * 7) part('ember', b.x + rnd(-0.3, 0.3), 2.2, b.z + rnd(-0.3, 0.3), rnd(-0.3, 0.3), rnd(0.8, 2), rnd(-0.3, 0.3), rnd(0.6, 1.2), rnd(0.3, 0.55), 0.4);
       });
+      feux.sort((a, b) => Math.hypot(a[0] - cx, a[1] - cz) - Math.hypot(b[0] - cx, b[1] - cz));
+      for (let i = 0; i < 6; i++) if (L[i]) { const f = feux[i]; L[i].intensity = f ? f[2] : 0; if (f) { L[i].position.set(f[0], 3, f[1]); L[i].distance = f[3]; } }
       // Les deux premières boules de feu éclairent vraiment le décor
       const boules = E.f.filter(f => f.k === 'b' || f.k === 'l'); for (const i of [6, 7]) if (L[i]) { const f = boules[i - 6]; L[i].intensity = f ? 1.7 : 0; L[i].distance = 7; if (f) L[i].position.set(tx(f.x), 1.6, tz(f.y)); }
     }

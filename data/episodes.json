@@ -180,13 +180,16 @@
       "retombe": { "course": 2.5, "montee": 0.6, "attente": [0.8, 1.6], "annonce": 1.25, "verrou": 0.45, "chute": 0.25, "rayon": 85, "degats": 32, "recuperation": 1.5 },
       "paumes": { "portee": 130, "preparation": 1.05, "rayon": 270, "vitesse": 430, "degats": 16, "renverse": 0.9, "recuperation": 1.5 },
       "braises": { "portee": 230, "preparation": 0.9, "nombre": 3, "parJoueurEnPlus": 1, "ecart": [70, 150], "vol": 0.75, "rayon": 44, "lumiere": 95, "duree": 7, "degatsParSeconde": 14, "recuperation": 1 },
-      "envers": { "portee": 260, "preparation": 0.95, "verrou": 0.3, "vitesse": 600, "longueur": 260, "elan": 190, "degats": 28, "ventre": 1.4, "lumiere": 80, "sonne": 2.6, "recuperation": 0.9 },
+      "envers": { "portee": 260, "preparation": 0.95, "verrou": 0.3, "vitesse": 600, "longueur": 260, "elan": 190, "degats": 28, "ventre": 1.4, "lumiere": 80, "sonne": 2.6, "colonne": 3.8, "recuperation": 0.9 },
+      "pend": { "duree": 6.5, "frappes": 2.4, "main": 24, "hisse": 0.8, "chute": 1.1, "part": 0.16, "absent": 2.6, "remonte": 1.2, "recharge": 40 },
       "ventre": { "rayon": 125, "rend": 0.13, "vitesse": 150, "pause": [0.5, 1.1], "sonne": 2.4 },
       "puits": {
         "noir": 0.15, "tient": 0.5, "reveil": 125, "ruee": 2, "retardataires": 9,
         "torche": { "rayon": 175, "portee": 30, "prend": 0.55, "pose": 0.5, "devant": 26 },
         "brasero": { "rayon": 125, "portee": 46, "allume": 0.45, "duree": 38, "ravive": 4 },
-        "trous": { "degats": 12 },
+        "trous": { "degats": 24, "chute": 0.28, "duree": 1 },
+        "dalles": { "tient": 1.3, "repos": 0.5 },
+        "cage": { "chute": 0.75, "part": 0.12, "degats": 45, "sonne": 3.4, "lumiere": 230, "duree": 26 },
         "mains": { "delai": 4, "intervalle": 1.9, "degats": 8, "tient": 0.45 } } }
   },
   "regles": {

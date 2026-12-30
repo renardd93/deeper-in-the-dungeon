@@ -40,16 +40,24 @@ const B = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
 const E = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
 // Niveau 7 : le puits sans lumière. Un couloir au sud, puis la grande salle ronde. Ses étapes (numéro envoyé comme le plan des rayonnages) :
 //   0 le couloir jusqu'à la grille, 1 jusqu'à la porte, 2 porte ouverte (« parties » : couloir, passage et salle se rejoignent), 3 la salle seule, porte refermée
-// trous : on y tombe si l'on marche dessus ; braseros : à allumer avec la torche, les deux premiers ouvrent la porte (voir server/puits.js)
-const S7 = { x: 480, y: 280, a: 335, b: 335 }, K = { x0: 380, x1: 580, y1: 1550, grille: 935, porte: 690 };
+// À l'étape 3, le numéro porte aussi les colonnes renversées : 3 + 4 × (un bit par colonne). Voir areneDe.
+// trous : des pieux au fond, on s'y blesse et on remonte ; gouffre : le vide au milieu de la salle, où l'on meurt, et que franchissent deux ponts en croix (pont :
+// leur demi-largeur, coeur : rayon de la plate-forme où ils se croisent) ; braseros : à allumer avec la torche, les deux premiers ouvrent la porte ; colonnes : elles
+// abritent du souffle ; cage : là où pend le brasier, chaine : là où elle est accrochée au mur, un coup la casse (voir server/puits.js). Les dalles fragiles sont tirées au hasard : dallesDe
+const S7 = { x: 480, y: -25, a: 640, b: 640 }, K = { x0: 380, x1: 580, y1: 1550, grille: 935, porte: 690 };
 const surRond = (deg, marge) => { const t = deg * Math.PI / 180; return { x: Math.round(S7.x + Math.cos(t) * (S7.a - marge)), y: Math.round(S7.y + Math.sin(t) * (S7.b - marge)), t }; };
 const COULOIR = { x0: K.x0, x1: K.x1, y1: K.y1 }, CADRE = { x0: S7.x - S7.a, y0: S7.y - S7.b, x1: S7.x + S7.a, y1: S7.y + S7.b };
-const FOYERS = [[414, 790, 13], [546, 790, 13], [328, 128, 14], [632, 128, 14], [328, 432, 14], [632, 432, 14]].map(rond);
+const enSalle = ([deg, d, r]) => rond([Math.round(S7.x + Math.cos(deg * Math.PI / 180) * d), Math.round(S7.y + Math.sin(deg * Math.PI / 180) * d), r]);      // angle, distance au centre, rayon
+const FOYERS = [[414, 790, 13], [546, 790, 13]].map(rond).concat([[120, 500, 14], [60, 500, 14], [180, 500, 14], [0, 500, 14], [240, 500, 14], [300, 500, 14]].map(enSalle));
+const COLONNES = [[45, 335, 26], [135, 335, 26], [225, 335, 26], [315, 335, 26], [30, 500, 26], [150, 500, 26], [210, 500, 26], [330, 500, 26]].map(enSalle).map((o, i) => ({ ...o, i }));
+const TROUS_COULOIR = [[418, 1375, 34], [545, 1335, 34], [452, 1262, 34], [548, 1212, 28], [398, 1185, 24]].map(rond);
+const TROUS_SALLE = [[104, 520, 28], [35, 400, 30], [162, 400, 32], [167, 455, 24], [171, 400, 26], [262, 425, 30], [254, 475, 24], [251, 390, 24], [318, 430, 28], [15, 560, 28], [200, 330, 26]].map(enSalle);
+const GOUFFRE = { x: S7.x, y: S7.y, r: 185, pont: 30, coeur: 58 };
 const ETAPES = [
-  { murs: { ...COULOIR, y0: K.grille }, piliers: [] },
-  { murs: { ...COULOIR, y0: K.porte }, piliers: FOYERS.slice(0, 2) },
-  { murs: { ...CADRE, y1: K.y1 }, piliers: FOYERS, parties: [{ ...COULOIR, y0: K.porte }, { x0: 430, x1: 530, y0: 560, y1: K.porte + 60 }, S7] },
-  { murs: CADRE, ovale: S7, piliers: FOYERS.slice(2) },
+  { murs: { ...COULOIR, y0: K.grille }, piliers: [], trous: TROUS_COULOIR },
+  { murs: { ...COULOIR, y0: K.porte }, piliers: FOYERS.slice(0, 2), trous: TROUS_COULOIR },
+  { murs: { ...CADRE, y1: K.y1 }, piliers: [...FOYERS, ...COLONNES], trous: [...TROUS_COULOIR, ...TROUS_SALLE], parties: [{ ...COULOIR, y0: K.porte }, { x0: 430, x1: 530, y0: 560, y1: K.porte + 60 }, S7] },
+  { murs: CADRE, ovale: S7, piliers: [...FOYERS.slice(2), ...COLONNES], trous: TROUS_SALLE },
 ];
 export const ARENES = {
   arene_ep1: { id: 'arene_ep1', murs: A, piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
@@ -101,23 +109,25 @@ export const ARENES = {
     reprises: [{ x: 460, y: 870 }, { x: 500, y: 870 }, { x: 430, y: 890 }, { x: 530, y: 890 }],      // après un échec, on repart devant la porte ouverte
     seuil: [{ x: 460, y: 575 }, { x: 500, y: 575 }, { x: 435, y: 560 }, { x: 525, y: 560 }],      // où arrivent les retardataires quand la porte se referme
     socle: { x: 480, y: 1455 }, braseros: FOYERS, tapi: { x: 480, y: 1010 },      // tapi : là où attend le rejeton du couloir
-    trous: [[418, 1375, 34], [545, 1335, 34], [452, 1262, 34], [548, 1212, 28], [398, 1185, 24]].map(rond),
-    portes: [-90, 205, -25, 150, 30].map(deg => surRond(deg, 26)),      // galeries d'où sort le Rampant (la première, au nord) et ses rejetons
+    tousTrous: [...TROUS_COULOIR, ...TROUS_SALLE], gouffre: GOUFFRE, colonnes: COLONNES,
+    cage: { ...enSalle([350, 300, 95]) }, chaine: { ...enSalle([3, 606, 15]) },
+    // Galeries d'où sort le Rampant (la première, au nord) et ses rejetons, qui grimpent aussi hors du gouffre
+    portes: [...[-90, 195, -15, 135, 45].map(deg => surRond(deg, 26)), ...[45, 135, 225, 315].map(deg => enSalle([deg, GOUFFRE.r + 16, 0]))],
   },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
 const entamees = new Map();
 /**
  * L'arène de cet identifiant. brisees : colonnes renversées pendant la partie, un bit chacune (-1 : toutes) ; elles ne gênent plus
- * personne. Dans la bibliothèque, c'est le numéro du plan des rayonnages ; dans le puits, celui de l'étape.
+ * personne. Dans la bibliothèque, c'est le numéro du plan des rayonnages ; dans le puits, celui de l'étape (deux premiers bits), puis les colonnes renversées.
  */
 export function areneDe(id, brisees = 0) {
   const ar = ARENES[id] || ARENES.arene_ep1;
   if (!brisees) return ar;
   const cle = ar.id + brisees;
   if (!entamees.has(cle)) {
-    const plan = ar.plans && ar.plans[brisees % ar.plans.length], etape = ar.etapes && cl(brisees, 0, ar.etapes.length - 1);
-    entamees.set(cle, etape ? { ...ar, etape, ...ar.etapes[etape] } : plan ? { ...ar, plan: brisees % ar.plans.length, rayons: plan, piliers: plan.flatMap(rondsDe) } : { ...ar, piliers: ar.piliers.filter((_, i) => !(brisees >> i & 1)) });
+    const plan = ar.plans && ar.plans[brisees % ar.plans.length], etape = ar.etapes && brisees & 3, chues = brisees >> 2, debout = ar.etapes && ar.colonnes.filter((_, i) => !(chues >> i & 1));
+    entamees.set(cle, etape ? { ...ar, etape, ...ar.etapes[etape], colonnes: debout, piliers: ar.etapes[etape].piliers.filter(o => !ar.colonnes.includes(o) || debout.includes(o)) } : plan ? { ...ar, plan: brisees % ar.plans.length, rayons: plan, piliers: plan.flatMap(rondsDe) } : { ...ar, piliers: ar.piliers.filter((_, i) => !(brisees >> i & 1)) });
   }
   return entamees.get(cle);
 }
@@ -180,6 +190,59 @@ export function borner(x, y, ar, marge = 0) {
   return { x: o.x + u / q, y: o.y + v / q };
 }
 
+// ---------- vide du puits ----------
+/** Vrai si ce point est au-dessus du gouffre, à plus de marge de tout appui (bord, pont ou plate-forme du milieu) */
+export function surGouffre(ar, x, y, marge = 0) {
+  const G = ar.gouffre; if (!G) return false;
+  const dx = Math.abs(x - G.x), dy = Math.abs(y - G.y), d = hyp(dx, dy);
+  return d < G.r - marge && d > G.coeur + marge && dx > G.pont + marge && dy > G.pont + marge;
+}
+/** Vrai si ce point est dans le cercle du gouffre, ponts compris */
+export const surPont = (ar, x, y, marge = 0) => !!ar.gouffre && hyp(x - ar.gouffre.x, y - ar.gouffre.y) < ar.gouffre.r - marge;
+/** Point solide le plus proche : hors du gouffre et de ces trous, à cette marge du bord. large : part de la largeur d'un pont où l'on peut se tenir */
+export function surSol(x, y, ar, marge = 0, large = 0.8, trous = ar.trous) {
+  const G = ar.gouffre, q = { x, y };
+  if (!G) return q;
+  for (let i = 0; i < 3; i++) for (const z of trous) { const dx = q.x - z.x, dy = q.y - z.y, d = hyp(dx, dy), m = z.r + marge; if (d < m) { const k = d > 0 ? m / d : 0; q.x = z.x + (k ? dx * k : m); q.y = z.y + dy * k; } }
+  const dx = q.x - G.x, dy = q.y - G.y, d = hyp(dx, dy) || 1, l = G.pont * large;
+  if (d >= G.r + marge || d < G.coeur * large || Math.abs(dx) <= l || Math.abs(dy) <= l) return q;
+  const bord = { x: G.x + dx / d * (G.r + marge), y: G.y + dy / d * (G.r + marge) }, ponts = [{ x: G.x + cl(dx, -l, l), y: q.y }, { x: q.x, y: G.y + cl(dy, -l, l) }];
+  return [bord, ...ponts].sort((a, b) => hyp(a.x - q.x, a.y - q.y) - hyp(b.x - q.x, b.y - q.y))[0];
+}
+/** Où marcher tout de suite pour aller de p à q sans tomber dans le gouffre : q lui-même, un bout de pont, ou un pas le long du bord */
+export function longer(ar, p, q, marge = 20) {
+  const G = ar.gouffre; if (!G) return q;
+  const R = G.r + marge, ang = o => Math.atan2(o.y - G.y, o.x - G.x), loin = o => hyp(o.x - G.x, o.y - G.y), bouts = [0, 1, 2, 3].map(i => ({ x: G.x + Math.cos(i * Math.PI / 2) * (R + 4), y: G.y + Math.sin(i * Math.PI / 2) * (R + 4), v: i & 1 }));
+  const tour = (a, b) => { const e = ang(b) - ang(a); return Math.atan2(Math.sin(e), Math.cos(e)); }, bras = o => (Math.abs(o.x - G.x) < Math.abs(o.y - G.y) ? 1 : 0), aligne = (o, v) => Math.abs(v ? o.x - G.x : o.y - G.y) < G.pont * 0.7;
+  const dedansP = loin(p) < G.r - 2, dedansQ = loin(q) < G.r - 2, milieu = loin(p) < G.coeur * 0.8;
+  // Depuis la plate-forme, on se place d'abord dans l'axe du pont avant de s'y engager
+  const engager = (o, v) => (aligne(p, v) ? o : { x: v ? G.x : G.x + Math.sign(o.x - G.x) * G.coeur * 0.5, y: v ? G.y + Math.sign(o.y - G.y) * G.coeur * 0.5 : G.y });
+  if (dedansP) {
+    if (dedansQ) return loin(q) < G.coeur * 0.8 ? (milieu || aligne(p, bras(p)) ? q : engager(q, bras(p))) : milieu ? engager(q, bras(q)) : bras(p) === bras(q) ? q : G;
+    const s = bouts.filter(o => milieu || o.v === bras(p)).sort((a, b) => hyp(a.x - p.x, a.y - p.y) + hyp(a.x - q.x, a.y - q.y) - hyp(b.x - p.x, b.y - p.y) - hyp(b.x - q.x, b.y - q.y))[0];
+    return milieu ? engager(s, s.v) : s;
+  }
+  const but = dedansQ ? bouts.slice().sort((a, b) => Math.abs(tour(p, a)) * R + hyp(a.x - q.x, a.y - q.y) - Math.abs(tour(p, b)) * R - hyp(b.x - q.x, b.y - q.y))[0] : q;
+  if (dedansQ && aligne(p, but.v) && Math.abs(tour(p, but)) < 0.6) return loin(q) < G.coeur || bras(q) === but.v ? q : G;
+  // Le trait droit passe-t-il au-dessus du vide ?
+  const dx = but.x - p.x, dy = but.y - p.y, l2 = dx * dx + dy * dy || 1, k = cl(((G.x - p.x) * dx + (G.y - p.y) * dy) / l2, 0, 1);
+  if (hyp(p.x + dx * k - G.x, p.y + dy * k - G.y) > G.r + marge * 0.6) return but;
+  const a = ang(p) + cl(tour(p, but), -0.35, 0.35), d = Math.max(R, Math.min(loin(p), R + 60) - 12);
+  return { x: G.x + Math.cos(a) * d, y: G.y + Math.sin(a) * d };
+}
+/** Petites dalles fragiles, à des endroits différents pour chaque nombre tiré au début du combat (le serveur l'envoie, le navigateur refait le même tirage). l : demi-côté, a : orientation */
+export const DALLE = { nombre: 12, l: 21 };
+const pavages = new Map();
+export function dallesDe(n) {
+  if (pavages.has(n)) return pavages.get(n);
+  let s = n >>> 0; const hasard = () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const l = [], P7 = ARENES.puits, libre = (x, y) => y < 470 && [[TROUS_SALLE, 48], [FOYERS, 62], [COLONNES, 40], [[P7.cage], -20], [[P7.chaine], 60], [l, 90]].every(([z, m]) => z.every(o => hyp(o.x - x, o.y - y) > (o.r || 0) + m));
+  for (let i = 0; i < 900 && l.length < DALLE.nombre; i++) { const a = hasard() * Math.PI * 2, d = GOUFFRE.r + 55 + Math.sqrt(hasard()) * (S7.a - GOUFFRE.r - 130), x = Math.round(S7.x + Math.cos(a) * d), y = Math.round(S7.y + Math.sin(a) * d); if (libre(x, y)) l.push({ x, y, a, l: DALLE.l }); }
+  if (pavages.size > 20) pavages.clear(); pavages.set(n, l); return l;
+}
+/** Vrai si ce point est sur la dalle z, élargie de marge */
+export const surDalle = (z, x, y, marge = 0) => { const c = Math.cos(z.a), s = Math.sin(z.a), dx = x - z.x, dy = y - z.y; return Math.abs(dx * c + dy * s) < z.l + marge && Math.abs(dy * c - dx * s) < z.l + marge; };
+
 function repousser(e, ronds) {
   for (const q of ronds) {
     const dx = e.x - q.x, dy = e.y - q.y, d = hyp(dx, dy), m = q.r + e.r;
@@ -234,7 +297,7 @@ export function distanceLibre(x, y, ang, r, ar = ARENES.arene_ep1) {
 export function teleporter(p, dx, dy, distance, ar = ARENES.arene_ep1) {
   for (let d = distance; d > 0; d -= 5) {
     const { x, y } = borner(p.x + dx * d, p.y + dy * d, ar, p.r);
-    if ([...ar.piliers, ...(ar.fosses || [])].some(q => hyp(x - q.x, y - q.y) < q.r + p.r)) continue;
+    if ([...ar.piliers, ...(ar.fosses || [])].some(q => hyp(x - q.x, y - q.y) < q.r + p.r) || ar.trous?.some(q => hyp(x - q.x, y - q.y) < q.r + 4) || surGouffre(ar, x, y, -8)) continue;
     p.x = x; p.y = y;
     return;
   }

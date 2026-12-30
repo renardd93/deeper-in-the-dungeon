@@ -252,6 +252,15 @@ Une seule torche pour tout le groupe. **On ne voit que ce qui est éclairé** : 
 
 L'épisode commence par un **couloir**, sans combat contre le boss, avec une leçon à l'écran : porter la torche entre les trous, et la poser pour battre un rejeton, qui se rue sur le groupe dès que la lumière l'atteint. Ensuite, aux joueurs de comprendre qu'il faut allumer deux braseros pour ouvrir la porte. Quand tout le groupe est entré avec la torche, la porte retombe. Après un échec, on repart devant la porte ouverte.
 
+**La grande salle** est ronde et trop large pour être vue d'un coup d'œil :
+
+- **Les trous** (couloir et salle) ont des pieux au fond : on y est blessé, puis on remonte au bord.
+- **Le gouffre** occupe le milieu. Y tomber tue sur le coup, sans relève possible. Deux ponts en croix le traversent, et les mains qui sortent du sol n'y atteignent personne : c'est le seul endroit où attendre dans le noir.
+- **Les dalles fragiles**, plus pâles et fendues en quatre, tremblent sous les pieds puis s'effondrent : même mort que dans le gouffre. Leur place est tirée au hasard à chaque essai.
+- **Les colonnes** abritent du souffle. Le Rampant qui en heurte une pendant sa course à l'envers la renverse, et reste sonné plus longtemps que contre un mur.
+- **La cage à feu** pend au plafond ; ses braises se voient de loin. Un coup sur sa chaîne, accrochée au mur est, la fait tomber : le Rampant qui est dessous est cloué au sol, et elle éclaire largement jusqu'à ce qu'elle s'éteigne. Une seule fois par essai.
+- **Le Rampant au-dessus du vide** : sonné sur un pont, il glisse et se retient par les mains. Il suffit de les frapper à temps pour qu'il tombe ; il remonte un peu plus tard, très blessé. Cela ne peut pas l'achever.
+
 **Le Rampant** : un géant décharné, sans yeux, qui tourne à quatre pattes au bord de la lumière.
 
 | Attaque | Effet | Parade |
@@ -263,12 +272,12 @@ L'épisode commence par un **couloir**, sans combat contre le boss, avec une le�
 | Le bond | il grimpe au mur, disparaît, et retombe sur la lumière | de la poussière tombe juste avant : s'écarter de la torche |
 | Les paumes | il frappe le sol des deux mains ; l'onde éteint les braseros proches et renverse les joueurs | rouler quand l'onde arrive |
 | Le crachat de braises (phase 2) | des flaques de feu qui brûlent, mais qui éclairent aussi | en sortir, et s'en servir comme lumière |
-| La course à l'envers (phase 2) | il traverse la salle ventre en l'air | rouler. S'il heurte un mur, il reste sonné et son ventre à découvert craint davantage les coups |
+| La course à l'envers (phase 2) | il traverse la salle ventre en l'air | rouler. S'il heurte un mur ou une colonne, il reste sonné et son ventre à découvert craint davantage les coups |
 | La torche avalée (phase 2) | il bondit sur la torche et l'avale. Il court alors ventre au ciel, et son ventre est la seule lumière de la salle | le frapper : il finit par la recracher et reste sonné. La fois suivante, le bond est annoncé : si on emporte la torche à temps, il s'écrase |
 
 **Rejetons** : plus petits que lui, ils arrivent un par un pendant le combat.
 
-Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `rampant.puits` pour la torche (`rayon`, `prend` et `pose` : durée des gestes, `devant` : distance où elle est posée), les braseros (`duree` : temps avant qu'ils s'éteignent), les trous et les mains ; `rampant.puits.tient` : secondes de souffle qu'une flamme supporte. Attaques du Rampant : `revers`, `souffle`, `couvre`, `traine`, `retombe`, `paumes`, `braises`, `envers` et `gobe` ; `attaques` (et `furie.attaques` en phase 2) dit combien de fois chacune revient. Lieux : `ARENES.puits` dans `shared/arene.js`. Portée des lueurs à l'écran : `imagePuits` dans `client/js/rendu.js`. Pour ajouter une attaque, suivre l'en-tête de `server/rampant.js`.
+Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `rampant.puits` pour la torche (`rayon`, `prend` et `pose` : durée des gestes, `devant` : distance où elle est posée), les braseros (`duree` : temps avant qu'ils s'éteignent), les trous (`degats`, `duree` : temps passé au fond), les dalles (`tient` : secondes avant qu'elles cèdent), la cage (`part` : part de ses PV qu'elle enlève au Rampant) et les mains ; `rampant.pend` pour sa chute dans le gouffre (`duree` : temps qu'il tient, `frappes` : solidité de ses mains, `part` : PV perdus, `recharge` : secondes avant qu'il puisse glisser à nouveau) ; `rampant.puits.tient` : secondes de souffle qu'une flamme supporte. Attaques du Rampant : `revers`, `souffle`, `couvre`, `traine`, `retombe`, `paumes`, `braises`, `envers` et `gobe` ; `attaques` (et `furie.attaques` en phase 2) dit combien de fois chacune revient. Lieux : `ARENES.puits`, `GOUFFRE`, `TROUS_SALLE` et `DALLE` dans `shared/arene.js`. Portée des lueurs à l'écran : `imagePuits` dans `client/js/rendu.js`. Pour ajouter une attaque, suivre l'en-tête de `server/rampant.js`.
 
 ## Sons
 
@@ -302,7 +311,7 @@ server/copies.js    épisode 5 : les seize pouvoirs copiés, sorts au sol, silen
 server/grimoires.js  épisode 5 : grimoires volants
 server/pieges.js    pièges de l'épisode 6 : trappes et rigoles en feu
 server/jumeaux.js   boss de l'épisode 6 : deux corps, attaques de chacun et à deux, couture, exécution, survivant
-server/puits.js     épisode 7 : torche, braseros, lumière et noir, trous, leçons du couloir
+server/puits.js     épisode 7 : torche, braseros, lumière et noir, trous, gouffre, dalles fragiles, cage à feu, leçons du couloir
 server/rampant.js   boss de l'épisode 7 : ses neuf attaques
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
@@ -334,7 +343,7 @@ node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par
 node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés, une capture par attaque de l'Engloutisseuse
 node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiateurs, une capture par attaque du centaure
 node outils/essai-niveau5.mjs         # visite de l'épisode 5 : salle, grimoires, attaques de l'Archiviste, les seize pouvoirs copiés
-node outils/essai-niveau7.mjs         # visite de l'épisode 7 : couloir, lumière et noir, une capture par attaque du Rampant
+node outils/essai-niveau7.mjs         # visite de l'épisode 7 : couloir, lumière et noir, grande salle, une capture par attaque du Rampant
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2

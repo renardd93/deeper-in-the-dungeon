@@ -42,7 +42,7 @@ export const PERSONNAGES = {
   spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
   soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'], rendu: ['id'],
   croche: ['id'], echappe: ['id'], enchaine: ['id'], brisee: ['id'], fosse: ['id'],
-  torche: ['id'], chute: ['id'], mains: ['id'], projete: ['id'], happe: ['id'], renverse: ['id'],
+  torche: ['id'], chute: ['id'], empale: ['id'], mains: ['id'], projete: ['id'], happe: ['id'], renverse: ['id'],
 };
 export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
 // Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
@@ -118,7 +118,7 @@ export const EVENEMENTS = {
   jaillit: (e, S) => S.la('tentacule_jaillit'),
   claque: (e, S) => S.jouer('tentacule_claque', { x: (e.x + e.x2) / 2, y: (e.y + e.y2) / 2 }),
   tranche: (e, S) => S.la('tentacule_tranchee'),
-  entaille: (e, S) => S.la(e.q === 'main' ? 'rampant_touche' : e.q === 'corde' ? 'corde_coup' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'tentacule_touche', { ecart: 0.07 }),
+  entaille: (e, S) => S.la(e.q === 'maillon' ? '' : e.q === 'main' ? 'rampant_touche' : e.q === 'corde' ? 'corde_coup' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'tentacule_touche', { ecart: 0.07 }),
   encre: (e, S) => S.la('pieuvre_crache'),
   tache: (e, S) => S.la('encre_tache'),
   maree: (e, S) => { if (e.st === 'monte') S.jouer('maree_monte'); if (e.st === 'descend') S.jouer('maree_descend'); },
@@ -134,7 +134,7 @@ export const EVENEMENTS = {
   ricoche: (e, S) => S.la('hache_ricoche'),
   signal: (e, S) => S.la('signal'),
   essouffle: (e, S) => S.jouer('foule_acclame', { retard: 0.15 }),
-  colonne: (e, S) => { S.la('colonne_brise'); S.jouer('foule_acclame', { retard: 0.7 }); },
+  colonne: (e, S) => { if (S.lieu === 'rampant') return S.la('colonne_croule'); S.la('colonne_brise'); S.jouer('foule_acclame', { retard: 0.7 }); },
   elance: (e, S) => S.la(S.lieu === 'jumeaux' ? 'jumeaux_ruee' : 'centaure_ruee'),
   derape: (e, S) => S.la('centaure_derape'),
   // Archiviste et grimoires
@@ -191,7 +191,18 @@ export const EVENEMENTS = {
   torche: (e, S) => S.la({ prise: 'torche_prise', posee: 'torche_posee', tombe: 'torche_posee' }[e.q]),
   eteint: (e, S) => S.la('feu_eteint'),
   allume: (e, S) => S.la('feu_prend'),
-  chute: (e, S) => S.la('trou_chute'),
+  chute: (e, S) => S.la(e.q === 'pieux' ? '' : 'vide_chute'),
+  empale: (e, S) => S.la('pieux'),
+  tremble: (e, S) => S.la('dalle_tremble'),
+  effondre: (e, S) => S.la('dalle_effondre'),
+  decroche: (e, S) => S.la('chaine_rompt'),
+  cage: (e, S) => S.la('cage_tombe'),
+  ecrase: (e, S) => S.la('rampant_ecrase'),
+  glisse: (e, S) => S.la('rampant_glisse'),
+  hisse: (e, S) => S.la('rampant_grimpe'),
+  precipite: (e, S) => S.la('rampant_precipite'),
+  abime: (e, S) => S.la('rampant_abime'),
+  remonte: (e, S) => S.la('rampant_grimpe', { vol: 0.8, vitesse: 0.9 }),
   mains: (e, S) => S.la('mains_saisissent'),
   rampe: (e, S) => S.la('rejeton_reveil'),
   grille: (e, S) => S.la('grille_leve'),
@@ -407,7 +418,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
       else if (b.st !== 'monte' && b.st !== 'entree') marcher('boss', b, 24, () => jouer('matriarche_pattes', o));
     }
     if (b.k === 'centaure') suivreCentaure(b, o, B, dt);
-    if (b.k === 'rampant' && !(b.z > 0)) marcher('boss', b, b.st === 'envers' ? 52 : 40, () => jouer('rampant_pas', { ...o, ecart: 0.03, vol: b.st === 'envers' || b.st === 'grimpe' ? 1.7 : 1 }));      // dans le noir, ses mains sur la pierre disent seules où il est
+    if (b.k === 'rampant' && !b.z) marcher('boss', b, b.st === 'envers' ? 52 : 40, () => jouer('rampant_pas', { ...o, ecart: 0.03, vol: b.st === 'envers' || b.st === 'grimpe' ? 1.7 : 1 }));      // dans le noir, ses mains sur la pierre disent seules où il est
   }
   /** Jumeaux : chaque frère a ses gestes et ses pas ; à deux, une boucle par phase (le treuil accélère pendant l'exécution). Le compte à rebours bat chaque seconde */
   function suivreJumeaux(b, B, dt) {

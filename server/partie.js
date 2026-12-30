@@ -11,7 +11,7 @@
 // Niveau 6 : les jumeaux du bourreau dans jumeaux.js, les pièges de leur salle dans pieges.js. Un boss peut avoir plusieurs corps : tout ce qui le frappe passe par corps() et entamer().
 // Niveau 7 : la torche, les braseros, le noir et le couloir d'apprentissage dans puits.js, boss (le Rampant) dans rampant.js.
 
-import { cl, hyp, distanceLibre, areneDe, borner, horsMurs, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
+import { cl, hyp, distanceLibre, areneDe, borner, horsMurs, collision, surSol, longer, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
 import { creerMatriarche, stepMatriarche, stepOeufs, stepJets, stepNappes, ouvrirCocon, frapperCocon, seDebattre } from './matriarche.js';
 import { debutMaree, stepMaree, stepNoye, stepPrises, seDegager, lacher, etreinte } from './crypte.js';
@@ -23,7 +23,7 @@ import { stepSorts, rendre } from './copies.js';
 import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
 import { stepPieges, piegesVus, annoncesPieges } from './pieges.js';
 import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
-import { debutPuits, stepPuits, manierTorche, lacherTorche, couperGeste, ombre, tapi, puitsVu, joueurVu } from './puits.js';
+import { debutPuits, stepPuits, manierTorche, lacherTorche, couperGeste, ombre, tapi, puitsVu, joueurVu, annoncesPuits, lienCage } from './puits.js';
 import { creerRampant, stepRampant, partRampant, ressentir, annoncesRampant, rampantVu, lienMain, toutLacher } from './rampant.js';
 import { penserBots } from './bots.js';
 
@@ -294,6 +294,13 @@ export class Partie {
     this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
   }
 
+  // Mort sur le coup : personne ne peut le relever
+  perir(j) {
+    this.tomber(j); this.ev.pop();
+    j.etat = 'mort'; j.saigne = 0;
+    this.ev.push({ k: 'pdie', id: j.id, x: r1(j.x), y: r1(j.y), v: 1 });
+  }
+
   // Dégâts continus (poison, étreinte) : pas de recul ni d'invincibilité, seuls la roulade et le cocon protègent
   drainer(j, d, poison = true) {
     if (j.etat !== 'ok' || this.esquive(j) || j.cocon) return;
@@ -335,7 +342,7 @@ export class Partie {
   corps() {
     const b = this.boss;
     if (!b || b.dead > 0) return [];
-    return b.freres ? b.freres.filter(f => f.z < 30 && !f.genoux && !f.mort).map(f => [f, 'b' + f.frere]) : b.z < 30 ? [[b, 'b']] : [];
+    return b.freres ? b.freres.filter(f => f.z < 30 && !f.genoux && !f.mort).map(f => [f, 'b' + f.frere]) : b.z < 30 && b.z > -12 ? [[b, 'b']] : [];      // sous le pont, on ne l'atteint plus
   }
 
   estBoss(c) { const b = this.boss; return !!b && (c === b || !!b.freres && b.freres.includes(c)); }
@@ -436,7 +443,7 @@ export class Partie {
   /** Ce qu'un coup peut trancher : corde du centaure, fil et chaînes des jumeaux. { x, y, r (point le plus proche du coup), cle, q (matière), couper(d) } */
   liens(x, y, de) {
     const co = pointCorde(this, x, y, de);
-    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : [...liensJumeaux(this, x, y), ...lienMain(this)];
+    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : [...liensJumeaux(this, x, y), ...lienMain(this), ...lienCage(this)];
   }
 
   // Zone au sol sur les tentacules de la pieuvre, et sur ce qui se tranche. @returns vrai si le boss en est mort
@@ -1160,8 +1167,8 @@ export class Partie {
       if (s.tir) { stepGrimoire(this, m, s, pas, mult, defi); continue; }
       const p = defi || this.proieDe(m) || this.plusProche(m.x, m.y);
       if (!p) continue;
-      const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1;
-      m.face = Math.atan2(dy, dx);
+      const dx = p.x - m.x, dy = p.y - m.y, d = hyp(dx, dy) || 1, cap = longer(this.arene, m, p, m.r + 6);      // niveau 7 : il contourne le gouffre
+      m.face = Math.atan2(cap.y - m.y, cap.x - m.x);
       const v = s.vitesse * (m.hargne || 1) * (m.rue || 1) * (m.lent > 0 ? 0.45 : 1);
       // Les araignées courent en zigzag tant qu'elles sont loin (plus dures à viser)
       if (s.zigzag && d > 70) m.face += Math.sin(this.temps * 5 + m.ph) * s.zigzag;
@@ -1181,6 +1188,7 @@ export class Partie {
       if (e < ecart && e > 0) { m.x += ex / e * (ecart - e) * 0.5; m.y += ey / e * (ecart - e) * 0.5; }
     }
     collision(m, this.arene);
+    if (this.arene.gouffre) { const q = surSol(m.x, m.y, this.arene, m.r * 0.5); m.x = q.x; m.y = q.y; }
   }
 
   // Vitesse à laquelle le temps passe pour un ennemi : réduite après une parade parfaite
@@ -1328,7 +1336,7 @@ export class Partie {
       ea: this.eau ? { n: Math.round(this.eau.n * 1000) / 1000, k: this.confEpisode().maree.ralenti, st: this.eau.st } : undefined,
       te: this.tentacules.length ? tentaculesVues(this) : undefined, en: this.encres.length ? encresVues(this) : undefined,
       // Niveaux 4 et 5 : projectiles en vol (tr), zones annoncées au sol par les gladiateurs et le boss (an), nuage de sable (nu)
-      ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this), ...annoncesJumeaux(this), ...annoncesPieges(this), ...annoncesRampant(this)]),
+      ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this), ...annoncesJumeaux(this), ...annoncesPieges(this), ...annoncesRampant(this), ...annoncesPuits(this)]),
       pg: piegesVus(this),      // niveau 6 : pièges de la salle
       pu: puitsVu(this),      // niveau 7 : torche et braseros
     };

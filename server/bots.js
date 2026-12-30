@@ -13,14 +13,14 @@
 //
 // Pour un nouveau danger : l'ajouter dans dangers(). Pour un nouveau pouvoir : une entrée dans POUVOIRS (sinon les bots ne s'en servent pas).
 
-import { cl, hyp, borner, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, RAYONNAGE } from '../shared/arene.js';
+import { cl, hyp, borner, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, longer, RAYONNAGE } from '../shared/arene.js';
 import { touchable, pointProche } from './pieuvre.js';
 import { passeBouclier, gardeDevant } from './gladiateurs.js';
 import { pointCorde } from './centaure.js';
 import { annoncer } from './copies.js';
 import { futurs, reste } from './archiviste.js';
 import { flanc } from './jumeaux.js';
-import { eclaire, aPortee } from './puits.js';
+import { eclaire, aPortee, solSur, sousPied } from './puits.js';
 import { secteurRevers } from './rampant.js';
 
 const TOUR = Math.PI * 2;
@@ -121,7 +121,7 @@ function dangers(P) {
   for (const a of P.joueurs.values()) if (a.tourb && a.etat === 'ok') zone('v' + a.id, 0, a.tourb.t, 12, cercle(a.x, a.y, a.tourb.p.rayon), { su: true, sauf: a.id });
   for (const a of P.fleches) if (!a.soin) tir('f' + a.id, a, a.r + (a.boum ? 20 : 0), a.boum ? 16 : a.dmg * P.regles.tirAmi, a.life, { sauf: a.own });
   for (const z of P.zones) if (z.k !== 's') zone('p' + z.id, z.delai, z.delai + (z.tm || 0), z.boum ? 22 : 10, cercle(z.x, z.y, z.r), { sauf: z.boum && z.own });
-  if (P.puits && P.arene.etape < 3) for (const [i, z] of P.arene.trous.entries()) zone('trou' + i, 0, HORIZON, 14, cercle(z.x, z.y, z.r - 10), { su: true });
+  if (P.puits) vides(P, zone);
   if (!b) return l;
 
   const g = M[b.k], contact = () => zone('bc', 0, 0.8, g.degatsContact * b.mult, cercle(b.x, b.y, b.r + 6, b.suivi), { su: true });
@@ -197,6 +197,15 @@ function dangers(P) {
   }
   return l;
 }
+// Niveau 7 : les pieux blessent, le gouffre et les dalles effondrées tuent ; une dalle qui tremble va céder ; la cage à feu s'abat
+function vides(P, zone) {
+  const ar = P.arene, q = P.puits, G = ar.gouffre, g = P.d.episodes.monstres.rampant.puits, c = q.cage;
+  for (const [i, z] of ar.trous.entries()) zone('trou' + i, 0, HORIZON, 24, cercle(z.x, z.y, z.r - 10), { su: true });
+  if (ar.etape < 2) return;
+  zone('vide', 0, HORIZON, 95, (x, y) => { const dx = Math.abs(x - G.x), dy = Math.abs(y - G.y), d = hyp(dx, dy); return Math.min(G.r - d, dx - G.pont, dy - G.pont, d - G.coeur) + 9; }, { su: true });
+  for (const [i, o] of q.dalles.entries()) { const z = o.z, use = o.use / g.dalles.tient; zone('dalle' + i, 0, HORIZON, o.chute ? 95 : use > 0.25 ? 70 : 10, (x, y) => { const c = Math.cos(z.a), s = Math.sin(z.a), dx = x - z.x, dy = y - z.y; return z.l + 8 - Math.max(Math.abs(dx * c + dy * s), Math.abs(dy * c - dx * s)); }, { su: true }); }
+  if (c.st === 1) zone('cage', c.t, c.t, g.cage.degats, cercle(ar.cage.x, ar.cage.y, ar.cage.r));
+}
 // Niveau 6 : trappes et rigoles en feu
 function pieges(P, zone, g, b) {
   const { trappes, rigoles: f } = P.pieges, ar = P.arene, carre = z => (x, y) => z.l + 5 - Math.max(Math.abs(x - z.x), Math.abs(y - z.y));
@@ -229,10 +238,9 @@ function percus(P, j, ia, l) {
 // Pour marcher, une fosse est un obstacle comme une colonne ; un trou du puits aussi
 const sols = new Map();
 function solDe(ar) {
-  if (ar.trous && ar.etape < 3) {
-    const cle = ar.id + ar.etape;
-    if (!sols.has(cle)) sols.set(cle, { ...ar, piliers: [...ar.piliers, ...ar.trous.map(z => ({ ...z, r: z.r - 4 }))] });
-    return sols.get(cle);
+  if (ar.trous) {      // le gouffre, lui, se longe (longer) : on y passe par les ponts
+    if (!sols.has(ar)) sols.set(ar, { ...ar, piliers: [...ar.piliers, ...ar.trous.map(z => ({ ...z, r: z.r - 4 }))] });
+    return sols.get(ar);
   }
   if (!ar.fosses) return ar;
   if (!sols.has(ar.id)) sols.set(ar.id, { ...ar, piliers: [...ar.piliers, ...ar.fosses] });
@@ -290,6 +298,7 @@ function risque(d, en, marge, des = 0) {
 
 // Point de passage pour contourner la première colonne ou fosse qui barre la route vers (x, y)
 function contourner(P, j, x, y) {
+  if (P.arene.etape > 1) ({ x, y } = longer(P.arene, j, { x, y }, 30));
   const dx = x - j.x, dy = y - j.y, l = hyp(dx, dy) || 1, c = dx / l, s = dy / l;
   let q = null, f0 = 1e9;
   for (const o of solDe(P.arene).piliers) {
@@ -402,7 +411,7 @@ function choisirCible(P, j, ia) {
     if (o) ajouter('u' + a.id, o, bonus, { urgent: true });
   }
   // Jumeaux : la chaîne du billot, le fil de leur couture
-  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
+  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle === 'cage') { if (ia.chaine) ajouter(o.cle, o, -600, { urgent: true, lien: true }); } else if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
   // Illusions de l'Archiviste : le temps de repérer l'ombre du vrai, il s'en prend au plus proche. Ensuite, au corps à corps, il préfère
   // le vrai à une illusion qui lui éclaterait dessus ; de loin, il efface celles qui sont à sa portée, l'encre ne l'atteint pas
   const mirage = P.boss?.mirages && P.mobs.some(m => m.illusion);
@@ -572,18 +581,41 @@ function cheminer(P, j, but, max) {
   const l = dist(j, vise);
   return l < 1 ? [0, 0] : [(vise.x - j.x) / l, (vise.y - j.y) / l];
 }
+const AIRES = [{ x: 480, y: 330 }, { x: 485, y: -345 }, { x: 800, y: -20, cage: true }, { x: 480, y: -25, pont: true }];
+const CLOUE = new Set(['couvre', 'sonne', 'etourdi', 'vide', 'serre']);
+/** Le Rampant est occupé sous la cage à feu, assez longtemps pour casser la chaîne : le bot le mieux placé s'en charge */
+function attribuerChaine(P) {
+  const b = P.boss, q = P.puits, g = P.d.episodes.monstres.rampant.puits.cage, bots = P.joueursActifs().filter(j => j.bot);
+  for (const j of bots) j.ia.chaine = false;
+  if (!q || q.cage.st !== 0 || b?.k !== 'rampant' || b.dead > 0 || !CLOUE.has(b.st) || dist(b, P.arene.cage) > P.arene.cage.r) return;
+  const temps = j => Math.max(0, dist(j, P.arene.chaine) - (auCorps(P, j) ? j.st.portee : 340)) / j.st.vitesse + (auCorps(P, j) ? 0.3 : 0.7);
+  const j = bots.filter(j => !j.prise && !j.ia.blesse && q.t.par !== j.id).sort((a, c) => temps(a) - temps(c))[0];
+  if (j && temps(j) + g.chute < b.tm) j.ia.chaine = true;
+}
 /** Où il va avec la torche (ou vers elle), et s'il la pose là. @returns { x, y, max, pose } */
 function menerTorche(P, j) {
   const q = P.puits, { t } = q, ar = P.arene, b = P.boss, br = ar.braseros;
   if (t.par !== j.id) return { x: t.x, y: t.y, max: 24 };
-  if (j.ia.torche === 'rallumer') { const l = br.filter((z, i) => i > 1 && q.br[i].feu > 0).sort((a, c) => dist(a, j) - dist(c, j)); return l.length ? { x: l[0].x, y: l[0].y, max: 38 } : { x: ar.centre.x, y: ar.centre.y, max: 60 }; }
-  if (j.ia.torche === 'sauver') { const a = vers({ x: b.tx, y: b.ty }, j), c = borner(j.x + Math.cos(a) * 130, j.y + Math.sin(a) * 130, ar, 40); return { x: c.x, y: c.y, max: 10 }; }
+  if (j.ia.torche === 'rallumer') { const l = br.filter((z, i) => i > 1 && q.br[i].feu > 0).sort((a, c) => dist(a, j) - dist(c, j)); const z = l[0] || br.slice(2).sort((a, c) => dist(c, b || j) - dist(a, b || j))[0]; return { x: z.x, y: z.y, max: l[0] ? 38 : 60 }; }
+  if (j.ia.torche === 'sauver') { const a = vers({ x: b.tx, y: b.ty }, j), p = borner(j.x + Math.cos(a) * 130, j.y + Math.sin(a) * 130, ar, 40), c = solSur(P, p.x, p.y, 20); return { x: c.x, y: c.y, max: 10 }; }
   if (j.ia.torche === 'suivre') return { x: b.x, y: b.y, max: 90 };
-  if (j.ia.torche === 'poser') return { x: ar.centre.x, y: ar.centre.y, max: 120, pose: true };
+  // Il la plante dans un endroit dégagé, de préférence sous la cage à feu tant qu'elle pend, ou au croisement des ponts, pour y attirer le Rampant
+  if (j.ia.torche === 'poser') { const note = z => dist(z, j) - (z.cage && q.cage.st === 0 ? 260 : z.pont ? (b.vertige > 0 ? -900 : 200) : 0), z = AIRES.slice().sort((a, c) => note(a) - note(c))[0]; return { x: z.x, y: z.y, max: z.pont ? 24 : 45, pose: true }; }
   if (ar.etape === 0 && P.mobs.some(m => !m.tapi)) return { x: j.x, y: j.y, max: 10, pose: true };      // le rejeton arrive : il pose la torche tout de suite
   if (ar.etape === 0) return { x: ar.tapi.x, y: ar.tapi.y + 78, max: 14, pose: true };
   if (ar.etape === 1) { const i = q.br[0].feu > 0 ? 1 : 0; return { x: br[i].x, y: br[i].y, max: 34 }; }
   return { x: 480, y: 430, max: 20, pose: true };
+}
+
+/** Au bord d'un trou ou du gouffre, il regarde où il met les pieds : il dévie, renonce à une roulade qui finirait dans le vide, ou s'arrête */
+function garderPied(P, j, e) {
+  const l = hyp(e.mx, e.my), a = Math.atan2(e.my, e.mx), s = j.st, sens = j.ia.sens, sol = (k, d) => !sousPied(P, j.x + Math.cos(k) * d, j.y + Math.sin(k) * d, -5);
+  if (!l) return;
+  if (e.roll && !s.teleport && !j.prise) { const d = s.rouladeDuree * s.rouladeVitesse; if (![d - 12, d, d + 14].every(d => sol(a, d))) e.roll = false; }
+  if (e.roll) return;
+  const k = [0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, Math.PI].map(k => a + k * sens).find(k => sol(k, 11) && sol(k, 22));
+  if (k === undefined) { const q = solSur(P, j.x, j.y, 14), d = dist(j, q); e.mx = d > 1 ? (q.x - j.x) / d : 0; e.my = d > 1 ? (q.y - j.y) / d : 0; }
+  else if (k !== a) { e.mx = Math.cos(k); e.my = Math.sin(k); }
 }
 
 function jouer(P, j, l, dt) {
@@ -619,6 +651,7 @@ function jouer(P, j, l, dt) {
   else if (P.puits && P.arene.etape < 3 && !but.cible) [ia.dx, ia.dy] = cheminer(P, j, but, but.max);
   else e.roll = seDeplacer(P, j, ia, vus, but);
   e.mx = ia.dx; e.my = ia.dy;
+  if (P.puits) garderPied(P, j, e);
   if (P.puits) {      // la touche qui ramasse la torche sert aussi à relever : il ne la maintient que pour un blessé
     e.rel = !!ia.blesse || !!ia.torche && P.tick % 2 === 0 && aPortee(P, j);
     if (P.puits.t.par === j.id) { ia.gene = false; e.aim = P.boss ? vers(j, P.boss) : vers(j, but); e.fire = !!mene?.pose && dist(j, mene) < mene.max + 14 && !j.clic; e.use = consommable(P, j); return e; }
@@ -668,7 +701,7 @@ export function penserBots(P, dt) {
   for (const o of P.boss ? [...P.mobs, P.boss, ...(P.boss.freres || [])] : P.mobs) suivre(o, dt);
   for (const j of bots) j.ia ||= nouvelleIa(P);
   attribuerReleves(P);
-  attribuerTorche(P);
+  attribuerTorche(P); attribuerChaine(P);
   const l = dangers(P);
   for (const j of bots) if (j.etat === 'ok') P.entree(j.id, jouer(P, j, l, dt));
 }

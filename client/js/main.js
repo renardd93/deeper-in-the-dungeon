@@ -419,7 +419,7 @@ function etatAffiche(rt) {
   const o = (s1.o || []).map(vol(o0)), n = (s1.n || []).map(vol(n0));
   let b = s1.b;
   // En quittant le plafond, la Matriarche change de place d'un coup, comme l'Archiviste qui réapparaît : on n'interpole pas ce passage
-  if (b && s0.b && s0.b.st !== 'plafond' && s0.b.st !== 'absent') b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
+  if (b && s0.b && !['plafond', 'absent', 'abime'].includes(s0.b.st)) b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
   // Niveau 3 : niveau de l'eau, tentacules et boules d'encre
   const te0 = parId(s0.te || []), en0 = parId(s0.en || []);
   const te = (s1.te || []).map(b => { const a = te0.get(b.id); return a && a.st === b.st ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), t: lerp(a.t, b.t, k) } : b; });
@@ -514,11 +514,12 @@ function aidePuits(s, me, autres) {
   if (b?.ve !== undefined) return 'Il a avalé la torche ! Frappe son ventre qui luit pour qu\'il la rende.';
   if (b?.st === 'guette') return porte ? 'Il va se jeter sur la torche ! Cours, ou roule au dernier moment.' : par ? 'Il va se jeter sur la torche !' : `Il va se jeter sur la torche ! ${F} pour l'emporter.`;
   if (b?.st === 'inspire') return porte ? 'Il va souffler la flamme ! Sors de devant lui, ou roule.' : 'Il va souffler ! Écarte-toi, et éloigne la torche.';
+  if (b?.pr) return `Il se retient au bord du pont ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ses mains pour qu'il tombe.`;
   if (b?.nu) return 'Il s\'est assommé, le ventre à découvert ! C\'est le moment de frapper.';
   if (b?.st === 'tend') return par ? '' : `Il va étouffer la flamme sous sa main ! ${F} pour emporter la torche.`;
   if (b?.st === 'plafond' && s.an?.some(z => z.id === 'b')) return 'De la poussière tombe… Écarte-toi de la lumière !';
   if (b?.st === 'dresse' || s.an?.some(z => z.id === 'onde')) return 'Roule quand l\'onde arrive sur toi !';
-  if (b?.st === 'retourne') return 'Il va traverser la salle ! Attire-le contre un mur pour l\'assommer.';
+  if (b?.st === 'retourne') return 'Il va traverser la salle ! Attire-le contre un mur ou une colonne pour l\'assommer.';
   if (b?.st === 'vide' || b?.st === 'sonne') return 'Il est sonné ! C\'est le moment de frapper.';
   if (feu === 0) return par ? `La torche est éteinte ! Protège ${nomDe(par)} jusqu'à un brasero.` : 'La torche est éteinte ! Trouve sa braise, et rallume-la à un brasero.';
   if (porte && s.ph === 'boss') return autres.some(j => j.e === 'ok') ? 'Tu éclaires le combat. Clic gauche : poser la torche.' : 'Clic gauche : poser la torche devant toi, pour pouvoir attaquer.';

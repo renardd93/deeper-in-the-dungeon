@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
 import { Partie } from '../server/partie.js';
-import { eclaire, dansTrou } from '../server/puits.js';
-import { ARENES, DT, collision, hyp } from '../shared/arene.js';
+import { eclaire, dansTrou, sousPied } from '../server/puits.js';
+import { ARENES, DALLE, DT, collision, dallesDe, hyp, longer, surGouffre, surPont } from '../shared/arene.js';
 
 const d = chargerDonnees(), AR = ARENES.puits, EP = d.episodes.episodes.find(e => e.arene === 'puits');
 const G = d.episodes.monstres.rampant, L = G.puits, PERSOS = Object.keys(d.personnages), S = -Math.PI / 2;
@@ -53,7 +53,7 @@ test('puits : on va des départs à la porte sans tomber ni rester coincé, et l
   const E = [...AR.etapes.keys()].map(i => ({ ...AR, etape: i, ...AR.etapes[i] }));
   const parcours = (ar, r, depart) => {
     const vus = new Set(), file = [depart], cle = (x, y) => x + ',' + y;
-    const libre = (x, y) => { const p = { x, y, r }; collision(p, ar); return hyp(p.x - x, p.y - y) < 0.01 && !dansTrou(ar, x, y, 0); };
+    const libre = (x, y) => { const p = { x, y, r }; collision(p, ar); return hyp(p.x - x, p.y - y) < 0.01 && !dansTrou(ar, x, y, 0) && !(ar.etape > 1 && surGouffre(ar, x, y)); };
     while (file.length) { const [x, y] = file.pop(); if (vus.has(cle(x, y)) || !libre(x, y)) continue; vus.add(cle(x, y)); file.push([x + 10, y], [x - 10, y], [x, y + 10], [x, y - 10]); }
     return q => [...vus].some(c => { const [x, y] = c.split(',').map(Number); return hyp(x - q.x, y - q.y) < 18; });
   };
@@ -119,12 +119,44 @@ test('couloir : on n\'attend pas un retardataire pour toujours, et la torche sui
   assert.ok(k.y < 600 && t.y < 600);
 });
 
-test('trous : on y perd de la vie et l\'on revient au bord ; une roulade passe par-dessus', () => {
-  const { P, j } = couloir(), z = AR.trous[0], bord = z.x + z.r + 14;
-  Object.assign(j, { x: bord, y: z.y }); agir(P, 2); const hp = j.hp; agir(P, 25, { mx: -1 });
-  assert.ok(evs(P, 'chute').length >= 1); assert.ok(j.hp < hp); assert.ok(!dansTrou(P.arene, j.x, j.y));
+test('trous : les pieux blessent, puis on remonte au bord ; une roulade passe par-dessus', () => {
+  const { P, j, t } = couloir(), z = AR.trous[0], bord = z.x + z.r + 14; prendre(P, j);
+  Object.assign(j, { x: bord, y: z.y }); agir(P, 2); const hp = j.hp; jusqua(P, () => evs(P, 'chute').length, { mx: -1 }, 25);
+  assert.equal(evs(P, 'chute')[0].q, 'pieux'); jusqua(P, () => evs(P, 'empale').length, { mx: -1 }, 15); assert.ok(j.hp < hp && j.hp > hp - L.trous.degats * 1.5); assert.ok(P.instantane().j.find(o => o.id === 'j0').px > 0);
+  const x = j.x; agir(P, 5, { mx: 1, fire: true }); assert.equal(j.x, x, 'au fond, il ne peut rien faire'); assert.equal(t.par, 'j0', 'il garde la torche');
+  jusqua(P, () => !j.tombe, {}, secondes(L.trous.duree)); assert.ok(!dansTrou(P.arene, j.x, j.y) && hyp(j.x - bord, j.y - z.y) < 30, 'remonté là où il se tenait'); assert.equal(evs(P, 'chute').length, 1);
+  // Trop blessé, il y reste à terre, et on peut le relever
+  j.hp = 5; j.inv = 0; Object.assign(j, { x: z.x, y: z.y }); jusqua(P, () => j.etat === 'aterre', {}, 30);
   const R = couloir({ perso: 'barbare' }); Object.assign(R.j, { x: 480, y: AR.trous[2].y + AR.trous[2].r + 13 }); agir(R.P, 2);
   R.j.roll = 0; agir(R.P, 1, { roll: true, my: -1 }); while (R.j.roll > 0) { agir(R.P, 1, { my: -1 }); assert.equal(evs(R.P, 'chute').length, 0); }
+});
+
+test('gouffre : y tomber tue sur le coup, sans relève possible ; la torche reste au bord', () => {
+  const { P, j, k, t } = combat({ n: 2, x: 480, y: AR.gouffre.y + AR.gouffre.r + 20 }); prendre(P, j); Object.assign(j, { x: 400, y: 160 }); P.ev.length = 0;
+  jusqua(P, () => j.etat !== 'ok', { my: -1 }, 60); assert.equal(j.etat, 'mort'); assert.equal(evs(P, 'chute')[0].q, 'gouffre'); assert.equal(evs(P, 'pdie').length, 1); assert.equal(evs(P, 'pdown').length, 0);
+  assert.equal(t.par, null); assert.ok(t.feu && !sousPied(P, t.x, t.y, 0)); assert.equal(k.etat, 'ok');
+  // Les ponts et la plate-forme du milieu portent, d'un bord à l'autre
+  const B = combat({ x: 480, y: AR.gouffre.y + AR.gouffre.r + 10, by: 500, bx: 900 }); Object.assign(B.j, { x: 480, y: 170 }); agir(B.P, 110, { my: -1 }); assert.equal(B.j.etat, 'ok'); assert.ok(B.j.y < AR.gouffre.y - AR.gouffre.r, String(B.j.y));
+});
+
+test('marcher autour du gouffre : jamais au-dessus du vide, et on arrive', () => {
+  const al = hasard(3), au = () => { for (;;) { const a = al() * 6.283, d = al() * 560, q = { x: AR.centre.x + Math.cos(a) * d, y: AR.centre.y + Math.sin(a) * d }; if (!surGouffre(AR, q.x, q.y, -14)) return q; } };
+  for (let n = 0; n < 400; n++) {
+    const p = au(), q = au(); let k = 0;
+    for (; k < 400 && hyp(p.x - q.x, p.y - q.y) > 8; k++) { const o = longer(AR, p, q), d = hyp(o.x - p.x, o.y - p.y) || 1, v = Math.min(7, d); p.x += (o.x - p.x) / d * v; p.y += (o.y - p.y) / d * v; assert.ok(!surGouffre(AR, p.x, p.y), JSON.stringify([p, q])); }
+    assert.ok(k < 400, JSON.stringify(q));
+  }
+});
+
+test('dalles fragiles : d\'autres endroits à chaque partie ; elles tremblent, cèdent, et tuent', () => {
+  const [A, B] = [dallesDe(11), dallesDe(12)]; assert.equal(A.length, DALLE.nombre); assert.notDeepEqual(A, B); assert.deepEqual(dallesDe(11), A);
+  const o = combat({ alea: hasard(5) }), { P, j, t } = o, z = P.puits.dalles[0].z, autre = combat({ alea: hasard(6) }).P.puits; assert.notEqual(autre.tirage, P.puits.tirage);
+  assert.deepEqual(dallesDe(P.instantane().pu.d[0]), P.puits.dalles.map(o => o.z), 'le navigateur retrouve les mêmes');
+  Object.assign(t, { x: z.x, y: z.y }); Object.assign(j, { x: z.x, y: z.y }); P.ev.length = 0; agir(P, 5); assert.equal(evs(P, 'tremble').length, 1); assert.equal(j.etat, 'ok'); assert.ok(+P.instantane().pu.d[1][0] > 0);
+  Object.assign(j, { x: z.x + 60, y: z.y }); agir(P, secondes(L.dalles.tient)); assert.equal(P.puits.dalles[0].use, 0, 'elle se remet'); Object.assign(j, { x: z.x, y: z.y });
+  jusqua(P, () => P.puits.dalles[0].chute, {}, secondes(L.dalles.tient)); agir(P, 2); assert.equal(j.etat, 'mort'); assert.equal(evs(P, 'chute')[0].q, 'dalle'); assert.ok(!sousPied(P, t.x, t.y, 0), 'la torche roule au bord'); assert.equal(P.instantane().pu.d[1][0], '9');
+  // Le Rampant qui s'abat dessus la casse d'un coup
+  const C = combat({ alea: hasard(5) }), q = C.P.puits.dalles[1].z; Object.assign(C.t, { x: q.x, y: q.y }); Object.assign(C.b, { x: q.x, y: q.y, z: 50 }); seul(C.b, 'chute', 0.02, { tx: q.x, ty: q.y }); agir(C.P, 2); assert.ok(C.P.puits.dalles[1].chute);
 });
 
 test('après un échec dans la salle, on repart devant la porte ouverte, sans refaire les leçons', () => {
@@ -149,6 +181,11 @@ test('mains : elles saisissent celui qui reste trop longtemps dans le noir, jama
   Object.assign(k, { x: 480, y: 420 }); const hp = j.hp;
   agir(P, secondes(L.mains.delai) - 6); assert.equal(evs(P, 'mains').length, 0);
   agir(P, 10); assert.equal(evs(P, 'mains').length, 1); assert.equal(evs(P, 'mains')[0].id, 'j0'); assert.ok(j.hp < hp && j.imm > 0); assert.equal(k.hp, k.st.pvMax);
+});
+
+test('ponts : même dans le noir, les mains n\'y atteignent personne', () => {
+  const { P, j, k } = combat({ n: 2, bx: 900, by: 60, x: AR.gouffre.x, y: AR.gouffre.y }); Object.assign(P.puits.t, { x: 480, y: 580 }); Object.assign(k, { x: 200, y: 60 });
+  assert.ok(!eclaire(P, j.x, j.y)); agir(P, secondes(L.mains.delai + 2)); assert.ok(evs(P, 'mains').length > 0 && evs(P, 'mains').every(e => e.id === 'j1')); assert.equal(j.hp, j.st.pvMax);
 });
 
 test('braseros : ils s\'éteignent avec le temps, sauf le dernier, et rallument la torche', () => {
@@ -178,6 +215,36 @@ test('souffle : il repousse les joueurs et éteint la torche ; tenue pendant une
   const R = combat({ perso: 'barbare', y: 400, by: 280 }); prendre(R.P, R.j); Object.assign(R.j, { x: 480, y: 420 }); R.t.souffle = L.tient * 0.8; seul(R.b, 'souffle', G.souffle.duree); agir(R.P, 3, { roll: true, mx: 1 }); assert.ok(R.t.feu); assert.equal(R.t.souffle, 0);
 });
 
+test('colonnes : elles abritent la torche du souffle, et s\'écroulent si le Rampant s\'y jette', () => {
+  const c = AR.colonnes[1], a = Math.atan2(c.y - AR.centre.y, c.x - AR.centre.x), en = l => ({ x: c.x + Math.cos(a) * l, y: c.y + Math.sin(a) * l });
+  const souffle = brisees => { const o = combat(); o.P.brisees = brisees; Object.assign(o.t, en(60)); Object.assign(o.j, { x: 800, y: 300 }); Object.assign(o.b, en(-90), { face: a }); seul(o.b, 'souffle', G.souffle.duree); agir(o.P, secondes(G.souffle.duree)); return o.t.feu; };
+  assert.ok(souffle(3), 'à l\'abri'); assert.ok(!souffle(3 + (4 << 1)), 'la colonne est tombée');
+  const { P, b, j, t } = combat(); Object.assign(t, { x: 800, y: 300 }); Object.assign(j, { x: 800, y: 320 }); b.furie = 1; b.gobeCd = 99; Object.assign(b, en(-110), { face: a }); seul(b, 'envers', 3, { reste: 400, touches: new Set() });
+  jusqua(P, () => b.st !== 'envers'); assert.equal(b.st, 'etourdi'); assert.ok(b.tm > G.envers.sonne, 'sonné plus longtemps que contre un mur'); assert.equal(evs(P, 'colonne')[0].i, 1); assert.equal(P.arene.colonnes.length, AR.colonnes.length - 1); assert.equal(P.arene.etape, 3);
+});
+
+test('cage à feu : un seul coup sur la chaîne la fait tomber sur le Rampant, et elle éclaire', () => {
+  for (const perso of PERSOS) {
+    const { P, b, j, k, t } = combat({ perso, n: 2, bx: AR.cage.x, by: AR.cage.y }), z = AR.chaine; Object.assign(k, { x: AR.cage.x + 40, y: AR.cage.y }); P.puits.noir = -1e9; t.feu = false; k.inv = 0;
+    Object.assign(j, { x: z.x - 40, y: z.y }); P.ev.length = 0; jusqua(P, () => P.puits.cage.st === 1, { fire: true, aim: 0 }, 45); assert.equal(evs(P, 'decroche').length, 1); assert.equal(P.instantane().an.find(o => o.id === 'cage').l, AR.cage.r, 'on voit où elle tombe');
+    const hp = b.hp; assert.equal(b.hp, b.max); jusqua(P, () => P.puits.cage.st === 2, {}, secondes(L.cage.chute)); assert.ok(b.hp < hp - b.max * L.cage.part * 0.9, perso); assert.equal(b.st, 'sonne'); assert.ok(k.hp < k.st.pvMax, 'ceux qui sont dessous aussi');
+    assert.ok(eclaire(P, AR.cage.x - L.cage.lumiere * 0.8, AR.cage.y)); assert.equal(P.liens(0, 0, 'j0').length, 0, 'une seule fois'); figer(b); agir(P, secondes(L.cage.duree)); assert.ok(!eclaire(P, AR.cage.x, AR.cage.y));
+  }
+});
+
+test('assommé sur un pont, il se retient par les mains : on les frappe, il tombe et remonte très blessé', () => {
+  for (const perso of PERSOS) {
+    const c = AR.gouffre, { P, b, j, t } = combat({ perso, bx: c.x, by: c.y + 95, x: c.x, y: c.y + 20 }); Object.assign(t, { x: c.x, y: c.y }); j.inv = 1e9;
+    seul(b, 'bond', 0.02, { sx: b.x, sy: b.y, tx: c.x, ty: c.y + 100 }); t.x = c.x; t.y = c.y - 150; agir(P, 2); assert.equal(b.st, 'pend'); const m = b.prises; assert.ok(surPont(P.arene, m.x, m.y)); agir(P, 15); assert.ok(b.z < -20); assert.ok(surGouffre(P.arene, b.x, b.y)); assert.equal(P.corps().length, 0);
+    assert.ok(P.instantane().b.pr[2] > 0.5); const hp = b.hp; Object.assign(j, { x: c.x, y: m.y });
+    jusqua(P, () => b.st !== 'pend', { fire: true, aim: Math.atan2(m.y - j.y, m.x - j.x) }, secondes(G.pend.duree)); assert.equal(b.st, 'tombe', perso); assert.equal(evs(P, 'precipite').length, 1);
+    jusqua(P, () => b.st === 'abime'); assert.ok(Math.abs(hp - b.hp - b.max * G.pend.part) < 1); jusqua(P, () => b.st === 'tourne', {}, 300); assert.equal(b.z, 0); assert.ok(!surPont(P.arene, b.x, b.y)); assert.ok(hyp(b.x - t.x, b.y - t.y) > 150, 'loin de la torche');
+  }
+  // Personne ne le frappe : il se hisse sur le pont, et ne glissera plus avant un moment
+  const c = AR.gouffre, { P, b, j, t } = combat({ x: 200, y: 200 }), sonner = () => { Object.assign(b, { x: c.x, y: c.y }); Object.assign(t, { x: c.x, y: c.y - 150 }); seul(b, 'bond', 0.02, { sx: c.x, sy: c.y, tx: c.x, ty: c.y }); agir(P, 2); };
+  sonner(); assert.equal(b.st, 'pend'); const hp = b.hp; b.tm = 0.02; agir(P, 2); assert.equal(b.st, 'hisse'); jusqua(P, () => b.st === 'tourne'); assert.ok(!surGouffre(P.arene, b.x, b.y) && b.z === 0 && b.hp === hp); sonner(); assert.equal(b.st, 'sonne');
+});
+
 test('phase 2 : il avale la torche, son ventre éclaire, et le frapper la lui fait rendre', () => {
   const { P, b, j, t } = combat(); prendre(P, j); figer(b);
   b.hp = b.max * (G.furie.seuil - 0.01); P.ev.length = 0; agir(P, 1); assert.equal(evs(P, 'furie').length, 1); assert.equal(b.st, 'cri');
@@ -201,7 +268,7 @@ test('Rampant : en deux phases, tous ses états passent, sans valeur invalide ni
   const S7 = AR.salle;
   for (let i = 0; i < 30 * 150; i++) {
     for (const j of P.joueurs.values()) { j.hp = j.st.pvMax; j.etat = 'ok'; }
-    if (i === 1800) b.hp = b.max * 0.5; if (b.ventre && i % 300 === 0) b.ventre.reste = 0; if (!P.puits.t.avale && i % 200 === 0) { P.puits.t.feu = true; if (i % 400 === 0) Object.assign(P.puits.t, { x: 480, y: 300 }); }
+    if (i === 1800) b.hp = b.max * 0.5; if (b.ventre && i % 300 === 0) b.ventre.reste = 0; if (!P.puits.t.avale && i % 200 === 0) { P.puits.t.feu = true; if (i % 400 === 0) Object.assign(P.puits.t, { x: 480, y: i % 800 ? 300 : AR.gouffre.y }); }
     P.step(DT); vus.add(b.st); P.instantane();
     assert.ok(Number.isFinite(b.x + b.y + b.face) && hyp(b.x - S7.x, b.y - S7.y) < S7.a + 1, `${b.x},${b.y}`);
   }

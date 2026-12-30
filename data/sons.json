@@ -61,9 +61,10 @@
       "rampant_souffle": 1.25, "rampant_guette": 0.95, "rampant_avale": 1.2, "rampant_recrache": 1.2, "rampant_manque": 1, "rampant_touche": 0.4,
       "rampant_etouffe": 1.1, "rampant_lache": 0.9, "rampant_grimpe": 0.9, "rampant_poussiere": 1, "rampant_retombe": 1.2, "rampant_dresse": 0.9, "rampant_paumes": 1.2,
       "rampant_contracte": 0.85, "rampant_crache": 1, "rampant_retourne": 0.95, "rampant_percute": 1.15,
+      "chaine_rompt": 1, "cage_tombe": 1.3, "rampant_ecrase": 0.9, "colonne_croule": 1.2, "rampant_glisse": 1, "rampant_precipite": 1.2, "rampant_abime": 1.1,
       "dans_le_noir": 0.3, "rampant_furie": 1.7, "rampant_mort": 1.2, "rejeton_reveil": 1, "rejeton_sort": 0.6, "rejeton_frappe": 0.6,
       "rejeton_touche": 0.7, "rejeton_mort": 0.8, "torche_prise": 1, "torche_posee": 1, "feu_eteint": 1, "feu_prend": 1.3,
-      "mains_saisissent": 1.5, "noir_murmure": 1.1, "trou_chute": 1.4, "grille_leve": 1.3, "porte_ouvre": 1.5, "herse_tombe": 1.1,
+      "mains_saisissent": 1.5, "noir_murmure": 1.1, "pieux": 1.3, "vide_chute": 1.4, "dalle_tremble": 1, "dalle_effondre": 1.2, "grille_leve": 1.3, "porte_ouvre": 1.5, "herse_tombe": 1.1,
       "ambiance_rampant": 0.7
     },
     "commun": {

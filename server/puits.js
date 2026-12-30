@@ -3,10 +3,16 @@
 //             instant, pendant lequel il ne bouge plus. Un coup reçu interrompt le geste
 //   lumière   une créature qui n'est pas éclairée ne craint presque pas les coups ; un joueur qui reste trop longtemps dans le noir est saisi par des mains
 //   braseros  le porteur les allume en passant tout près. Pendant le combat ils s'éteignent avec le temps, sauf le dernier : il faut pouvoir rallumer la torche
+//   trous     des pieux au fond : on s'y blesse, puis on remonte au bord
+//   vide      le gouffre au milieu de la salle, et les petites dalles fragiles qui s'effondrent si l'on reste dessus : y tomber tue sur le coup, sans relève possible
+//   colonnes  elles abritent la torche du souffle, et s'écroulent si le Rampant s'y jette (rampant.js)
+//   ponts     les mains n'atteignent pas ceux qui s'y tiennent, même dans le noir. Et si le Rampant s'y fait assommer, il glisse (rampant.js)
+//   cage      un brasier pend au-dessus de la salle, sa chaîne accrochée au mur est. Un coup sur la chaîne le lâche, une seule fois, sur le Rampant si possible
 //   couloir   avant la grande salle, une leçon à l'écran : porter la torche entre les trous, la poser pour se battre, allumer deux braseros
 // Les lieux sont dans shared/arene.js (« puits » ; P.brisees donne l'étape), les valeurs dans data/episodes.json (rampant, « puits »).
 
-import { hyp, collision } from '../shared/arene.js';
+import { hyp, collision, surGouffre, surPont, surSol, surDalle, dallesDe } from '../shared/arene.js';
+import { ecraseParCage } from './rampant.js';
 
 const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
 const conf = P => P.d.episodes.monstres.rampant.puits;
@@ -17,11 +23,12 @@ const TOUJOURS = 1e9;      // brasero qui ne s'éteint pas : ceux du couloir, et
 export function debutPuits(P) {
   const appris = !!P.puits?.appris;
   P.puits = null;
-  for (const j of P.joueurs.values()) { j.geste = null; j.noir = j.mains = j.renverse = 0; j.clic = false; j.retient = 0; j.solide = null; }
+  for (const j of P.joueurs.values()) { j.geste = null; j.noir = j.mains = j.renverse = 0; j.clic = false; j.retient = 0; j.solide = j.tombe = null; }
   if (!P.arene.etapes) return;
   P.brisees = appris ? 2 : 0;
   const ar = P.arene, but = appris ? { x: ar.socle.x, y: 835 } : ar.socle;
-  P.puits = { appris, t: { x: but.x, y: but.y, par: null, feu: true, avale: false, souffle: 0 }, br: ar.braseros.map((_, i) => ({ feu: i < 2 && appris || i === 2 ? TOUJOURS : 0, souffle: 0, chauffe: 0 })), noir: 0, attente: 0 };
+  const tirage = Math.floor(P.alea() * 1e9) + 1;
+  P.puits = { tirage, dalles: dallesDe(tirage).map(z => ({ z, use: 0, chute: false })), cage: { st: 0, t: 0, feu: 0 }, appris, t: { x: but.x, y: but.y, par: null, feu: true, avale: false, souffle: 0 }, br: ar.braseros.map((_, i) => ({ feu: i < 2 && appris || i === 2 ? TOUJOURS : 0, souffle: 0, chauffe: 0 })), noir: 0, attente: 0 };
   let i = 0;
   if (appris) for (const j of P.joueurs.values()) Object.assign(j, ar.reprises[i++ % ar.reprises.length]);
   else { const m = P.ajouterMob('rejeton', ar.tapi.x, ar.tapi.y, P.confEpisode().mult); m.tapi = true; m.face = Math.PI / 2; }
@@ -37,6 +44,7 @@ export function sources(P) {
   for (const z of P.nappes) if (z.k === 'braise' && z.vol <= 0) l.push({ x: z.x, y: z.y, r: R.braises.lumiere });
   if (b?.nu && !(b.dead > 0)) l.push({ x: b.x, y: b.y, r: R.envers.lumiere });
   if (couverte(P)) return l;      // sa main étouffe la torche, et les braseros se couchent
+  if (q.cage.feu > 0) l.push({ x: P.arene.cage.x, y: P.arene.cage.y, r: g.cage.lumiere });
   if (q.t.feu && !q.t.avale) l.push({ x: q.t.x, y: q.t.y, r: g.torche.rayon });
   for (const [i, z] of P.arene.braseros.entries()) if (q.br[i].feu > 0) l.push({ x: z.x, y: z.y, r: g.brasero.rayon });
   if (b?.ventre && !(b.dead > 0)) l.push({ x: b.x, y: b.y, r: P.d.episodes.monstres.rampant.ventre.rayon });
@@ -60,11 +68,18 @@ export function tapi(P, m) {
 
 // ---------- torche ----------
 export const porteur = P => P.joueurs.get(P.puits?.t.par);
-/** Lâchée là où se trouve son porteur : elle continue de brûler */
+/** Point le plus proche où l'on tient debout, dalles effondrées comprises */
+export function solSur(P, x, y, marge = 6) {
+  let q = surSol(x, y, P.arene, marge);
+  for (const { z, chute } of P.puits.dalles) if (chute && surDalle(z, q.x, q.y, marge)) { const dx = q.x - z.x, dy = q.y - z.y, d = hyp(dx, dy), l = (z.l + marge) * 1.42; q = { x: z.x + (d ? dx / d : 1) * l, y: z.y + (d ? dy / d : 0) * l }; }
+  return q;
+}
+/** Lâchée là où se trouve son porteur, ou au bord du vide : elle continue de brûler */
 export function lacherTorche(P, j) {
   const t = P.puits?.t;
   if (!t || t.par !== j.id) return;
-  t.par = null; t.x = j.x; t.y = j.y;
+  const q = solSur(P, j.x, j.y);
+  t.par = null; t.x = q.x; t.y = q.y;
   P.ev.push({ k: 'torche', q: 'tombe', id: j.id, x: r1(t.x), y: r1(t.y) });
 }
 /** Coup reçu, chute… : le geste en cours est perdu */
@@ -72,7 +87,7 @@ export function couperGeste(j) { if (j.geste) { j.geste = null; j.imm = 0; } }
 function geste(P, j, q, t) { j.geste = { q, t, d: t }; j.imm = t; j.roll = 0; P.ev.push({ k: 'torche', q, id: j.id, x: r1(j.x), y: r1(j.y) }); }
 
 /** Peut-il se baisser pour ramasser la torche ? */
-export const aPortee = (P, j) => { const t = P.puits?.t; return !!t && t.par === null && !t.avale && !couverte(P) && j.etat === 'ok' && !j.geste && !j.prise && !j.cocon && !j.tourb && !j.fracas && !(j.charge > 0) && dist(j, t) < conf(P).torche.portee + j.r; };
+export const aPortee = (P, j) => { const t = P.puits?.t; return !!t && t.par === null && !t.avale && !couverte(P) && j.etat === 'ok' && !j.geste && !j.prise && !j.cocon && !j.tourb && !j.fracas && !j.tombe && !(j.charge > 0) && dist(j, t) < conf(P).torche.portee + j.r; };
 /** Entrée d'un joueur : prendre ou poser la torche. @returns vrai s'il ne peut ni attaquer ni lancer de pouvoir */
 export function manierTorche(P, j, e) {
   const q = P.puits;
@@ -100,8 +115,8 @@ function stepTorche(P, dt) {
     if (t.par !== j.id) continue;
     const p = { x: j.x + Math.cos(j.aim) * g.devant, y: j.y + Math.sin(j.aim) * g.devant, r: 8 };
     collision(p, ar);
-    if (dansTrou(ar, p.x, p.y, -4)) { p.x = j.x; p.y = j.y; }
-    t.par = null; t.x = p.x; t.y = p.y; j.retient = P.temps + 0.25;
+    if (sousPied(P, p.x, p.y, -4)) { p.x = j.x; p.y = j.y; }
+    const s = solSur(P, p.x, p.y); t.par = null; t.x = s.x; t.y = s.y; j.retient = P.temps + 0.25;
     P.ev.push({ k: 'torche', q: 'posee', id: j.id, x: r1(t.x), y: r1(t.y) });
   }
   const j = porteur(P);
@@ -135,29 +150,84 @@ function stepBraseros(P, dt) {
     else { t.feu = true; t.souffle = 0; P.ev.push({ k: 'allume', q: 'torche', id: porte.id, x: r1(t.x), y: r1(t.y) }); }
   }
   // Plus aucun feu : une braise finit par se raviver, loin du Rampant
-  const rien = combat && !P.boss?.ventre && !t.feu && !q.br.some((o, i) => i > 1 && o.feu > 0);
+  const rien = combat && !P.boss?.ventre && !t.feu && !(q.cage.feu > 0) && !q.br.some((o, i) => i > 1 && o.feu > 0);
   if (!rien) { q.noir = 0; return; }
   if ((q.noir += dt) < g.ravive) return;
-  const b = P.boss, i = [2, 3, 4, 5].sort((a, c) => dist(P.arene.braseros[c], b) - dist(P.arene.braseros[a], b))[0];
+  const b = P.boss, i = q.br.map((_, i) => i).slice(2).sort((a, c) => dist(P.arene.braseros[c], b) - dist(P.arene.braseros[a], b))[0];
   q.br[i].feu = g.duree; q.noir = 0; P.ev.push({ k: 'allume', q: 'brasero', x: P.arene.braseros[i].x, y: P.arene.braseros[i].y });
 }
 
-// ---------- trous et mains ----------
-export const dansTrou = (ar, x, y, marge = 4) => ar.etape < 3 && ar.trous.some(z => hyp(x - z.x, y - z.y) < z.r - marge);
-function stepTrous(P, j) {
-  const ar = P.arene, g = conf(P).trous;
-  if (ar.etape > 2 || j.roll > 0 && !j.st.teleport || j.charge > 0) return;      // une roulade passe par-dessus
-  if (!dansTrou(ar, j.x, j.y)) { if (!dansTrou(ar, j.x, j.y, -14)) j.solide = { x: j.x, y: j.y }; return; }
-  P.ev.push({ k: 'chute', id: j.id, x: r1(j.x), y: r1(j.y) });
-  const retour = j.solide || ar.departs[0]; j.inv = 0; j.roll = 0;
-  P.blesserJoueur(j, g.degats * P.confEpisode().mult, j.x, j.y);
-  Object.assign(j, { x: retour.x, y: retour.y, kx: 0, ky: 0, inv: 1.2 });
-  if (j.etat === 'ok') j.imm = 0.35;
+// ---------- trous, vide et mains ----------
+export const dansTrou = (ar, x, y, marge = 4) => ar.trous.some(z => hyp(x - z.x, y - z.y) < z.r - marge);
+/** Ce qui manque sous ce point : 'pieux', 'gouffre', 'dalle', ou rien */
+export function sousPied(P, x, y, marge = 4) {
+  if (dansTrou(P.arene, x, y, marge)) return 'pieux';
+  if (surGouffre(P.arene, x, y, marge)) return 'gouffre';
+  return P.puits.dalles.some(o => o.chute && surDalle(o.z, x, y, -marge)) ? 'dalle' : null;
+}
+function stepTrous(P, j, dt) {
+  const g = conf(P).trous;
+  if (j.tombe) {      // au fond, sur les pieux : il se blesse, puis il remonte
+    const o = j.tombe; o.t -= dt; j.kx = j.ky = 0; j.imm = Math.max(j.imm, 0.2);
+    if (!o.pique && o.t < g.duree - g.chute) { o.pique = true; j.inv = 0; P.ev.push({ k: 'empale', id: j.id, x: r1(j.x), y: r1(j.y) }); P.blesserJoueur(j, g.degats * P.confEpisode().mult, j.x, j.y); }
+    j.inv = Math.max(j.inv, 0.3);
+    if (o.t > 0 && j.etat === 'ok') return;
+    j.tombe = null; Object.assign(j, { x: o.retour.x, y: o.retour.y, kx: 0, ky: 0, inv: 1.2 });
+    return;
+  }
+  if (j.prise) { j.traine = true; return; }
+  if (j.traine) { j.traine = false; const q = solSur(P, j.x, j.y, 12); j.x = q.x; j.y = q.y; }      // celui que le Rampant lâche ne tombe pas dans le trou qu'on lui faisait survoler
+  if (j.roll > 0 && !j.st.teleport || j.charge > 0) return;      // une roulade passe par-dessus
+  const quoi = sousPied(P, j.x, j.y);
+  if (!quoi) { if (!sousPied(P, j.x, j.y, -12)) j.solide = { x: j.x, y: j.y }; return; }
+  couperGeste(j); j.roll = 0;
+  P.ev.push({ k: 'chute', q: quoi, id: j.id, x: r1(j.x), y: r1(j.y) });
+  if (quoi !== 'pieux') { lacherTorche(P, j); P.perir(j); return; }
+  j.tombe = { t: g.duree, retour: j.solide && !sousPied(P, j.solide.x, j.solide.y, -4) ? j.solide : solSur(P, j.x, j.y, 16) };
+}
+
+// ---------- dalles fragiles ----------
+/** Elle cède, et ce qui était posé dessus roule au bord */
+function effondrer(P, o) {
+  const { t } = P.puits; o.chute = true; P.ev.push({ k: 'effondre', x: o.z.x, y: o.z.y });
+  if (t.par === null && !t.avale) { const q = solSur(P, t.x, t.y); t.x = q.x; t.y = q.y; }
+}
+/** Le Rampant s'est abattu là : les dalles fragiles touchées cèdent d'un coup */
+export function ebranler(P, x, y, r) { for (const o of P.puits.dalles) if (!o.chute && hyp(o.z.x - x, o.z.y - y) < r) effondrer(P, o); }
+function stepDalles(P, dt) {
+  const g = conf(P).dalles, l = P.joueursActifs().filter(j => !(j.roll > 0) && !(j.charge > 0));
+  for (const o of P.puits.dalles) {
+    if (o.chute) continue;
+    if (!l.some(j => surDalle(o.z, j.x, j.y, 4))) { o.use = Math.max(0, o.use - dt * g.repos); continue; }
+    if (!o.use) P.ev.push({ k: 'tremble', x: o.z.x, y: o.z.y });
+    if ((o.use += dt) >= g.tient) effondrer(P, o);
+  }
+}
+
+// ---------- cage à feu ----------
+/** Ce qui la retient, à trancher d'un seul coup pendant le combat (format de P.liens) */
+export function lienCage(P) {
+  const o = P.puits?.cage, z = P.arene.chaine; if (!o || o.st > 0 || P.phase !== 'boss') return [];
+  return [{ x: z.x, y: z.y, r: z.r, cle: 'cage', q: 'maillon', couper() { if (o.st > 0) return; o.st = 1; o.t = conf(P).cage.chute; P.ev.push({ k: 'decroche', x: z.x, y: z.y }); } }];
+}
+function stepCage(P, dt) {
+  const o = P.puits.cage, g = conf(P).cage, z = P.arene.cage;
+  if (o.st === 1 && (o.t -= dt) <= 0) {
+    o.st = 2; o.feu = g.duree; P.ev.push({ k: 'cage', x: z.x, y: z.y, r: z.r });
+    for (const m of P.mobs) if (dist(m, z) < z.r + m.r) m.hp = 0;
+    for (const j of P.joueurs.values()) if (j.etat === 'ok' && dist(j, z) < z.r + 8) P.blesserJoueur(j, g.degats * P.confEpisode().mult, z.x, z.y);
+    ebranler(P, z.x, z.y, z.r); ecraseParCage(P, z, g);
+  } else if (o.st === 2 && (o.feu -= dt) <= 0) { o.st = 3; o.feu = 0; P.ev.push({ k: 'eteint', x: z.x, y: z.y }); }
+}
+/** Zone annoncée au sol pendant que la cage tombe */
+export function annoncesPuits(P) {
+  const o = P.puits?.cage, z = P.arene.cage;
+  return o?.st === 1 ? [{ id: 'cage', x: z.x, y: z.y, a: 0, k: r2(1 - o.t / conf(P).cage.chute), v: 1, f: 'c', l: z.r }] : [];
 }
 function stepMains(P, j, dt) {
   const g = conf(P).mains;
   j.mains = Math.max(0, j.mains - dt); j.renverse = Math.max(0, (j.renverse || 0) - dt);
-  if (P.phase !== 'boss' && P.phase !== 'entree' || j.prise || eclaire(P, j.x, j.y, j.r)) { j.noir = Math.max(0, j.noir - dt * 3); return; }
+  if (P.phase !== 'boss' && P.phase !== 'entree' || j.prise || eclaire(P, j.x, j.y, j.r) || surPont(P.arene, j.x, j.y)) { j.noir = Math.max(0, j.noir - dt * 3); return; }      // rien ne sort de terre sur les ponts
   if ((j.noir += dt) < g.delai || j.roll > 0) return;
   j.noir = g.delai - g.intervalle;
   if (!P.blesserJoueur(j, g.degats * P.confEpisode().mult, j.x, j.y)) return;
@@ -186,18 +256,21 @@ export function stepPuits(P, dt) {
   if (!P.puits) return;
   if (P.phase === 'victoire' && P.puits.t.avale) Object.assign(P.puits.t, { avale: false, feu: true, par: null });
   stepTorche(P, dt);
-  for (const j of P.joueurs.values()) if (j.etat === 'ok') { stepTrous(P, j); if (j.etat === 'ok') stepMains(P, j, dt); }
+  for (const j of P.joueurs.values()) if (j.etat === 'ok') { stepTrous(P, j, dt); if (j.etat === 'ok' && !j.tombe) stepMains(P, j, dt); } else j.tombe = null;
+  stepDalles(P, dt); stepCage(P, dt);
   stepBraseros(P, dt);
   if (P.phase === 'entree') stepCouloir(P, dt);
 }
 
 // ---------- vers le navigateur ----------
-/** pu : t (torche : x, y, 0 éteinte, 1 allumée, 2 avalée ou 3 sous la main du Rampant, son porteur, force du souffle sur elle), b (feu de chaque brasero, de 0 à 1), r (rayons éclairés) */
+/** pu : t (torche : x, y, 0 éteinte, 1 allumée, 2 avalée ou 3 sous la main du Rampant, son porteur, force du souffle sur elle), b (feu de chaque brasero, de 0 à 1), r (rayons éclairés),
+ *  d (tirage des dalles fragiles, puis ce que chacune a déjà supporté : 0 intacte, 1 à 8 elle tremble, 9 effondrée), c (cage à feu : 0 suspendue, 1 elle tombe, 2 à terre, 3 éteinte ; force de son feu) */
 export function puitsVu(P) {
   const q = P.puits;
   if (!q) return undefined;
   const g = conf(P), R = P.d.episodes.monstres.rampant;
-  return { t: [r1(q.t.x), r1(q.t.y), q.t.avale ? 2 : couverte(P) ? 3 : q.t.feu ? 1 : 0, q.t.par, r2(q.t.souffle / g.tient)], b: q.br.map(o => (o.feu > 0 && !couverte(P) ? r2(Math.min(1, o.feu / g.brasero.duree)) : 0)), r: [g.torche.rayon, g.brasero.rayon, R.ventre.rayon, R.braises.lumiere, R.envers.lumiere] };
+  return { t: [r1(q.t.x), r1(q.t.y), q.t.avale ? 2 : couverte(P) ? 3 : q.t.feu ? 1 : 0, q.t.par, r2(q.t.souffle / g.tient)], b: q.br.map(o => (o.feu > 0 && !couverte(P) ? r2(Math.min(1, o.feu / g.brasero.duree)) : 0)), r: [g.torche.rayon, g.brasero.rayon, R.ventre.rayon, R.braises.lumiere, R.envers.lumiere, g.cage.lumiere],
+    d: [q.tirage, q.dalles.map(o => (o.chute ? 9 : o.use > 0 ? Math.min(8, 1 + Math.floor(o.use / g.dalles.tient * 8)) : 0)).join('')], c: [q.cage.st, r2(q.cage.st === 1 ? 1 - q.cage.t / g.cage.chute : couverte(P) ? 0 : Math.min(1, q.cage.feu / 3))] };
 }
-/** Champs ajoutés à chaque joueur : gt (geste en cours : 'prend' ou 'pose', et son avancement), mn (saisi par des mains), rn (renversé par l'onde : temps avant qu'il se relève), no (temps passé dans le noir, de 0 à 1) */
-export const joueurVu = (P, j) => (P.puits ? { gt: j.geste ? [j.geste.q, r2(1 - j.geste.t / j.geste.d)] : undefined, mn: j.mains > 0 ? 1 : undefined, rn: j.renverse > 0 ? r2(j.renverse) : undefined, no: j.noir > 0 ? r2(Math.min(1, j.noir / conf(P).mains.delai)) : undefined } : undefined);
+/** Champs ajoutés à chaque joueur : gt (geste en cours : 'prend' ou 'pose', et son avancement), px (tombé sur les pieux : avancement, de 0 à 1), mn (saisi par des mains), rn (renversé par l'onde : temps avant qu'il se relève), no (temps passé dans le noir, de 0 à 1) */
+export const joueurVu = (P, j) => (P.puits ? { gt: j.geste ? [j.geste.q, r2(1 - j.geste.t / j.geste.d)] : undefined, px: j.tombe ? r2(1 - j.tombe.t / conf(P).trous.duree) : undefined, mn: j.mains > 0 ? 1 : undefined, rn: j.renverse > 0 ? r2(j.renverse) : undefined, no: j.noir > 0 ? r2(Math.min(1, j.noir / conf(P).mains.delai)) : undefined } : undefined);
