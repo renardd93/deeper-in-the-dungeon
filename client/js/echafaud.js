@@ -122,13 +122,15 @@ export function creerEchafaud() {
   // ---------- potences ----------
   // Un gros poteau (l'obstacle), un bras vers l'extérieur et ce qui y pend : corde ou cage. Rien n'avance vers le milieu de la salle
   AR.piliers.forEach((p, i) => {
-    const x = tx(p.x), z = tz(p.y), s = x < 0 ? -1 : 1, r = p.r / U, h = p.pend === 'corde' ? 5.2 : 4.3;      // le gibet est plus haut : son bras ne doit pas cacher un pendu
+    const x = tx(p.x), z = tz(p.y), s = x < 0 ? -1 : 1, r = p.r / U, h = 4.3;
     pierre.tige([x, 0, z], [x, 0.34, z], r + 0.02, r * 0.92, C.pierre3, { cotes: 9 }); pierre.tige([x, 0.32, z], [x, 0.56, z], r * 0.82, r * 0.74, C.pierre, { cotes: 9 });
     boite(bois, x, h / 2 + 0.3, z, 0.74, h, 0.74, C.bois, 0.06 * (i - 1)); for (const y of [0.95, 2.7]) boite(fer, x, y, z, 0.84, 0.2, 0.84, C.fer2, 0.06 * (i - 1));
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) bois.tige([x + dx * 0.78, 0.5, z + dz * 0.78], [x + dx * 0.3, 1.7, z + dz * 0.3], 0.13, 0.11, C.bois2, { cotes: 4 });
     boite(bois, x + s * 1.1, h + 0.25, z, 3.1, 0.42, 0.46, C.bois3); bois.tige([x + s * 0.3, h - 1.1, z], [x + s * 1.45, h + 0.1, z], 0.13, 0.13, C.bois2, { cotes: 4 });
     const bx = x + s * 2.25;
-    if (p.pend === 'cage') {      // cage à gibet ; la corde de l'autre potence bouge : voir pieges.js
+    if (p.pend === 'corde') {      // corde et son nœud
+      bois.tige([bx, h + 0.1, z], [bx, 2.9, z], 0.05, 0.05, C.corde, { cotes: 5 }); bois.tige([bx, 2.95, z], [bx, 2.45, z], 0.1, 0.1, C.corde, { cotes: 6 }); bois.geo(new T3.TorusGeometry(0.34, 0.05, 4, 10).scale(0.8, 1.15, 1), new T3.Matrix4().makeRotationY(Math.PI / 2).setPosition(bx, 2.08, z), C.corde);
+    } else {      // cage à gibet
       chaine(fer, [bx, h + 0.1, z], [bx, 3.35, z], 0, 0.1); const pts = [[3.3, 0.04], [3.0, 0.42], [2.2, 0.5], [1.4, 0.44], [1.05, 0.2]];
       for (let k = 0; k < 7; k++) { const a = k / 7 * TOUR; fer.chaine(pts.map(([y, q]) => [bx + Math.cos(a) * q, y, z + Math.sin(a) * q, 0.04]), k % 2 ? C.fer : C.rouille, { cotes: 4 }); }
       for (const [y, q] of pts.slice(1, 4)) fer.geo(new T3.TorusGeometry(q, 0.045, 4, 12), new T3.Matrix4().makeRotationX(Math.PI / 2).setPosition(bx, y, z), C.fer2);

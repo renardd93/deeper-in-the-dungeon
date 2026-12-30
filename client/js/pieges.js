@@ -1,4 +1,4 @@
-// Pièges du niveau 6 : trappes, rigoles en feu, corde du gibet (règles dans server/pieges.js, emplacements dans shared/arene.js).
+// Pièges du niveau 6 : trappes et rigoles en feu (règles dans server/pieges.js, emplacements dans shared/arene.js).
 // Le sol de la salle cache tout ce qui passe dessous : une trappe ouverte est donc un trou peint sur les dalles, dont les battants se replient.
 
 import * as T3 from 'three';
@@ -6,7 +6,7 @@ import { W, H, ARENES } from '/shared/arene.js';
 import { Forme, graine } from './formes.js';
 
 const U = 20, tx = x => (x - W / 2) / U, tz = y => (y - H / 2) / U, AR = ARENES.echafaud;
-const TOUR = Math.PI * 2, HAUT = 5.25;      // hauteur de la potence, d'où pend la corde
+const TOUR = Math.PI * 2;
 const doux = (v, but, k) => v + (but - v) * Math.min(1, k);
 
 /** @param bois, fer matières de la salle ; @param C ses couleurs */
@@ -54,23 +54,12 @@ export function creerPieges(bois, fer, C) {
     return { g, l, braise, feu, langues, chaud: 0, front: 0, brule: 0 };
   });
 
-  // ---------- corde du gibet ----------
-  const N = AR.noeud, nx = tx(N.x), nz = tz(N.y), noeud = new Forme(graine(730), 0.12), brin = new Forme(graine(731), 0.1);
-  noeud.tige([0, 0.42, 0], [0, 0.85, 0], 0.11, 0.1, C.corde, { cotes: 6 }); noeud.geo(new T3.TorusGeometry(0.36, 0.06, 5, 12).scale(0.85, 1.15, 1), null, C.corde);
-  brin.tige([0, 0, 0], [0, 1, 0], 0.06, 0.06, C.corde, { cotes: 5 }); for (let k = 0; k < 9; k++) brin.tige([0, k / 9, 0], [0, k / 9 + 0.03, 0], 0.075, 0.075, 0x6e5e38, { cotes: 5 });
-  const corde = maille(brin, bois, gp, false), boucle = maille(noeud, bois, gp, false), haut = new T3.Vector3(nx, HAUT, nz), bas = new T3.Vector3(nx, 2.2, nz), dir = new T3.Vector3(), Y = new T3.Vector3(0, 1, 0);
-  corde.castShadow = boucle.castShadow = true;
-  const cercleF = new Forme(graine(732), 0.1), tirets = 22;
-  for (let i = 0; i < tirets; i++) cercleF.geo(new T3.RingGeometry(0.955, 1, 4, 1, i / tirets * TOUR, TOUR / tirets * 0.62).rotateX(-Math.PI / 2), null, 0xffffff);
-  const cercle = new T3.Mesh(cercleF.finir(), new T3.MeshBasicMaterial({ color: 0xd8a860, transparent: true, opacity: 0, depthWrite: false })); cercle.position.set(nx, 0.03, nz); cercle.frustumCulled = false; cercle.visible = false; gp.add(cercle);
-  let coupee = 0;
-
   const M = new T3.Matrix4(), Q = new T3.Quaternion(), E3 = new T3.Euler(), V = new T3.Vector3(), Ech = new T3.Vector3();
   /**
-   * @param pg état des pièges (piegesVus), ou rien hors du combat ; @param cou où se trouve le cou du pendu, ou null
+   * @param pg état des pièges (piegesVus), ou rien hors du combat
    * @param souffler(x, z, force) appelé là où le feu jette des étincelles
    */
-  function maj(dt, t, pg, cou, souffler) {
+  function maj(dt, t, pg, souffler) {
     for (const [i, q] of trappes.entries()) {
       const k = pg?.tr[i] || 0, ouverte = k >= 1, but = ouverte ? 1.5 : k * 0.16;
       q.a = doux(q.a, but, dt * (ouverte ? 16 : 7));
@@ -92,17 +81,9 @@ export function creerPieges(bois, fer, C) {
       q.feu.instanceMatrix.needsUpdate = true;
       if (souffler && brule && Math.random() < dt * q.l * 2.2) { const u = Math.random() * Math.min(q.l, q.front), z = AR.rigoles[i]; souffler(q.g.position.x + Math.cos(z.a) * u, q.g.position.z + Math.sin(z.a) * u, q.brule); }
     }
-    // La corde : au repos elle se balance ; prête à prendre, elle remue et son cercle s'éclaire ; coupée, il n'en reste qu'un bout
-    const prete = (pg?.co || 0) > 0;
-    coupee = cou ? 0 : doux(coupee, pg?.co === 0 ? 1 : 0, dt * (pg?.co === 0 ? 20 : 1.6));
-    if (cou) bas.lerp(V.set(cou.x, cou.y, cou.z), Math.min(1, dt * 22));
-    else { const b = prete ? 0.34 : 0.07; V.set(nx + Math.sin(t * (prete ? 2.6 : 1.1)) * b, 3.2 + coupee * 1.3 + (prete ? Math.sin(t * 5.2) * 0.05 : 0), nz + Math.cos(t * (prete ? 2.1 : 0.9)) * b); bas.lerp(V, Math.min(1, dt * 9)); }
-    dir.subVectors(bas, haut); const l = dir.length(); corde.position.copy(haut); corde.quaternion.setFromUnitVectors(Y, dir.divideScalar(l)); corde.scale.set(1, l, 1);
-    boucle.position.copy(bas); boucle.position.y -= 0.8; boucle.visible = coupee < 0.5; boucle.quaternion.setFromUnitVectors(Y, dir.negate()); boucle.rotateY(Math.PI / 2 + t * 0.2 * (cou ? 0 : 1));
-    cercle.visible = prete && !cou; if (cercle.visible) { cercle.scale.setScalar(pg.co / U); cercle.rotation.y = t * 0.12; cercle.material.opacity = 0.62 + 0.18 * Math.sin(t * 3); }
   }
-  maj(1, 0, null, null);
+  maj(1, 0, null);
   /** De quoi compiler d'avance les matières qui ne servent que pendant le combat */
-  function temoins() { const g = new T3.Group(), f = new T3.InstancedMesh(flammeG, flammeM, 1); f.setMatrixAt(0, M.identity()); g.add(f, new T3.Mesh(rigoles[0].braise.geometry, rigoles[0].braise.material.clone()), new T3.Mesh(cercle.geometry, cercle.material), new T3.Mesh(trappes[0].fond.geometry, troueM)); return g; }
+  function temoins() { const g = new T3.Group(), f = new T3.InstancedMesh(flammeG, flammeM, 1); f.setMatrixAt(0, M.identity()); g.add(f, new T3.Mesh(rigoles[0].braise.geometry, rigoles[0].braise.material.clone()), new T3.Mesh(trappes[0].fond.geometry, troueM)); return g; }
   return { gp, maj, temoins };
 }

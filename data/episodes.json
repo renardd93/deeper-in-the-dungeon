@@ -158,8 +158,7 @@
         "condamnes": { "nombre": 2, "parJoueurEnPlus": 1, "vitesse": 1.9 } },
       "pieges": {
         "trappes": { "delai": 0.9, "ouverte": 2.5, "degats": 28, "coince": 1.6, "repos": 4 },
-        "rigoles": { "premiere": 4, "nombre": 3, "annonce": 1.5, "duree": 5, "repos": 9, "largeur": 28, "degats": 18 },
-        "corde": { "rayon": 80, "delai": 1.1, "degatsParSeconde": 7, "duree": 6, "resistance": 1.6, "debat": 9, "repit": 2, "repos": 9 } },
+        "rigoles": { "premiere": 4, "nombre": 3, "annonce": 1.5, "duree": 5, "repos": 9, "largeur": 28, "degats": 18 } },
       "survivant": { "soin": 0.35, "degats": 3, "rayon": 38, "vitesse": 96, "accourt": 190, "place": 1.6, "recoud": 2.6, "pause": [0.4, 0.9], "recu": 0.55, "plaie": 1.4, "coince": 1.2,
         "fleau": { "poids": 2, "preparation": 1, "coups": 3, "delai": 0.72, "portee": 330, "rayon": 92, "degats": 34, "epuise": 2.4 } } }
   },

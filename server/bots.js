@@ -19,7 +19,6 @@ import { pointCorde } from './centaure.js';
 import { annoncer } from './copies.js';
 import { futurs, reste } from './archiviste.js';
 import { flanc } from './jumeaux.js';
-import { pendu } from './pieges.js';
 
 const TOUR = Math.PI * 2;
 const JOUEUR = 12;      // rayon d'un joueur
@@ -183,9 +182,9 @@ function dangers(P) {
   }
   return l;
 }
-// Niveau 6 : trappes, rigoles en feu, corde du gibet
+// Niveau 6 : trappes et rigoles en feu
 function pieges(P, zone, g, b) {
-  const { trappes, rigoles: f, noeud: n } = P.pieges, ar = P.arene, carre = z => (x, y) => z.l + 5 - Math.max(Math.abs(x - z.x), Math.abs(y - z.y));
+  const { trappes, rigoles: f } = P.pieges, ar = P.arene, carre = z => (x, y) => z.l + 5 - Math.max(Math.abs(x - z.x), Math.abs(y - z.y));
   for (const [i, z] of ar.trappes.entries()) {
     const q = trappes[i], poids = g.trappes.degats * b.mult + 12;
     if (q.st === 'fermee') zone('trappe' + i, 0, 1, 7, carre(z), { su: true });
@@ -193,8 +192,6 @@ function pieges(P, zone, g, b) {
     else if (q.st === 'ouverte') zone('ouverte' + i, 0, Math.min(1, q.t), poids, carre(z), { su: true });
   }
   for (const i of f.l) { const z = ar.rigoles[i], couve = f.st === 'couve'; zone('rigole' + i, couve ? f.t : 0, couve ? f.t + 1 : Math.min(1, f.t), g.rigoles.degats * b.mult, couloir(z.x, z.y, z.a, z.l, g.rigoles.largeur / 2), { su: !couve }); }
-  // Il peut traverser le cercle de la corde, pas s'y attarder
-  if (b.furie && g.corde && !n.o && n.repos <= 0 && b.scene?.nom !== 'execution') for (const j of P.joueursActifs()) { const t = n.temps.get(j.id) || 0; zone('noeud' + j.id, Math.max(0, g.corde.delai - t - 0.3), 1.2, 8 + 26 * t / g.corde.delai, cercle(ar.noeud.x, ar.noeud.y, g.corde.rayon - JOUEUR), { su: true, pour: j.id }); }
 }
 // Zone au sol décrite comme dans copies.js (cercle, couloir ou secteur)
 const forme = z => (z.f === 'c' ? cercle(z.x, z.y, z.l) : z.f === 's' ? secteur(z.x, z.y, z.a, z.l, z.o) : couloir(z.x, z.y, z.a, z.l, z.w / 2));
@@ -377,14 +374,14 @@ function choisirCible(P, j, ia) {
     const q = a.prise, bonus = a === j ? -900 : a.bot ? -350 : -450;
     if (a.cocon && a !== j) ajouter('k' + a.id, { x: a.x, y: a.y, r: a.r + 4 }, bonus, { urgent: true, ami: a.id });
     if (q && q.par === 'croc' && a !== j && q.o.servi) { const f = P.boss.freres[1]; ajouter('b1', f, a.bot ? -250 : -350, { urgent: true, boss: true, o: f }); }      // harpon servi : frapper Croc le fait lâcher
-    if (!q || q.par === 'croc' || q.par === 'noeud') continue;      // sinon, un harponné ne compte que sur lui-même ; la corde d'un pendu est un lien, voir plus bas
+    if (!q || q.par === 'croc') continue;      // sinon, un harponné ne compte que sur lui-même
     // La corde du centaure file avec lui : de loin, on vise son milieu en anticipant, à l'écart du joueur traîné
     const o = q.par === 'noye' ? q.o : q.par !== 'corde' ? { ...pointProche(q.o, j.x, j.y) } : corps ? pointCorde(P, j.x, j.y, j.id)
       : a !== j && { x: (P.boss.x + a.x) / 2, y: (P.boss.y + a.y) / 2, r: 8, suivi: P.boss.suivi };
     if (o) ajouter('u' + a.id, o, bonus, { urgent: true });
   }
-  // Jumeaux : la chaîne du billot, le fil de leur couture, la corde du gibet (visée au-dessus du pendu : le poteau cacherait le reste)
-  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde') ajouter(o.cle, o.pendu ? { x: P.joueurs.get(o.pendu).x, y: P.joueurs.get(o.pendu).y, r: 14 } : o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
+  // Jumeaux : la chaîne du billot, le fil de leur couture
+  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
   // Illusions de l'Archiviste : le temps de repérer l'ombre du vrai, il s'en prend au plus proche. Ensuite, au corps à corps, il préfère
   // le vrai à une illusion qui lui éclaterait dessus ; de loin, il efface celles qui sont à sa portée, l'encre ne l'atteint pas
   const mirage = P.boss?.mirages && P.mobs.some(m => m.illusion);
@@ -424,21 +421,21 @@ function trajetLibre(P, j, ang, longueur, vitesse, rayon) {
   if (P.paix) return true;      // chaîne du billot : les coups ne blessent plus les alliés
   const C = Math.cos(ang), S = Math.sin(ang);
   return !P.joueursActifs().some(a => {
-    if (a === j || a.cocon || pendu(a)) return false;
+    if (a === j || a.cocon) return false;
     const dx = a.x - j.x, dy = a.y - j.y, f = dx * C + dy * S;
     if (f < -10 || f > longueur) return false;
     const t = Math.max(0, f) / vitesse;
     return Math.min(Math.abs(dx * S - dy * C), Math.abs((dx + a.vx * t) * S - (dy + a.vy * t) * C)) < a.r + rayon + 8 + f * 0.04;
   });
 }
-const personneDans = (P, j, x, y, r) => !P.joueursActifs().some(a => a !== j && !a.cocon && !pendu(a) && hyp(a.x + a.vx * 0.15 - x, a.y + a.vy * 0.15 - y) < r + a.r + 12);
+const personneDans = (P, j, x, y, r) => !P.joueursActifs().some(a => a !== j && !a.cocon && hyp(a.x + a.vx * 0.15 - x, a.y + a.vy * 0.15 - y) < r + a.r + 12);
 // Direction du coup de hache ou de marteau qui touche la cible sans toucher d'allié, ou null
 function viserMelee(P, j, c, ang) {
   if (P.paix) return ang;
   const o = attaqueDe(P, j).angle / 2, d = Math.max(1, dist(j, c)), bord = Math.asin(Math.min(1, c.r / d));
   for (const e of [0, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05]) {
     if (Math.abs(e) > o + bord - 0.12) continue;
-    const gene = P.joueursActifs().some(a => a !== j && !a.cocon && !pendu(a) && dist(a, j) < j.st.portee + a.r + 8 && ecart(vers(j, a), ang + e) < o + Math.asin(Math.min(1, a.r / Math.max(a.r, dist(a, j)))) + 0.15);
+    const gene = P.joueursActifs().some(a => a !== j && !a.cocon && dist(a, j) < j.st.portee + a.r + 8 && ecart(vers(j, a), ang + e) < o + Math.asin(Math.min(1, a.r / Math.max(a.r, dist(a, j)))) + 0.15);
     if (!gene) return ang + e;
   }
   return null;

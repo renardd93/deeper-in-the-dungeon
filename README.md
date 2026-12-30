@@ -214,9 +214,8 @@ La place d'exécution, sous le donjon : un billot de fer au milieu, un gibet en 
 | --- | --- | --- |
 | Les trappes (en haut à gauche, en bas à droite) | elles grincent sous les pas, puis s'ouvrent : qui s'y trouve encore tombe, perd de la vie et reste coincé un moment | s'écarter dès le grincement, ou rouler par-dessus |
 | Les rigoles en feu (phase 2) | trois des six rigoles, tirées au sort, s'illuminent puis brûlent quelques secondes : elles coupent la salle | rouler à travers les flammes, ou passer par le billot, qui ne brûle pas |
-| La corde du gibet (phase 2) | un joueur qui reste une seconde dans son cercle est pendu, et perd de la vie tant qu'il y est | ses alliés coupent la corde, du poteau à lui, sans risque de le blesser ; seul, il se débat |
 
-Pendant l'exécution, le feu s'éteint et la corde lâche prise.
+Pendant l'exécution, le feu s'éteint.
 
 **Couperet** et **Croc** étaient cousus l'un à l'autre ; ils se sont arrachés. Chacun a sa barre de vie, où un trait clair montre où en est son frère. Leur **flanc ouvert** (là où le sol s'éclaire) prend tous les dégâts, le reste du corps le quart (`flanc`). Trop frappé d'affilée, un jumeau **couvre sa plaie** quelques secondes (`flanc.couvre` : `seuil`, en secondes de coups de tout le groupe) : il faut passer à son frère. Ils ne sont jamais couverts tous les deux, ni quand ils sont sonnés ou que l'un est à genoux.
 
@@ -239,7 +238,7 @@ Pendant l'exécution, le feu s'éteint et la corde lâche prise.
 
 **Condamnés** : fers aux poignets, ils frappent de près. Certains font tourner leur **boulet** tout autour d'eux.
 
-Réglages dans `data/episodes.json` : `jumeaux`, `condamne` et `boulet` dans `monstres` ; `jumeaux.pieges` pour les pièges (`trappes`, `rigoles`, `corde` : retirer l'un d'eux le supprime ; leurs emplacements sont dans `ARENES.echafaud` de `shared/arene.js`) ; une entrée par attaque (`couture.ecart` : écart de vie qui déclenche le soin ; `couture.soin` : part de vie rendue par seconde ; `couture.fil` : résistance du fil, en secondes de coups de tout le groupe ; `execution.chaine` : résistance de la chaîne du billot, en secondes de coups de tout le groupe ; `execution.chaineADeux` : la même quand ils ne sont que deux debout ; `furie.seuil` : vie restante, à eux deux, qui ouvre la phase 2 ; `seuls` : attaques de chacun entre deux attaques communes). Contre un joueur seul, ils n'attaquent pas en même temps avant la phase 2. Pour ajouter une attaque, suivre l'en-tête de `server/jumeaux.js`.
+Réglages dans `data/episodes.json` : `jumeaux`, `condamne` et `boulet` dans `monstres` ; `jumeaux.pieges` pour les pièges (`trappes`, `rigoles` : retirer l'un d'eux le supprime ; leurs emplacements sont dans `ARENES.echafaud` de `shared/arene.js`) ; une entrée par attaque (`couture.ecart` : écart de vie qui déclenche le soin ; `couture.soin` : part de vie rendue par seconde ; `couture.fil` : résistance du fil, en secondes de coups de tout le groupe ; `execution.chaine` : résistance de la chaîne du billot, en secondes de coups de tout le groupe ; `execution.chaineADeux` : la même quand ils ne sont que deux debout ; `furie.seuil` : vie restante, à eux deux, qui ouvre la phase 2 ; `seuls` : attaques de chacun entre deux attaques communes). Contre un joueur seul, ils n'attaquent pas en même temps avant la phase 2. Pour ajouter une attaque, suivre l'en-tête de `server/jumeaux.js`.
 
 ## Sons
 
@@ -270,7 +269,7 @@ server/centaure.js  boss de l'épisode 4 : attaques, états et conduite (il cour
 server/archiviste.js  boss de l'épisode 5 : lecture, livre, attaques, repli, rangement des rayonnages
 server/copies.js    épisode 5 : les seize pouvoirs copiés, sorts au sol, silence
 server/grimoires.js  épisode 5 : grimoires volants
-server/pieges.js    pièges de l'épisode 6 : trappes, rigoles en feu, corde du gibet
+server/pieges.js    pièges de l'épisode 6 : trappes et rigoles en feu
 server/jumeaux.js   boss de l'épisode 6 : deux corps, attaques de chacun et à deux, couture, exécution, survivant
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up

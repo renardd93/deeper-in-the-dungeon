@@ -120,7 +120,7 @@ export const EVENEMENTS = {
   encre: (e, S) => S.la('pieuvre_crache'),
   tache: (e, S) => S.la('encre_tache'),
   maree: (e, S) => { if (e.st === 'monte') S.jouer('maree_monte'); if (e.st === 'descend') S.jouer('maree_descend'); },
-  agrippe: (e, S) => S.la(e.q === 'noeud' ? 'noeud_serre' : S.lieu === 'centaure' || S.lieu === 'jumeaux' ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
+  agrippe: (e, S) => S.la(S.lieu === 'centaure' || S.lieu === 'jumeaux' ? '' : S.serre(e) ? 'etreinte' : 'noye_agrippe'),
   degage: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_coup' : !S.mien ? '' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'pas_eau', { vol: 1.5 }),
   lache: (e, S) => S.la(S.lieu === 'centaure' ? 'corde_casse' : S.lieu === 'jumeaux' ? '' : 'tentacule_sort', { vol: 0.8 }),
   // Centaure et gladiateurs (voir aussi SILENCES)
@@ -179,7 +179,6 @@ export const EVENEMENTS = {
   fosse: (e, S) => S.la('trappe_chute'),
   couve: (e, S) => S.la('rigole_couve', { varie: 0 }),
   flambe: (e, S) => S.la('rigole_flambe'),
-  coupenoeud: (e, S) => S.la('corde_casse', { vol: 1.2 }),
   brisee: (e, S) => S.la('chaine_brisee'),
   lame: (e, S) => S.la('lame_tombe', { varie: 0 }),
   genoux: (e, S) => S.la('jumeaux_genoux', { varie: 0 }),

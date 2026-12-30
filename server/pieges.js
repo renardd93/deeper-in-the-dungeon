@@ -3,16 +3,13 @@
 //            un moment. Une roulade passe par-dessus sans rien déclencher
 //   rigoles  phase 2 : repos → couve → brule. Quelques-unes, tirées au sort, brûlent des murs jusqu'au billot et coupent la salle. On les
 //            franchit en roulant, ou en passant par le billot
-//   corde    phase 2 : le nœud du gibet se jette sur qui reste trop longtemps dans son cercle et le pend. Ses alliés coupent la corde, tendue entre le
-//            poteau et lui ; un joueur sans allié debout se débat (seDegager). Au bout d'un moment, elle cède seule
-// Pendant l'exécution, les rigoles s'éteignent et la corde ne prend personne : il faut pouvoir rejoindre la chaîne.
+// Pendant l'exécution, les rigoles s'éteignent : il faut pouvoir rejoindre la chaîne.
 // Leurs emplacements sont dans shared/arene.js, leurs valeurs dans data/episodes.json (jumeaux, « pieges ») : sans l'une d'elles, le piège n'existe pas.
 
-import { hyp, cl } from '../shared/arene.js';
-import { saisir, lacher } from './crypte.js';
+import { cl } from '../shared/arene.js';
 
-const JOUEUR = 12, HISSE = 240;      // rayon d'un joueur ; vitesse à laquelle la corde tire sa victime sous la potence
-const r1 = v => Math.round(v * 10) / 10, r2 = v => Math.round(v * 100) / 100;
+const JOUEUR = 12;      // rayon d'un joueur
+const r2 = v => Math.round(v * 100) / 100;
 const conf = P => P.d.episodes.monstres.jumeaux.pieges;
 const enJeu = P => P.phase === 'boss' && P.boss?.k === 'jumeaux' && !(P.boss.dead > 0) && !!P.arene.trappes;
 const execution = P => P.boss.scene?.nom === 'execution';
@@ -20,12 +17,10 @@ const execution = P => P.boss.scene?.nom === 'execution';
 export function stepPieges(P, dt) {
   const g = conf(P), ici = !!g && enJeu(P);
   for (const j of P.joueurs.values()) if (j.trou) retenir(P, j, ici, dt);
-  if (!ici) { if (P.pieges?.noeud.o) detacher(P); P.pieges = null; return; }
-  const e = P.pieges ||= { trappes: P.arene.trappes.map(() => ({ st: 'fermee', t: 0 })), rigoles: { st: 'repos', t: g.rigoles?.premiere, l: [] }, noeud: { o: null, repos: 0, temps: new Map() } };
+  if (!ici) { P.pieges = null; return; }
+  const e = P.pieges ||= { trappes: P.arene.trappes.map(() => ({ st: 'fermee', t: 0 })), rigoles: { st: 'repos', t: g.rigoles?.premiere, l: [] } };
   if (g.trappes) stepTrappes(P, g.trappes, e.trappes, dt);
-  if (!P.boss.furie) return;
-  if (g.rigoles) stepRigoles(P, g.rigoles, e.rigoles, dt);
-  if (g.corde) stepCorde(P, g.corde, e.noeud, dt);
+  if (g.rigoles && P.boss.furie) stepRigoles(P, g.rigoles, e.rigoles, dt);
 }
 
 // ---------- trappes ----------
@@ -79,68 +74,23 @@ function stepRigoles(P, c, q, dt) {
   }
 }
 
-// ---------- corde du gibet ----------
-const frappe = j => j.st.degats / j.st.cadence;
-function detacher(P) { const o = P.pieges.noeud.o; for (const j of P.joueurs.values()) if (j.prise && j.prise.o === o) lacher(P, j); }
-function stepCorde(P, c, q, dt) {
-  const z = P.arene.noeud;
-  if (execution(P)) { if (q.o) detacher(P); q.o = null; q.repos = Math.max(q.repos, 2); q.temps.clear(); return; }
-  if (q.o) {
-    const j = [...P.joueurs.values()].find(j => j.prise && j.prise.o === q.o);
-    if (!j) { q.o = null; q.repos = c.repos; return; }
-    const dx = z.x - j.x, dy = z.y - j.y, d = hyp(dx, dy), pas = Math.min(d, HISSE * dt);
-    if (d > 0) { j.x += dx / d * pas; j.y += dy / d * pas; }
-    return;
-  }
-  q.repos -= dt;
-  for (const j of P.joueurs.values()) {
-    const dedans = q.repos <= 0 && j.etat === 'ok' && !j.prise && !j.lien && !j.trou && !j.cocon && !(j.repit > 0) && hyp(j.x - z.x, j.y - z.y) < c.rayon;
-    const t = dedans ? (q.temps.get(j.id) || 0) + dt : Math.max(0, (q.temps.get(j.id) || 0) - dt * 2);
-    q.temps.set(j.id, t);
-    if (t < c.delai || P.esquive(j)) continue;
-    // Sa solidité se règle en secondes de coups de ses alliés debout, comme la chaîne du billot
-    const allies = P.joueursActifs().filter(a => a !== j && !a.prise), hp = c.resistance * (allies.length ? allies : [j]).reduce((s, a) => s + frappe(a), 0);
-    q.o = { hp, max: hp }; q.temps.clear();
-    saisir(P, j, 'noeud', q.o, c, P.boss.mult);
-    return;
-  }
-}
-/** Corde qui tient un pendu : on la coupe n'importe où, du poteau à lui. Lui-même ne peut la couper que s'il n'a plus d'allié debout */
-export function liensPieges(P, x, y, de) {
-  const o = P.pieges?.noeud.o, j = o && o.hp > 0 && [...P.joueurs.values()].find(j => j.prise && j.prise.o === o);
-  if (!j || j.id === de && P.joueursActifs().some(a => a !== j && !a.prise)) return [];
-  const a = P.arene.gibet, dx = j.x - a.x, dy = j.y - a.y, k = cl(((x - a.x) * dx + (y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
-  return [{ x: a.x + dx * k, y: a.y + dy * k, r: a.r + 4, cle: 'noeud', q: 'corde', pendu: j.id, couper(d) {
-    if (o.hp <= 0) return;
-    o.hp -= d;
-    if (o.hp <= 0) P.ev.push({ k: 'coupenoeud', x: r1(j.x), y: r1(j.y) });
-  } }];
-}
-/** Pendu : les coups de ses alliés vont à la corde, pas à lui */
-export const pendu = j => !!j.prise && j.prise.par === 'noeud';
-/** Ce qui tient encore un pendu, de 1 à 0 : la corde, ou ses forces s'il se débat seul */
-export const tientEncore = j => cl(Math.min(j.prise.o.hp / j.prise.o.max, j.prise.force / j.prise.max), 0.01, 1);
-
 // ---------- vers le navigateur ----------
-/** pg : tr, chaque trappe (0 fermée, de 0 à 1 elle grince, 1 ouverte) ; ri, les rigoles tirées au sort, et rk (moins de 1 : elles couvent, 1 : elles brûlent) ; co, le cercle de la corde (0 : il ne prend personne, sinon son rayon) */
+/** pg : tr, chaque trappe (0 fermée, de 0 à 1 elle grince, 1 ouverte) ; ri, les rigoles tirées au sort, et rk (moins de 1 : elles couvent, 1 : elles brûlent) */
 export function piegesVus(P) {
   const e = P.pieges, g = conf(P);
   if (!e) return undefined;
-  const { rigoles: q, noeud: n } = e;
+  const { rigoles: q } = e;
   return {
     tr: e.trappes.map(q => (q.st === 'ouverte' ? 1 : q.st === 'grince' ? r2(cl(1 - q.t / g.trappes.delai, 0.01, 0.99)) : 0)),
     ri: q.l.length ? q.l : undefined, rk: q.l.length ? (q.st === 'brule' ? 1 : r2(cl(1 - q.t / g.rigoles.annonce, 0.01, 0.99))) : undefined,
-    co: P.boss.furie && g.corde && !execution(P) ? (n.o || n.repos <= 0 ? g.corde.rayon : 0) : undefined,
   };
 }
-/** Ce qui s'annonce au sol, au format de traitsVus : trappe qui va s'ouvrir, rigoles qui couvent, joueur que la corde va prendre */
+/** Ce qui s'annonce au sol, au format de traitsVus : trappe qui va s'ouvrir, rigoles qui couvent */
 export function annoncesPieges(P) {
   const e = P.pieges, g = conf(P), l = [];
   if (!e) return l;
   for (const [i, z] of P.arene.trappes.entries()) { const q = e.trappes[i], k = r2(cl(1 - q.t / (g.trappes?.delai || 1), 0, 1)); if (q.st === 'grince') l.push({ id: 'tr' + i, x: z.x - z.l, y: z.y, a: 0, f: 'l', l: z.l * 2, w: z.l * 2, k, v: k > 0.6 ? 1 : 0, h: 0.07 }); }      // h : au-dessus de ses planches
   if (!P.boss.furie) return l;
   if (e.rigoles.st === 'couve') for (const i of e.rigoles.l) { const z = P.arene.rigoles[i], k = r2(cl(1 - e.rigoles.t / g.rigoles.annonce, 0, 1)); l.push({ id: 'rg' + i, x: z.x, y: z.y, a: r2(z.a), f: 'l', l: z.l, w: g.rigoles.largeur, k, v: k > 0.75 ? 1 : 0 }); }
-  const t = Math.max(0, ...e.noeud.temps.values());
-  if (t > 0 && !e.noeud.o) l.push({ id: 'noeud', x: P.arene.noeud.x, y: P.arene.noeud.y, a: 0, f: 'c', l: g.corde.rayon, k: r2(cl(t / g.corde.delai, 0, 1)), v: t > g.corde.delai * 0.6 ? 1 : 0 });
   return l;
 }

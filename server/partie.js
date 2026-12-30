@@ -20,7 +20,7 @@ import { creerCentaure, stepCentaure, stepNuages, annoncesCentaure, pointCorde, 
 import { stepGrimoire, maudire } from './grimoires.js';
 import { stepSorts, rendre } from './copies.js';
 import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
-import { stepPieges, liensPieges, piegesVus, annoncesPieges, pendu, tientEncore } from './pieges.js';
+import { stepPieges, piegesVus, annoncesPieges } from './pieges.js';
 import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
 import { penserBots } from './bots.js';
 
@@ -429,7 +429,7 @@ export class Partie {
   /** Ce qu'un coup peut trancher : corde du centaure, fil et chaînes des jumeaux. { x, y, r (point le plus proche du coup), cle, q (matière), couper(d) } */
   liens(x, y, de) {
     const co = pointCorde(this, x, y, de);
-    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : [...liensJumeaux(this, x, y), ...liensPieges(this, x, y, de)];
+    return co ? [{ ...co, cle: 'corde', q: 'corde', couper: d => couperCorde(this, d) }] : liensJumeaux(this, x, y);
   }
 
   // Zone au sol sur les tentacules de la pieuvre, et sur ce qui se tranche. @returns vrai si le boss en est mort
@@ -546,7 +546,7 @@ export class Partie {
     for (const a of this.joueurs.values()) {
       if (a === j || a.etat !== 'ok' || !atteint(a, a.id)) continue;
       if (a.cocon) { this.ev.push({ k: 'cocon', id: a.id, x: r1(a.x), y: r1(a.y) }); frapperCocon(this, a, d); continue; }
-      if (!paix && !pendu(a) && this.blesserJoueur(a, d * this.regles.tirAmi, src.x, src.y, true)) {
+      if (!paix && this.blesserJoueur(a, d * this.regles.tirAmi, src.x, src.y, true)) {
         if (o.lent) this.ralentir(a, o.lent * 0.5, 0.6);
         this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: j.id, a: a.id });
       }
@@ -898,7 +898,7 @@ export class Partie {
       let fin = a.life <= 0;
       const R = a.r || 4, fe = a.feu ? 1 : undefined;      // rayon du projectile ; fe : étincelles de feu à l'écran
       if (horsMurs(a.x, a.y, ar)) { const q = borner(a.x, a.y, ar); fin = true; this.ev.push({ k: 'spark', x: r1(q.x), y: r1(q.y), fe, de: a.own }); }
-      if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; const co = !a.soin && !a.boum && liensPieges(this, a.x, a.y, a.own)[0]; if (co && hyp(a.x - co.x, a.y - co.y) < co.r + R) co.couper(this.degatsFleche(a)); this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe, de: a.own }); }
+      if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe, de: a.own }); }
       if (!fin && this.parer(a, R)) { this.fleches.splice(i, 1); continue; }      // arrêté par le bouclier du paladin, sans exploser
       if (!fin) for (const m of this.mobs) {
         if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + R || (a.perce && a.perce.has(m.id))) continue;
@@ -967,7 +967,7 @@ export class Partie {
           fin = true; break;
         }
         if (a.soin) { if (!a.perce.has(j.id)) { a.perce.add(j.id); this.soigner(j, a.soin); } continue; }      // marteau de lumière : il soigne au lieu de blesser
-        if (!this.paix && !pendu(j) && this.blesserJoueur(j, this.degatsFleche(a) * this.regles.tirAmi, a.x - a.vx * 0.05, a.y - a.vy * 0.05, true)) {
+        if (!this.paix && this.blesserJoueur(j, this.degatsFleche(a) * this.regles.tirAmi, a.x - a.vx * 0.05, a.y - a.vy * 0.05, true)) {
           if (a.lent) this.ralentir(j, a.lent * 0.5, 0.6);
           this.ev.push({ k: 'ami', x: r1(a.x), y: r1(a.y), de: a.own, a: j.id });
           fin = true; break;
@@ -998,7 +998,7 @@ export class Partie {
       for (const [b] of this.corps()) if (hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hurt = 0.05; this.entamer(b, d, ...this.source(z.own)); }
       for (const j of this.joueurs.values()) {
         if (j.etat !== 'ok' || this.esquive(j) || hyp(j.x - z.x, j.y - z.y) >= z.r) continue;
-        if (j.cocon) frapperCocon(this, j, d); else if (!this.paix && !pendu(j)) j.hp = Math.max(1, j.hp - this.absorber(j, d * this.regles.tirAmi * 0.5));
+        if (j.cocon) frapperCocon(this, j, d); else if (!this.paix) j.hp = Math.max(1, j.hp - this.absorber(j, d * this.regles.tirAmi * 0.5));
       }
       if (z.tm <= 0) zones.splice(i, 1);
     }
@@ -1292,7 +1292,7 @@ export class Partie {
         ro: r2(j.roll), rx: r2(j.rx), ry: r2(j.ry), kx: Math.round(j.kx), ky: Math.round(j.ky), rd: r2(j.resD),
         iv: j.inv > 0 ? 1 : 0, hu: j.hurt > 0 ? 1 : 0, e: j.etat, sg: Math.ceil(j.saigne), rv: r2(j.relev), mv: j.mv, le: j.lent > 0 ? r2(j.lent) : 0, lk: j.lentK, im: j.imm > 0 ? r2(j.imm) : 0, co: j.cocon ? Math.max(0.01, r2(j.cocon.pv / j.cocon.max)) : 0, po: j.poison > 0 ? 1 : 0,
         ln: j.lien ? [r1(j.lien.x), r1(j.lien.y), r1(j.lien.l), r2(Math.max(0, j.lien.hp / j.lien.max))] : undefined,      // enchaîné au billot : le centre, la longueur, ce qu'il reste de la chaîne
-        pr: j.prise ? r2(pendu(j) ? tientEncore(j) : etreinte(j)) : 0, pe: pendu(j) ? 1 : undefined, fo: j.trou ? 1 : undefined, si: j.silence > 0 ? r2(j.silence) : undefined, vo: j.vole ? [j.vole.p, r2(j.vole.t), j.vole.d] : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
+        pr: j.prise ? r2(etreinte(j)) : 0, fo: j.trou ? 1 : undefined, si: j.silence > 0 ? r2(j.silence) : undefined, vo: j.vole ? [j.vole.p, r2(j.vole.t), j.vole.d] : undefined, tr: j.prise && j.prise.par === 'corde' ? 1 : undefined, en: j.encre > 0 ? r2(j.encre) : 0,      // agrippé (force restante de la prise), aveuglé par l'encre
         // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre
         p: j.profil.perso || 'archer', rt: j.rollCd > 0 ? r2(j.rollCd) : 0, ch: j.charge > 0 ? r2(j.charge) : 0, cv: j.chargeV, tb: j.tourb ? 1 : 0, cg: j.boosts.criDegats ? 1 : 0,
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura

@@ -493,7 +493,6 @@ function piege(s, p) {
   const g = s.pg, ar = g && ARENES[s.ar];
   if (!g) return '';
   if (ar.trappes.some((z, i) => g.tr[i] > 0 && Math.abs(p.x - z.x) < z.l + 6 && Math.abs(p.y - z.y) < z.l + 6)) return 'La trappe cède ! Écarte-toi.';
-  if (g.co && Math.hypot(p.x - ar.noeud.x, p.y - ar.noeud.y) < g.co) return 'La corde du gibet va te prendre ! Sors du cercle.';
   if (g.rk < 1) return 'Les rigoles vont prendre feu ! Roule à travers les flammes, ou passe par le billot.';
   return '';
 }
@@ -556,7 +555,7 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pe ? ' · pendu' : j.pr ? ' · agrippé' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pr ? ' · agrippé' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
@@ -581,12 +580,10 @@ function majHud(E, s) {
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
-    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), lie = autres.find(j => j.e === 'ok' && j.ln), pendu = autres.find(j => j.e === 'ok' && j.pe), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
+    const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), lie = autres.find(j => j.e === 'ok' && j.ln), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
     else if (me.ln) aide = !autres.some(j => j.e === 'ok') ? `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.` : 'Enchaîné au billot ! Frappe ta chaîne avec tes alliés, avant que la lame tombe.';
     else if (lie) aide = `Aide à briser la chaîne ${de(nomDe(lie.id))}, avant que la lame tombe !`;
-    else if (me.pe) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pendu au gibet ! Un allié doit couper la corde pour te libérer.' : 'Pendu au gibet ! Martèle Espace pour te libérer.';
-    else if (pendu) aide = `${nomDe(pendu.id)} est pendu au gibet ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} la corde.`;
     else if (me.fo) aide = 'Tombé dans une trappe ! Tu peux encore viser et attaquer.';
     else if (me.pr && s.ar === 'echafaud') {
       const f = s.b?.fr?.find(f => f.hi === me.id);

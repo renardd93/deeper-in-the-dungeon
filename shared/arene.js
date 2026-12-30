@@ -78,8 +78,8 @@ export const ARENES = {
     piliers: [{ ...rond([265, 435, 22]), pend: 'corde' }, { ...rond([695, 125, 22]), pend: 'cage' }],      // en bas à gauche et en haut à droite
     // Portes des cachots, d'où sortent les condamnés. Les jumeaux entrent au nord, sous la grande herse
     portes: [{ x: 190, y: E.y0 + 14 }, { x: 770, y: E.y0 + 14 }, { x: E.x0 + 14, y: 120 }, { x: E.x0 + 14, y: 440 }, { x: E.x1 - 14, y: 120 }, { x: E.x1 - 14, y: 440 }],
-    // Pièges (voir server/pieges.js) : trappes carrées (l : demi-côté) dans les coins sans potence, nœud pendu au gibet, rigoles des murs au billot
-    trappes: [{ x: 265, y: 125, l: 34 }, { x: 695, y: 435, l: 34 }], gibet: { x: 265, y: 435, r: 22 }, noeud: { x: 220, y: 435 },
+    // Pièges (voir server/pieges.js) : trappes carrées (l : demi-côté) dans les coins sans potence, rigoles des murs au billot
+    trappes: [{ x: 265, y: 125, l: 34 }, { x: 695, y: 435, l: 34 }],
     rigoles: [[480, E.y0], [695, 125], [E.x1, 280], [480, E.y1], [265, 435], [E.x0, 280]].map(([x, y]) => ({ x, y, a: Math.atan2(280 - y, 480 - x), l: Math.hypot(480 - x, 280 - y) - 105 })),
   },
 };

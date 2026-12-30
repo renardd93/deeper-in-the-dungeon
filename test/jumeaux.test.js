@@ -357,8 +357,8 @@ test('chaîne et fil : leur résistance suit la force des joueurs, pas leur nomb
 
 // ---------- pièges de la salle ----------
 const PI = G.pieges, [T0] = AR.trappes;
-/** Combat où les rigoles et la corde ne se déclenchent pas toutes seules ; phase 2 si demandé */
-function salle(o = {}, furie = 0) { const c = combat(o); c.b.furie = furie; c.P.step(DT); c.P.pieges.rigoles.t = c.P.pieges.noeud.repos = 1e9; return c; }
+/** Combat où les rigoles ne se déclenchent pas toutes seules ; phase 2 si demandé */
+function salle(o = {}, furie = 0) { const c = combat(o); c.b.furie = furie; c.P.step(DT); c.P.pieges.rigoles.t = 1e9; return c; }
 
 test('trappe : elle grince sous les pas, puis s\'ouvre ; qui s\'y trouve encore tombe et reste coincé', () => {
   const { P, j } = salle({ x: T0.x + 10, y: T0.y }), q = P.pieges.trappes[0], hp = j.hp;
@@ -403,49 +403,11 @@ test('rigoles : aucun coin de la salle n\'est enfermé par le feu, le billot res
   for (const z of AR.rigoles) assert.ok(Math.abs(hyp(z.x + Math.cos(z.a) * z.l - AR.billot.x, z.y + Math.sin(z.a) * z.l - AR.billot.y) - AR.billot.r) < 1);
 });
 
-test('gibet : la corde prend qui s\'attarde dans son cercle, en phase 2 ; ses alliés la coupent', () => {
-  for (const furie of [0, 1]) for (const perso of PERSOS) {
-    const { P, j, k } = salle({ n: 2, perso: 'archer', ...AR.noeud }, furie); P.pieges.noeud.repos = 0;
-    j.x += 30; agir(P, Math.ceil(PI.corde.delai * 30) + 3);
-    assert.equal(!!j.prise, !!furie);
-    if (!furie) continue;
-    agir(P, 20); assert.ok(hyp(j.x - AR.noeud.x, j.y - AR.noeud.y) < 1); assert.ok(j.hp < j.st.pvMax);
-    assert.equal(P.instantane().j[0].pe, 1);
-    for (let i = 0; i < 20; i++) agir(P, 1, { roll: i % 2 === 0 });      // se débattre ne sert à rien tant qu'un allié est debout
-    assert.ok(j.prise);
-    assert.equal(P.liens(j.x, j.y, 'j0').length, 0); const [co] = P.liens(k.x, k.y, 'j1'); assert.equal(co.cle, 'noeud');
-    const hp = j.hp; co.couper(j.prise.o.max * 0.6); P.step(DT); assert.ok(j.prise);
-    co.couper(j.prise.o.max * 0.6); P.step(DT); P.step(DT);
-    assert.equal(j.prise, null); assert.ok(hp - j.hp < 2); assert.equal(evs(P, 'coupenoeud').length, 1);
-    assert.ok(P.pieges.noeud.repos > 1);
-  }
-});
-
-test('gibet : une flèche tirée sur le pendu ou sur le poteau coupe la corde sans blesser le pendu', () => {
-  for (const [x, a] of [[AR.noeud.x - 60, 0], [AR.gibet.x + 70, Math.PI]]) {
-    const { P, j } = salle({ n: 2, ...AR.noeud }, 1); P.pieges.noeud.repos = 0;
-    jusqua(P, () => j.prise, {}, 60); agir(P, 5); j.prise.dps = 0;
-    const o = j.prise.o, hp = j.hp;
-    P.fleches.push({ id: P.nid++, own: 'j1', x, y: AR.noeud.y, vx: Math.cos(a) * 640, vy: 0, ang: a, dmg: 5, life: 0.5, r: 4 });
-    for (let i = 0; i < 8; i++) P.step(DT);
-    assert.ok(o.hp < o.max, String(x)); assert.equal(j.hp, hp);
-  }
-});
-
-test('gibet : seul, on se libère en se débattant ; sinon la corde finit par céder', () => {
-  const { P, j } = salle({ ...AR.noeud }, 1); P.pieges.noeud.repos = 0;
-  jusqua(P, () => j.prise, {}, 60);
-  for (let i = 0; i < PI.corde.debat * 2 + 4 && j.prise; i++) agir(P, 1, { roll: i % 2 === 0 });
-  assert.equal(j.prise, null); assert.equal(j.etat, 'ok');
-  const L = salle({ n: 2, ...AR.noeud }, 1); L.P.pieges.noeud.repos = 0;
-  jusqua(L.P, () => L.j.prise, {}, 60); L.j.hp = 1e4; jusqua(L.P, () => !L.j.prise, {}, Math.ceil(PI.corde.duree * 30) + 5);
-});
-
-test('pièges : pendant l\'exécution, le feu s\'éteint et la corde lâche ; à la fin du combat, il n\'en reste rien', () => {
-  const { P, j, b, A, B } = salle({ n: 2, ...AR.noeud }, 1); P.pieges.noeud.repos = 0; P.pieges.rigoles.t = 0;
-  jusqua(P, () => j.prise, {}, 60); assert.ok(P.pieges.rigoles.l.length);
+test('pièges : pendant l\'exécution, le feu s\'éteint ; à la fin du combat, il n\'en reste rien', () => {
+  const { P, j, b, A, B } = salle({ n: 2 }, 1); P.pieges.rigoles.t = 0;
+  P.step(DT); assert.ok(P.pieges.rigoles.l.length);
   duo(P, 'execution'); P.step(DT);
-  assert.ok(!(j.prise && j.prise.par === 'noeud')); assert.equal(P.pieges.rigoles.l.length, 0);
+  assert.equal(P.pieges.rigoles.l.length, 0);
   b.scene = null; b.avant = 1e9; figer(A); figer(B); Object.assign(j, { x: AR.trappes[1].x, y: AR.trappes[1].y }); P.pieges.trappes[1] = { st: 'ouverte', t: 2 }; j.inv = 0; j.hp = j.st.pvMax; j.lien = null; P.step(DT); assert.ok(j.trou);
   P.debutEpisode(); assert.equal(j.trou, null); P.step(DT); assert.equal(P.pieges, null); assert.equal(P.instantane().pg, undefined);
 });
