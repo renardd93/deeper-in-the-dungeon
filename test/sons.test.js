@@ -36,14 +36,14 @@ test('chaque son demandé par le moteur existe', () => {
   const cites = [...source.matchAll(/(?:jouer|tenir|S\.la)\('([a-z_]+)'/g)].map(m => m[1]);
   assert.ok(cites.length > 60);
   for (const nom of [...cites.filter(n => !n.endsWith('_')), ...[ETATS, BOUCLES].flatMap(t => Object.values(t).flatMap(Object.values)), ...Object.values(TENTACULES), ...Object.values(COPIES).flatMap(Object.values)]) assert.ok(RECETTES[nom], nom);
-  for (const g of Object.values(ARENES)) for (const n of ['ambiance_' + g, ...['_touche', '_douleur', '_furie', '_mort'].map(s => g + s)]) assert.ok(RECETTES[n] || ['gardien_furie', 'pieuvre_douleur', 'centaure_douleur', 'jumeaux_douleur'].includes(n), n);
-  for (const g of ['squelette', 'araignee', 'noye', 'gladiateur', 'grimoire', 'condamne']) for (const s of ['_touche', '_mort']) assert.ok(RECETTES[g + s], g + s);
+  for (const g of Object.values(ARENES)) for (const n of ['ambiance_' + g, ...['_touche', '_douleur', '_furie', '_mort'].map(s => g + s)]) assert.ok(RECETTES[n] || ['gardien_furie', 'pieuvre_douleur', 'centaure_douleur', 'jumeaux_douleur', 'rampant_douleur'].includes(n), n);
+  for (const g of ['squelette', 'araignee', 'noye', 'gladiateur', 'grimoire', 'condamne', 'rejeton']) for (const s of ['_touche', '_mort']) assert.ok(RECETTES[g + s], g + s);
 });
 
 // Joue la ligne d'un événement dans chaque arène, avec un faux moteur, et relève les sons demandés
 function demandes(e, mien = false) {
   const l = [];
-  for (const [lieu, monstre] of [['gardien', 'squelette'], ['matriarche', 'araignee'], ['pieuvre', 'noye'], ['centaure', 'gladiateur'], ['archiviste', 'grimoire'], ['jumeaux', 'condamne']]) for (const perso of ['archer', 'barbare', 'mage', 'paladin']) {
+  for (const [lieu, monstre] of [['gardien', 'squelette'], ['matriarche', 'araignee'], ['pieuvre', 'noye'], ['centaure', 'gladiateur'], ['archiviste', 'grimoire'], ['jumeaux', 'condamne'], ['rampant', 'rejeton']]) for (const perso of ['archer', 'barbare', 'mage', 'paladin']) {
     const jouer = nom => { if (nom) l.push([lieu, nom]); };
     EVENEMENTS[e.k]({ x: 1, y: 1, x2: 2, y2: 2, id: 'j', pts: [[0, 0], [1, 1]], ...e }, { jouer, la: jouer, lieu, monstre, mien, boss: {}, perso: () => perso, serre: () => true });
   }
@@ -54,7 +54,7 @@ test('chaque événement du serveur a son bruitage', () => {
   const emis = new Set(readdirSync(new URL('../server', import.meta.url)).flatMap(f => [...lire('server/' + f).matchAll(/ev\.push\(\{ k: '([a-z]+)'/g)].map(m => m[1])));
   assert.ok(emis.size > 50);
   assert.deepEqual([...emis].filter(k => !EVENEMENTS[k] && !SILENCES.includes(k)), []);
-  for (const k of emis) if (EVENEMENTS[k]) for (const plus of [{}, { big: 1 }, { q: 'poison' }, { q: 'filet' }, { q: 'fleche' }, { q: 'hache' }, { q: 'lasso' }, { q: 'corde' }, { q: 'mot' }, { q: 'plume' }, { q: 'croc' }, { q: 'fil' }, { q: 'chaine' }, { fl: 1 }, { q: 'c_glace' }, { q: 'c_feu' }, { q: 'rature' }, { q: 'silence' }, { q: 'fracas' }, { p: 'volee' }, { fe: 1 }, { r: 200 }, { st: 'monte' }, { st: 'descend' }, { phase: 'niveau' }, { phase: 'victoire' }, { phase: 'echec' }]) {
+  for (const k of emis) if (EVENEMENTS[k]) for (const plus of [{}, { big: 1 }, { q: 'poison' }, { q: 'filet' }, { q: 'fleche' }, { q: 'hache' }, { q: 'lasso' }, { q: 'corde' }, { q: 'mot' }, { q: 'plume' }, { q: 'croc' }, { q: 'prise' }, { q: 'posee' }, { pr: 1 }, { q: 'fil' }, { q: 'chaine' }, { fl: 1 }, { q: 'c_glace' }, { q: 'c_feu' }, { q: 'rature' }, { q: 'silence' }, { q: 'fracas' }, { p: 'volee' }, { fe: 1 }, { r: 200 }, { st: 'monte' }, { st: 'descend' }, { phase: 'niveau' }, { phase: 'victoire' }, { phase: 'echec' }]) {
     for (const [lieu, nom] of demandes({ k, ...plus })) if (!(nom === 'gardien_furie' && lieu === 'gardien')) assert.ok(RECETTES[nom], `${k} : ${nom}`);
   }
 });

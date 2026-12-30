@@ -1,6 +1,6 @@
 // Écoute automatique d'une partie dans Chrome headless : pour chaque niveau, un joueur et trois bots affrontent le boss (phase 1, phase 2,
 // puis sa mort), le son du jeu est enregistré et mesuré, et la liste des bruitages joués ou jamais entendus est affichée.
-// Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique), NIVEAUX (« 12345 » par défaut), DUREE (secondes par phase, 35),
+// Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique), NIVEAUX (« 1234567 » par défaut), DUREE (secondes par phase, 35),
 // PERSO (archer), CAPTURES (dossier où écrire niveau1.wav, …), SEUL=1 (sans bots, et le joueur est tenu loin du boss : le Gardien saute et charge au lieu de tourbillonner),
 // PRESSE=1 (niveau 4 : le centaure enchaîne ses attaques sans souffler, rue au début de chaque phase, et un bot tombe).
 import puppeteer from 'puppeteer-core';
@@ -18,7 +18,7 @@ const nav = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr
 const pause = ms => new Promise(r => setTimeout(r, ms));
 let erreurs = 0;
 
-for (const n of [...(process.env.NIVEAUX || '12345')].map(Number)) {
+for (const n of [...(process.env.NIVEAUX || '1234567')].map(Number)) {
   const ctxNav = await nav.createBrowserContext(), p = await ctxNav.newPage(); await p.setViewport({ width: 1280, height: 720 });
   p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message); });
   p.on('console', m => { if (['error', 'warn'].includes(m.type()) && !m.text().includes('ScriptProcessorNode')) { erreurs++; console.log(m.type(), m.text()); } });
@@ -41,6 +41,7 @@ for (const n of [...(process.env.NIVEAUX || '12345')].map(Number)) {
   const P = [...srv.salons.salons.values()].at(-1).partie, j = [...P.joueurs.values()].find(j => !j.bot);
   let fond = 1;      // vie du boss tenue au-dessus de ce seuil
   const tenir = setInterval(() => { for (const q of P.joueurs.values()) if (q.etat === 'ok') q.hp = Math.max(q.hp, q.st.pvMax * 0.35); if (P.boss && fond) P.boss.hp = Math.max(P.boss.hp, P.boss.max * fond); }, 20);
+  if (P.puits) { P.mobs = []; P.brisees = 2; P.arene.seuil.forEach((q, i) => { const a = [...P.joueurs.values()][i]; if (a) Object.assign(a, q); }); Object.assign(P.puits.t, { x: 480, y: 555 }); }      // niveau 7 : tout le monde passe le couloir
   while (!P.boss) await pause(30);
   await p.mouse.move(640, 300); await p.mouse.down();
   const touches = ['w', 'd', 's', 'a'];

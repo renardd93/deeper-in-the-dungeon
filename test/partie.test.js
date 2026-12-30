@@ -146,7 +146,8 @@ function avecMatriarche(n = 1) {
 const attaquer = (b, st) => { b.st = st; b.tm = b.td = 0.01; };
 
 test('à chaque niveau, le boss entre dès le début ; la vague arrive peu à peu pendant le combat, puis les renforts prennent le relais', () => {
-  for (const c of d.episodes.episodes) for (const n of [1, 3]) {
+  // Le niveau 7 commence par un couloir et n'a que des renforts : voir puits.test.js
+  for (const c of d.episodes.episodes) for (const n of c.vague.nombre ? [1, 3] : []) {
     const P = partieA(n, { episode: c.numero }), total = c.vague.nombre + c.vague.parJoueurEnPlus * (n - 1), max = Math.max(c.vague.maxEnVie, c.boss.renforts?.maxEnVie || 0) + n - 1;
     assert.equal(P.phase, 'entree'); assert.equal(P.boss, null); assert.equal(P.aSpawner, total);
     const pas = () => { for (const j of P.joueurs.values()) { j.hp = j.st.pvMax; j.inv = 9; } P.boss && (P.boss.hp = P.boss.max); P.step(DT); };
@@ -559,8 +560,8 @@ test('mage : téléportation instantanée, payée en mana, avec un court instant
 
 test('mage : la téléportation franchit les piliers et arrive toujours sur un sol libre, dans la salle', () => {
   const D = d.personnages.mage.roulade.distance, s = mages().j.st;
-  for (const ar of Object.values(ARENES)) {
-    const A = ar.murs;
+  for (const base of Object.values(ARENES)) {
+    const ar = base.etapes ? { ...base, ...base.etapes.at(-1) } : base, A = ar.murs;      // niveau 7 : la grande salle
     const libre = (x, y) => !horsMurs(x, y, ar, 12 - 1e-6) && ar.piliers.every(q => Math.hypot(x - q.x, y - q.y) >= q.r + 12 - 1e-6);
     let n = 0, traverses = 0;
     for (let x = A.x0 + 12; x <= A.x1 - 12; x += 17) for (let y = A.y0 + 12; y <= A.y1 - 12; y += 17) {
@@ -573,7 +574,7 @@ test('mage : la téléportation franchit les piliers et arrive toujours sur un s
         if (ar.piliers.some(q => Math.hypot((x + p.x) / 2 - q.x, (y + p.y) / 2 - q.y) < q.r)) traverses++;
       }
     }
-    assert.ok(n > 5000 && traverses > 20);
+    assert.ok(n > 5000 && traverses > 20, ar.id + ' ' + n + ' ' + traverses);
   }
 });
 

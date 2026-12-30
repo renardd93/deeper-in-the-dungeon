@@ -1,4 +1,4 @@
-// Recettes des bruitages des six boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
+// Recettes des bruitages des sept boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
 // de la variante, et rend un son. Son volume se règle dans data/sons.json, sous le même nom ; ce qui le déclenche est dans sons.js.
 //   s(groupe, variantes, recette, plus)    groupe : boss, ennemis, joueurs, ambiance ou interface
 //   plus : { boucle : tourne tant que le jeu le demande ; fort : les autres sons s'effacent un instant derrière lui }
@@ -548,5 +548,64 @@ const jumeaux = {
     [semer(vide(13.5), 9, () => 13 * al(), () => bulle(al, entre(al, 700, 1300), 0.05, 0.7), () => entre(al, 0.3, 1)), 0, 0.12], [semer(vide(13.5), 2, () => 12 * al(), () => grince(al, { duree: 0.9, rythme: courbe([0, 18], [0.9, 40]), caisse: [240, 560, 1100], q: 8 })), 0, 0.14], [semer(vide(13.5), 90, () => 13.2 * al(), () => crepite(al), () => 0.1 + 0.9 * Math.pow(al(), 3)), 0, 0.2]), 1.5)), BOUCLE),
 };
 
+// ---------- le Rampant : mains nues sur la pierre, articulations qui craquent, souffle énorme ----------
+/** Flamme : un souffle sourd qui gonfle, et des crépitements */
+const brasier = (al, duree, forme, n = 40) => couches(duree, [caler(gagner(filtrer(bruit(al, duree, 'rose'), 'bande', courbe([0, 260], [duree * 0.3, 900], [duree, 380]), 0.8), forme)), 0, 1], [semer(vide(duree), n, () => duree * 0.9 * al(), () => crepite(al), () => entre(al, 0.2, 1)), 0, 0.5]);
+/** Paume mouillée qui claque sur la dalle, puis les ongles */
+const paume = al => couches(0.22, [coup(al, { de: 260, a: 105, vite: 0.018, tenue: 0.022, claque: 1.1, clair: 2100 }), 0, 1], [claquettes(al, 0.06, 4, 1900, k => 0.012 + k * 0.03), 0, 0.5]);
+/** Cri sans yeux ni langue : aigu, déchiré, qui se casse */
+const huer = (al, { duree, hz, force, dur = 1 }) => tuyau(couches(duree, [strider(al, { duree, hz: t => hz(t) * 1.5, force, hache: 19, siffle: 0.5, dur }), 0, 0.7], [crier(al, { duree, hz, force, rauque: 0.9, k: 1.1 }), 0, 0.9]), 9, 0.35, 0.4);
+
+const rampant = {
+  rampant_eveil: s(BO, 1, al => couches(3.4, [claquettes(al, 1.1, 14, 1500, k => k * k), 0, 0.5], [os(al, 0.9, 12), 0.7, 0.6], [huer(al, { duree: 1.7, hz: courbe([0, 210], [0.3, 430], [1, 520], [1.7, 240]), force: courbe([0, 0], [0.25, 0.8], [1, 1], [1.7, 0]) }), 1.4, 1], [seisme(al, 1.6, courbe([0, 0], [0.4, 1], [1.6, 0])), 1.4, 0.5]), FORT),
+  rampant_pas: s(BO, 5, al => paume(al)),
+  // Revers : ses épaules se déboîtent, puis le bras fauche
+  rampant_arme: s(BO, 2, al => couches(0.75, [os(al, 0.5, 8), 0, 1], [grince(al, { duree: 0.5, rythme: courbe([0, 30], [0.5, 95]), caisse: [320, 780, 1600], q: 8 }), 0.05, 0.5], [souffle(al, { duree: 0.6, hz: courbe([0, 500], [0.6, 1300]), q: 2, forme: courbe([0, 0], [0.5, 1], [0.6, 0]) }), 0.05, 0.45])),
+  rampant_revers: s(BO, 3, al => couches(0.95, [fouet(al, 0.36, 1100), 0, 1], [coup(al, { de: 230, a: 60, tenue: 0.08, claque: 1.1, clair: 1700 }), 0.12, 0.9], [grince(al, { duree: 0.3, rythme: courbe([0, 260], [0.3, 120]), caisse: [900, 2100, 3700], q: 9 }), 0.1, 0.45], [gravats(al, 0.6, 14), 0.2, 0.3])),
+  projete: s(BO, 2, al => couches(0.8, [chair(al, 0.8), 0, 1], [impact(al, 0.7), 0.01, 0.6], [souffle(al, { duree: 0.6, hz: courbe([0, 1500], [0.6, 300]), q: 1, forme: chute(0.02, 0.2) }), 0.04, 0.6])),
+  // Souffle : une aspiration qui n'en finit pas, puis le vent
+  rampant_inspire: s(BO, 2, al => couches(1.3, [souffle(al, { duree: 1.25, hz: courbe([0, 380], [1.1, 1700], [1.25, 2100]), q: 1.6, forme: courbe([0, 0], [0.3, 0.45], [1.1, 1], [1.25, 0]), couleur: 'rose' }), 0, 1], [os(al, 0.8, 7), 0.25, 0.4])),
+  rampant_souffle: s(BO, 2, al => { const v = ondule(al, 17), f = courbe([0, 0], [0.05, 1], [1, 0.85], [1.5, 0]); return couches(1.55, [caler(gagner(filtrer(bruit(al, 1.5, 'rose'), 'bande', courbe([0, 1400], [0.2, 760], [1.5, 380]), 0.8), t => f(t) * (0.7 + 0.35 * v()))), 0, 1.2], [caler(gagner(filtrer(bruit(al, 1.5), 'haut', 2600), t => f(t) * (0.5 + 0.5 * v()))), 0, 0.3], [coup(al, { de: 160, a: 55, tenue: 0.1, claque: 0.5 }), 0, 0.7]); }, FORT),
+  // Il a faim : les dents claquent, puis il se jette
+  rampant_guette: s(BO, 2, al => couches(1.35, [claquettes(al, 1.2, 22, 2600, k => 1.15 * Math.sqrt(k)), 0, 0.9], [glaire(al, 0.9, 18, [180, 900]), 0.2, 0.7])),
+  rampant_avale: s(BO, 1, al => couches(1.9, [chair(al, 0.7), 0, 1], [brasier(al, 0.5, chute(0.02, 0.14), 26), 0, 0.8], [glaire(al, 0.8, 30, [120, 560]), 0.18, 1], [coup(al, { de: 210, a: 62, vite: 0.09, tenue: 0.12, claque: 0.2 }), 0.62, 0.9], [brasier(al, 0.9, cloche(0.9, 0.4, 1), 20), 0.95, 0.5]), FORT),
+  rampant_recrache: s(BO, 1, al => couches(1.6, [glaire(al, 0.6, 26, [150, 800]), 0, 0.9], [huer(al, { duree: 0.7, hz: courbe([0, 240], [0.2, 470], [0.7, 200]), force: courbe([0, 0.3], [0.15, 1], [0.7, 0]) }), 0.12, 0.9], [brasier(al, 1, chute(0.03, 0.3), 50), 0.35, 1]), FORT),
+  rampant_manque: s(BO, 1, al => couches(1.2, [ecrasement(al, 1, 0.8), 0, 0.9], [os(al, 0.8, 16), 0.02, 0.9], [claquettes(al, 0.4, 7, 2300), 0.4, 0.4])),
+  rampant_touche: s(BO, 4, al => couches(0.24, [chair(al, 1.2), 0, 1], [os(al, 0.1, 2), 0, 0.4])),
+  dans_le_noir: s(BO, 3, al => couches(0.2, [coup(al, { de: 130, a: 70, tenue: 0.03, claque: 0.15, clair: 500 }), 0, 1])),      // coup qui ne porte presque pas : mat, sans éclat
+  // Phase 2 : tambours qui courent, cuivres qui montent, et son cri par-dessus
+  rampant_furie: s(BO, 1, al => {
+    const x = vide(4.4), sec = d => courbe([0, 0], [0.007, 1], [d * 0.72, 0.85], [d, 0]), La = [110, 164.8, 220, 261.6, 329.6], Sib = [116.5, 174.6, 233.1, 293.7, 349.2], Sol = [98, 146.8, 196, 233.1, 293.7];
+    ajouter(x, claquettes(al, 0.8, 26, 1700, k => 0.75 * Math.sqrt(k)), 0, 0.5); ajouter(x, roulement(al, 0.8, [14, 30], courbe([0, 0.2], [0.8, 1])), 0.05, 0.9);
+    for (const [notes, t, d, g] of [[La, 0.85, 0.3, 1], [La, 1.22, 0.14, 0.8], [Sib, 1.42, 0.34, 1], [Sol, 1.86, 0.24, 0.9], [[...La, 440, 659.3], 2.45, 1.5, 1.25]]) { ajouter(x, fanfare(al, notes, d + 0.05, sec(d), { rage: 3.9, clair: 5400 }), t, 1.5 * g); ajouter(x, impact(al, g), t, 0.85 * g); }
+    ajouter(x, huer(al, { duree: 1.7, hz: courbe([0, 330], [0.25, 560], [1.1, 620], [1.7, 260]), force: courbe([0, 0.4], [0.1, 1], [1.1, 0.9], [1.7, 0]), dur: 1.2 }), 2.4, 1.1);
+    for (const hz of [440, 523.3, 659.3]) ajouter(x, choeur(al, hz, 1.6, sec(1.6), { ouvert: 0.85 }), 2.45, 0.42);
+    return saturer(caler(x), 2.8);
+  }, FORT),
+  // Il s'éteint comme une flamme : le cri se casse, les os lâchent, un dernier souffle
+  rampant_mort: s(BO, 1, al => { const tient = d => courbe([0, 0], [0.2, 1], [d * 0.45, 0.75], [d, 0]); return couches(5, [impact(al, 1), 0, 0.8], [huer(al, { duree: 1.5, hz: courbe([0, 520], [0.3, 610], [1.5, 150]), force: courbe([0, 0.7], [0.1, 1], [0.9, 0.7], [1.5, 0]) }), 0, 1], [os(al, 1.2, 34), 1.2, 0.8], [ecrasement(al, 1.4, 1.1), 1.55, 0.9], [brasier(al, 1.8, chute(0.1, 0.6), 70), 1.6, 0.6], ...[220, 277.2, 329.6, 440].map(hz => [choeur(al, hz, 3, tient(3), { ouvert: 0.4 }), 1.9, 0.4])); }, FORT),
+
+  rejeton_reveil: s(EN, 2, al => couches(1, [os(al, 0.6, 10), 0, 0.8], [huer(al, { duree: 0.55, hz: courbe([0, 420], [0.2, 760], [0.55, 420]), force: cloche(0.55, 0.3, 1) }), 0.32, 0.8])),
+  rejeton_sort: s(EN, 3, al => couches(0.7, [claquettes(al, 0.6, 12, 2100), 0, 1], [gravats(al, 0.5, 8), 0, 0.5])),
+  rejeton_frappe: s(EN, 3, al => couches(0.3, [souffle(al, { duree: 0.2, hz: courbe([0, 900], [0.1, 2400], [0.2, 1100]), q: 1.6 }), 0, 1], [claquettes(al, 0.06, 4, 2500), 0.08, 0.5])),
+  rejeton_touche: s(EN, 4, al => couches(0.24, [chair(al, 1.5), 0, 1], [os(al, 0.1, 2), 0, 0.5])),
+  rejeton_mort: s(EN, 3, al => couches(0.85, [huer(al, { duree: 0.4, hz: courbe([0, 800], [0.4, 340]), force: chute(0.01, 0.16) }), 0, 0.7], [os(al, 0.6, 13), 0.1, 1])),
+
+  // La torche et le puits
+  torche_prise: s(EN, 2, al => couches(0.6, [brasier(al, 0.5, cloche(0.5, 0.35, 1), 14), 0, 1], [resonne(al, { hz: 420, tenue: 0.02, dur: 0.4, modes: 4, frappe: 0.6 }), 0, 0.5])),
+  torche_posee: s(EN, 2, al => couches(0.45, [coup(al, { de: 230, a: 100, tenue: 0.03, claque: 0.9, clair: 1700 }), 0, 1], [brasier(al, 0.35, chute(0.02, 0.1), 10), 0.02, 0.6])),
+  feu_eteint: s(BO, 1, al => couches(1.4, [souffle(al, { duree: 0.35, hz: courbe([0, 1500], [0.35, 260]), q: 0.9, forme: chute(0.01, 0.1) }), 0, 1], [caler(gagner(filtrer(bruit(al, 1.3), 'haut', courbe([0, 3000], [1.3, 5200])), chute(0.05, 0.35))), 0.12, 0.5], [glas(al, 246.9), 0.05, 0.3])),
+  feu_prend: s(EN, 2, al => couches(1.2, [brasier(al, 1.1, courbe([0, 0], [0.06, 1], [0.4, 0.55], [1.1, 0]), 50), 0, 1], [coup(al, { de: 180, a: 80, tenue: 0.07, claque: 0.3 }), 0, 0.6])),
+  mains_saisissent: s(EN, 2, al => couches(0.8, [gravats(al, 0.4, 14), 0, 0.7], ...[0, 0.05, 0.11, 0.16].map(t => [paume(al), t, 0.8]), [chuchote(al, 0.55, { rythme: 9, force: chute(0.02, 0.25) }), 0.1, 0.8])),
+  noir_murmure: s(EN, 1, al => [0, 1].map(() => boucler(couches(6, [chuchote(al, 5.9, { rythme: 6, clair: 0.9, force: t => 0.55 + 0.45 * Math.sin(t * 1.7) }), 0, 1], [semer(vide(6), 16, () => 5.6 * al(), () => claquettes(al, 0.1, 5, 1700)), 0, 0.35]), 0.8)), BOUCLE),
+  trou_chute: s(EN, 1, al => couches(1.3, [gravats(al, 0.9, 26, 1.3), 0, 0.8], [souffle(al, { duree: 0.7, hz: courbe([0, 1300], [0.7, 240]), q: 1.1 }), 0, 0.9], [coup(al, { de: 140, a: 48, tenue: 0.09, claque: 0.6 }), 0.62, 0.8])),
+  grille_leve: s(EN, 1, al => couches(1.5, [grince(al, { duree: 1.2, rythme: courbe([0, 26], [1.2, 62]), caisse: [330, 860, 1900, 3200], q: 11 }), 0, 0.8], [maillons(al, 1.2, 26, { hz: 1500, quand: k => k }), 0, 0.6], [epee(al, 330, 0.14), 1.2, 0.7])),
+  porte_ouvre: s(EN, 1, al => couches(2.2, [glisse(al, 1.9, courbe([0, 0], [0.25, 1], [1.7, 0.9], [1.9, 0])), 0, 1], [seisme(al, 1.9, courbe([0, 0], [0.3, 1], [1.9, 0])), 0, 0.5], [coup(al, { de: 180, a: 52, tenue: 0.12, claque: 0.9 }), 1.85, 0.9])),
+  herse_tombe: s(BO, 1, al => couches(2, [maillons(al, 0.3, 20, { hz: 1700, quand: k => k }), 0, 0.6], [impact(al, 1), 0.26, 1], [epee(al, 230, 0.45), 0.27, 0.6], [gravats(al, 0.9, 20), 0.34, 0.35]), FORT),
+
+  // Le lieu : un air immobile, des gouttes très loin, et parfois une main qui se pose quelque part
+  ambiance_rampant: s(AM, 1, al => [0, 1].map(() => boucler(couches(14, [vent(al, 14, entre(al, 420, 520), 2.8, 0.3), 0, 0.45], [semer(vide(14), 7, () => 13 * al(), () => goutte(al), () => entre(al, 0.3, 1)), 0, 0.22], [semer(vide(14), 4, () => 12.6 * al(), () => paume(al), () => entre(al, 0.2, 0.7)), 0, 0.14], [semer(vide(14), 2, () => 11.5 * al(), () => chuchote(al, 1.4, { rythme: 5 })), 0, 0.12]), 1.5)), BOUCLE),
+};
+
 /** Une entrée par arène : le boss, ses monstres et l'ambiance du lieu */
-export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure, archiviste, jumeaux };
+export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure, archiviste, jumeaux, rampant };

@@ -59,6 +59,7 @@ for (const { numero, nom } of P.d.episodes.episodes) {
   for (const o of P.joueurs.values()) { P.genererNiveau(o); P.choisir(o.id, o.lv.choix[0]); }
   while (P.phase !== 'entree') await pause(50);
   j.inv = 1e9; P.aSpawner = 0; P.mobs = [];
+  if (P.puits) { P.brisees = 2; [...P.joueurs.values()].forEach((a, i) => Object.assign(a, P.arene.seuil[i])); Object.assign(P.puits.t, { x: 480, y: 555 }); }      // niveau 7 : tout le monde passe le couloir
   for (let i = 0; i < 40 && !(P.boss?.hp < P.boss?.max); i++) await pause(500);
   await pause(1500); await photo(`08_niveau_${numero}`);
   verifier(P.boss && P.boss.hp < P.boss.max, `${nom} : les bots attaquent le boss (${Math.round(P.boss?.hp / P.boss?.max * 100)} % de sa vie)`);

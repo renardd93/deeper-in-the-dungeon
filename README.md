@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), cinq épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, l'arène du centaure, puis la bibliothèque maudite de l'Archiviste.
+Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), sept épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, l'arène du centaure, la bibliothèque maudite de l'Archiviste, la place d'exécution des jumeaux du bourreau, puis le puits sans lumière du Rampant.
 
 ## Lancer en local
 
@@ -11,7 +11,7 @@ npm start            # http://localhost:3000
 ```
 
 Ouvre la page, choisis un nom et un personnage (modifiable dans le salon), **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
-En local, `http://localhost:3000/?episode=6` démarre directement à l'épisode 6 (ou 2, 3, 4, 5 ; la partie n'est alors pas enregistrée).
+En local, `http://localhost:3000/?episode=7` démarre directement à l'épisode 7 (ou 2, 3, 4, 5, 6 ; la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
 ## Commandes
@@ -24,6 +24,7 @@ Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur 
 | Pouvoirs 1 à 4 | clic droit ou A, E, R, C (AZERTY ; touches physiques Q, E, R, C en QWERTY) |
 | Consommables | 1 à 9 (une fois par épisode chacun) |
 | Relever un allié à terre | maintenir F à côté de lui |
+| Torche (épisode 7) | F pour la prendre, clic gauche pour la poser devant soi |
 | Menu (volume, reprendre / quitter la partie) | Échap (la partie continue pendant le menu) |
 | Couper ou remettre le son | M |
 
@@ -240,6 +241,29 @@ Pendant l'exécution, le feu s'éteint.
 
 Réglages dans `data/episodes.json` : `jumeaux`, `condamne` et `boulet` dans `monstres` ; `jumeaux.pieges` pour les pièges (`trappes`, `rigoles` : retirer l'un d'eux le supprime ; leurs emplacements sont dans `ARENES.echafaud` de `shared/arene.js`) ; une entrée par attaque (`couture.ecart` : écart de vie qui déclenche le soin ; `couture.soin` : part de vie rendue par seconde ; `couture.fil` : résistance du fil, en secondes de coups de tout le groupe ; `execution.chaine` : résistance de la chaîne du billot, en secondes de coups de tout le groupe ; `execution.chaineADeux` : la même quand ils ne sont que deux debout ; `furie.seuil` : vie restante, à eux deux, qui ouvre la phase 2 ; `seuls` : attaques de chacun entre deux attaques communes). Contre un joueur seul, ils n'attaquent pas en même temps avant la phase 2. Pour ajouter une attaque, suivre l'en-tête de `server/jumeaux.js`.
 
+### Niveau 7 : le puits sans lumière
+
+Une seule torche pour tout le groupe. **On ne voit que ce qui est éclairé** : dans le noir, un joueur ne voit même plus son personnage, et le boss disparaît.
+
+- **La torche** : F pour la prendre, clic gauche pour la poser devant soi. Les deux gestes prennent un instant, pendant lequel on ne bouge pas ; un coup reçu les interrompt. Son porteur marche et roule, mais n'attaque pas et ne lance aucun pouvoir.
+- **Le noir** : une créature qui n'est pas éclairée ne craint presque pas les coups (`noir`). Rester trop longtemps dans l'obscurité, c'est être saisi par des mains qui sortent du sol (`mains`).
+- **Les braseros** : le porteur les allume en passant tout près, et y rallume la torche. Ils s'éteignent avec le temps, sauf le dernier. Si plus rien ne brûle, l'un d'eux finit par se raviver.
+- **Petites lueurs** : elles laissent voir, mais ne rendent pas le boss vulnérable. Tirs du mage, boule de feu (un peu plus), météore, brûlures, marteau du paladin, éclat d'une parade parfaite.
+
+L'épisode commence par un **couloir**, sans combat contre le boss, avec trois leçons à l'écran : porter la torche entre les trous, la poser pour battre un rejeton, allumer deux braseros pour ouvrir la porte. Quand tout le groupe est entré avec la torche, la porte retombe. Après un échec, on repart devant la porte ouverte.
+
+**Le Rampant** : un géant décharné, sans yeux, qui tourne à quatre pattes au bord de la lumière.
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Le revers | son bras fauche devant lui et projette les joueurs hors de la lumière ; le porteur lâche la torche, qui reste sur place | rouler, ou passer dans son dos |
+| Le souffle | il gonfle la poitrine, puis souffle : le vent repousse les joueurs et éteint torche et braseros | sortir la torche du cône annoncé ; une roulade du porteur protège la flamme |
+| La torche avalée (phase 2) | il bondit sur la torche et l'avale. Il court alors ventre au ciel, et son ventre est la seule lumière de la salle | le frapper : il finit par la recracher et reste sonné. La fois suivante, le bond est annoncé : si on emporte la torche à temps, il s'écrase |
+
+**Rejetons** : plus petits que lui, ils arrivent un par un pendant le combat.
+
+Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `rampant.puits` pour la torche (`rayon`, `prend` et `pose` : durée des gestes, `devant` : distance où elle est posée), les braseros (`duree` : temps avant qu'ils s'éteignent), les trous et les mains ; `rampant.puits.tient` : secondes de souffle qu'une flamme supporte. Lieux : `ARENES.puits` dans `shared/arene.js`. Portée des lueurs à l'écran : `imagePuits` dans `client/js/rendu.js`. Pour ajouter une attaque, suivre l'en-tête de `server/rampant.js`.
+
 ## Sons
 
 Tous les bruitages sont calculés par le code au chargement de la page : aucun fichier audio, aucune musique. Chaque boss a sa voix, ses préparations d'attaque, ses impacts, sa seconde phase et sa mort ; ses monstres, l'ambiance et l'écho de son arène vont avec.
@@ -249,6 +273,7 @@ On n'entend que les bruits de son propre personnage (pas, attaques, pouvoirs, co
 Au niveau 4, les gestes des gladiateurs, les filets, le lasso (sauf quand il tourne) et le début des attaques du centaure sont muets, pour ne pas couvrir le reste (`SILENCES` dans `client/js/sons.js`).
 Au niveau 5, un pouvoir copié garde le son du joueur, en plus grave (`COPIES` dans `client/js/sons.js`).
 Au niveau 6, un coup sur la plaie ne sonne pas comme un coup sur le cuir, deux coups d'enclume annoncent chaque attaque commune, et un tambour bat les secondes qui restent pour achever le second frère.
+Au niveau 7, ses mains sur la pierre disent où est le Rampant quand on ne le voit pas, et un coup donné dans le noir sonne mat.
 
 - Les écouter un par un : `http://localhost:3000/?sons` (lien en bas de l'accueil).
 - Volumes : `data/sons.json` (`general`, `groupes`, `portee` en pixels, `echo` par arène, et `volumes` de chaque son : 1 normal, 0 coupé, 2 double). Recharger la page suffit.
@@ -271,6 +296,8 @@ server/copies.js    épisode 5 : les seize pouvoirs copiés, sorts au sol, silen
 server/grimoires.js  épisode 5 : grimoires volants
 server/pieges.js    pièges de l'épisode 6 : trappes et rigoles en feu
 server/jumeaux.js   boss de l'épisode 6 : deux corps, attaques de chacun et à deux, couture, exécution, survivant
+server/puits.js     épisode 7 : torche, braseros, lumière et noir, trous, leçons du couloir
+server/rampant.js   boss de l'épisode 7 : revers, souffle, torche avalée
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up, volumes des sons
@@ -282,6 +309,7 @@ client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'é
 client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaure et gladiateurs de l'épisode 4, construits et animés en code
 client/js/bibliotheque.js, archiviste.js, grimoire.js  salle et rayonnages, Archiviste et grimoires de l'épisode 5, construits et animés en code
 client/js/echafaud.js, pieges.js, jumeaux.js, condamne.js  place d'exécution, ses pièges, jumeaux et condamnés de l'épisode 6, construits et animés en code
+client/js/noir.js, puits.js, rampant.js, bete.js  obscurité de l'épisode 7, torche, braseros et couloir, Rampant et rejetons, construits et animés en code
 client/js/sons.js   moteur de sons : ce qui déclenche chaque bruitage, position, volume, écho
 client/js/bruitages.js, bruitages-boss.js, synthese.js  recettes des bruitages et outils de synthèse, calculés en tâche de fond par atelier-sons.js
 ```
@@ -300,6 +328,7 @@ node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par
 node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés, une capture par attaque de l'Engloutisseuse
 node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiateurs, une capture par attaque du centaure
 node outils/essai-niveau5.mjs         # visite de l'épisode 5 : salle, grimoires, attaques de l'Archiviste, les seize pouvoirs copiés
+node outils/essai-niveau7.mjs         # visite de l'épisode 7 : couloir, lumière et noir, une capture par attaque du Rampant
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2

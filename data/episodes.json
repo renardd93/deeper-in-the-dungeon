@@ -43,6 +43,13 @@
         "pv": 800, "pvParJoueurEnPlus": 1.45, "furie": "Au billot !", "genoux": "Vite, achevez l'autre !", "survivant": "Il recoud son frère contre lui…",
         "renforts": { "monstre": "condamne", "intervalle": 6, "hateParJoueurEnPlus": 0.5, "maxEnVie": 3, "furie": { "entree": 3, "parJoueurEnPlus": 1, "intervalle": 5, "maxEnVie": 4 } } },
       "variante": { "monstre": "boulet", "chance": 0.2 }
+    },
+    {
+      "numero": 7, "nom": "Le puits sans lumière", "arene": "puits",
+      "vague": { "monstre": "rejeton", "nombre": 0, "parJoueurEnPlus": 0, "maxEnVie": 1, "intervalle": 3 },
+      "boss": { "id": "rampant", "nom": "Le Rampant", "annonce": "Quelque chose tourne autour de la lumière…", "victoire": "Le Rampant est mort dans la lumière !",
+        "pv": 1500, "pvParJoueurEnPlus": 0.9, "furie": "Il a faim de lumière !",
+        "renforts": { "monstre": "rejeton", "intervalle": 13, "hateParJoueurEnPlus": 0.4, "maxEnVie": 1, "furie": { "intervalle": 10, "maxEnVie": 2 } } }
     }
   ],
   "difficulteApresDernier": 1.3,
@@ -160,7 +167,21 @@
         "trappes": { "delai": 0.9, "ouverte": 2.5, "degats": 28, "coince": 1.6, "repos": 4 },
         "rigoles": { "premiere": 4, "nombre": 3, "annonce": 1.5, "duree": 5, "repos": 9, "largeur": 28, "degats": 18 } },
       "survivant": { "soin": 0.35, "degats": 3, "rayon": 38, "vitesse": 96, "accourt": 190, "place": 1.6, "recoud": 2.6, "pause": [0.4, 0.9], "recu": 0.55, "plaie": 1.4, "coince": 1.2,
-        "fleau": { "poids": 2, "preparation": 1, "coups": 3, "delai": 0.72, "portee": 330, "rayon": 92, "degats": 34, "epuise": 2.4 } } }
+        "fleau": { "poids": 2, "preparation": 1, "coups": 3, "delai": 0.72, "portee": 330, "rayon": 92, "degats": 34, "epuise": 2.4 } } },
+    "rejeton": { "pv": 46, "vitesse": 92, "degats": 10, "rayon": 14, "cadence": 1.2, "portee": 11 },
+    "rampant": { "rayon": 34, "vitesse": 185, "fuite": 230, "accourt": 250, "virage": 5, "marge": 45, "degatsContact": 16, "approche": 4, "pause": [1.1, 2.2], "entree": 1.8,
+      "attaques": ["revers", "revers", "souffle"],
+      "furie": { "seuil": 0.55, "cri": 1.6, "pause": [0.6, 1.4] },
+      "revers": { "portee": 100, "rayon": 135, "angle": 2.3, "angleVentre": 3, "preparation": 0.8, "preparationVentre": 0.7, "verrou": 0.25, "degats": 24, "projette": [130, 260], "recuperation": 1.3, "recuperationVentre": 0.9 },
+      "souffle": { "portee": 165, "longueur": 330, "angle": 0.95, "preparation": 1.25, "verrou": 0.35, "duree": 1.2, "force": 1500, "recuperation": 1.7 },
+      "gobe": { "portee": 230, "rayon": 58, "preparation": 1.4, "verrou": 0.4, "bond": 0.42, "degats": 22, "avale": 1.1, "manque": 2.2, "recharge": 24 },
+      "ventre": { "rayon": 125, "rend": 0.13, "vitesse": 150, "pause": [0.5, 1.1], "sonne": 2.4 },
+      "puits": {
+        "noir": 0.15, "tient": 0.5, "reveil": 125, "retardataires": 9,
+        "torche": { "rayon": 175, "portee": 30, "prend": 0.55, "pose": 0.5, "devant": 26 },
+        "brasero": { "rayon": 125, "portee": 46, "allume": 0.45, "duree": 38, "ravive": 4 },
+        "trous": { "degats": 12 },
+        "mains": { "delai": 4, "intervalle": 1.9, "degats": 8, "tient": 0.45 } } }
   },
   "regles": {
     "tirAmi": 0.5, "saignement": 25, "tempsRelever": 2.5, "porteeRelever": 45, "pvRelever": 0.35,

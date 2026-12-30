@@ -38,6 +38,19 @@ const B = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
 // Niveau 6 : la place d'exécution, sous la prison. Deux potences pour prendre la chaîne des jumeaux (« pend » : ce qui y est accroché), et au centre un billot à ras du
 // sol, qu'on enjambe (« billot » : là où tombe la lame de l'exécution).
 const E = { x0: A.x0, y0: -30, x1: A.x1, y1: 590 };
+// Niveau 7 : le puits sans lumière. Un couloir au sud, puis la grande salle ronde. Ses étapes (numéro envoyé comme le plan des rayonnages) :
+//   0 le couloir jusqu'à la grille, 1 jusqu'à la porte, 2 porte ouverte (« parties » : couloir, passage et salle se rejoignent), 3 la salle seule, porte refermée
+// trous : on y tombe si l'on marche dessus ; braseros : à allumer avec la torche, les deux premiers ouvrent la porte (voir server/puits.js)
+const S7 = { x: 480, y: 280, a: 335, b: 335 }, K = { x0: 380, x1: 580, y1: 1550, grille: 935, porte: 690 };
+const surRond = (deg, marge) => { const t = deg * Math.PI / 180; return { x: Math.round(S7.x + Math.cos(t) * (S7.a - marge)), y: Math.round(S7.y + Math.sin(t) * (S7.b - marge)), t }; };
+const COULOIR = { x0: K.x0, x1: K.x1, y1: K.y1 }, CADRE = { x0: S7.x - S7.a, y0: S7.y - S7.b, x1: S7.x + S7.a, y1: S7.y + S7.b };
+const FOYERS = [[414, 790, 13], [546, 790, 13], [328, 128, 14], [632, 128, 14], [328, 432, 14], [632, 432, 14]].map(rond);
+const ETAPES = [
+  { murs: { ...COULOIR, y0: K.grille }, piliers: [] },
+  { murs: { ...COULOIR, y0: K.porte }, piliers: FOYERS.slice(0, 2) },
+  { murs: { ...CADRE, y1: K.y1 }, piliers: FOYERS, parties: [{ ...COULOIR, y0: K.porte }, { x0: 430, x1: 530, y0: 560, y1: K.porte + 60 }, S7] },
+  { murs: CADRE, ovale: S7, piliers: FOYERS.slice(2) },
+];
 export const ARENES = {
   arene_ep1: { id: 'arene_ep1', murs: A, piliers: PILIERS, portes: PORTES, centre: CENTRE, departs: DEPARTS },
   nid: {
@@ -82,20 +95,29 @@ export const ARENES = {
     trappes: [{ x: 265, y: 125, l: 34 }, { x: 695, y: 435, l: 34 }],
     rigoles: [[480, E.y0], [695, 125], [E.x1, 280], [480, E.y1], [265, 435], [E.x0, 280]].map(([x, y]) => ({ x, y, a: Math.atan2(280 - y, 480 - x), l: Math.hypot(480 - x, 280 - y) - 105 })),
   },
+  puits: {
+    id: 'puits', centre: { x: S7.x, y: S7.y }, salle: S7, couloir: K, etapes: ETAPES, etape: 0, ...ETAPES[0],
+    departs: [{ x: 460, y: 1505 }, { x: 500, y: 1505 }, { x: 430, y: 1525 }, { x: 530, y: 1525 }],
+    reprises: [{ x: 460, y: 870 }, { x: 500, y: 870 }, { x: 430, y: 890 }, { x: 530, y: 890 }],      // après un échec, on repart devant la porte ouverte
+    seuil: [{ x: 460, y: 575 }, { x: 500, y: 575 }, { x: 435, y: 560 }, { x: 525, y: 560 }],      // où arrivent les retardataires quand la porte se referme
+    socle: { x: 480, y: 1455 }, braseros: FOYERS, tapi: { x: 480, y: 1010 },      // tapi : là où attend le rejeton du couloir
+    trous: [[418, 1375, 34], [545, 1335, 34], [452, 1262, 34], [548, 1212, 28], [398, 1185, 24]].map(rond),
+    portes: [-90, 205, -25, 150, 30].map(deg => surRond(deg, 26)),      // galeries d'où sort le Rampant (la première, au nord) et ses rejetons
+  },
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
 const entamees = new Map();
 /**
  * L'arène de cet identifiant. brisees : colonnes renversées pendant la partie, un bit chacune (-1 : toutes) ; elles ne gênent plus
- * personne. Dans la bibliothèque, c'est le numéro du plan des rayonnages.
+ * personne. Dans la bibliothèque, c'est le numéro du plan des rayonnages ; dans le puits, celui de l'étape.
  */
 export function areneDe(id, brisees = 0) {
   const ar = ARENES[id] || ARENES.arene_ep1;
   if (!brisees) return ar;
   const cle = ar.id + brisees;
   if (!entamees.has(cle)) {
-    const plan = ar.plans && ar.plans[brisees % ar.plans.length];
-    entamees.set(cle, plan ? { ...ar, plan: brisees % ar.plans.length, rayons: plan, piliers: plan.flatMap(rondsDe) } : { ...ar, piliers: ar.piliers.filter((_, i) => !(brisees >> i & 1)) });
+    const plan = ar.plans && ar.plans[brisees % ar.plans.length], etape = ar.etapes && cl(brisees, 0, ar.etapes.length - 1);
+    entamees.set(cle, etape ? { ...ar, etape, ...ar.etapes[etape] } : plan ? { ...ar, plan: brisees % ar.plans.length, rayons: plan, piliers: plan.flatMap(rondsDe) } : { ...ar, piliers: ar.piliers.filter((_, i) => !(brisees >> i & 1)) });
   }
   return entamees.get(cle);
 }
@@ -125,8 +147,13 @@ export const dansEau = (x, y, niveau, ar) => !!ar.ilots && niveau - hauteurSol(x
 export const rayonSec = (q, niveau) => q.r * (1 - cl((niveau - GUE) / SOMMET, 0, 1) * (1 - PLATEAU));
 
 // ---------- murs ----------
+// Une arène en plusieurs parties (rectangles et ovales qui se chevauchent) : on est dedans dès qu'on est dans l'une d'elles
+const enForme = q => (q.a ? { murs: null, ovale: q } : { murs: q });
+const horsPartie = (x, y, q, marge) => horsMurs(x, y, enForme(q), marge);
+
 /** Vrai si le point est à moins de marge d'un mur, ou au-delà */
 export function horsMurs(x, y, ar, marge = 0) {
+  if (ar.parties) return ar.parties.every(q => horsPartie(x, y, q, marge));
   const M = ar.murs, o = ar.ovale;
   if (o) return ((x - o.x) / (o.a - marge)) ** 2 + ((y - o.y) / (o.b - marge)) ** 2 > 1;
   return x < M.x0 + marge || x > M.x1 - marge || y < M.y0 + marge || y > M.y1 - marge;
@@ -134,6 +161,10 @@ export function horsMurs(x, y, ar, marge = 0) {
 
 /** Point ramené dans la salle, à marge des murs */
 export function borner(x, y, ar, marge = 0) {
+  if (ar.parties) {      // dans aucune partie : le point le plus proche de l'une d'elles
+    if (!horsMurs(x, y, ar, marge)) return { x, y };
+    return ar.parties.map(q => borner(x, y, enForme(q), marge)).sort((p, q) => hyp(p.x - x, p.y - y) - hyp(q.x - x, q.y - y))[0];
+  }
   const M = ar.murs, o = ar.ovale;
   if (!o) return { x: cl(x, M.x0 + marge, M.x1 - marge), y: cl(y, M.y0 + marge, M.y1 - marge) };
   const a = o.a - marge, b = o.b - marge;
@@ -186,7 +217,9 @@ function bordOvale(x, y, c, s, r, o) {
 /** Distance qu'un corps de rayon r peut parcourir en ligne droite avant de toucher un mur ou un pilier (charges du Gardien et du centaure). */
 export function distanceLibre(x, y, ang, r, ar = ARENES.arene_ep1) {
   const c = Math.cos(ang), s = Math.sin(ang), M = ar.murs, bord = (p, v, a, b) => (v > 1e-9 ? (b - r - p) / v : v < -1e-9 ? (a + r - p) / v : 1e9);
-  let l = ar.ovale ? bordOvale(x, y, c, s, r, ar.ovale) : Math.min(bord(x, c, M.x0, M.x1), bord(y, s, M.y0, M.y1));
+  let l = 0;
+  if (ar.parties) while (l < 2000 && !horsMurs(x + c * (l + 4), y + s * (l + 4), ar, r)) l += 4;
+  else l = ar.ovale ? bordOvale(x, y, c, s, r, ar.ovale) : Math.min(bord(x, c, M.x0, M.x1), bord(y, s, M.y0, M.y1));
   for (const q of ar.piliers) {
     const dx = q.x - x, dy = q.y - y, face = dx * c + dy * s, cote = dx * s - dy * c, m = q.r + r;
     if (face > 0 && Math.abs(cote) < m) l = Math.min(l, face - Math.sqrt(m * m - cote * cote));

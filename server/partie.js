@@ -9,6 +9,7 @@
 // Niveau 4 : gladiateurs, filets et flèches dans gladiateurs.js, boss (le centaure, qui ne s'arrête jamais) dans centaure.js.
 // Niveau 5 : grimoires volants dans grimoires.js, boss (l'Archiviste, qui copie les pouvoirs des joueurs) dans archiviste.js et copies.js.
 // Niveau 6 : les jumeaux du bourreau dans jumeaux.js, les pièges de leur salle dans pieges.js. Un boss peut avoir plusieurs corps : tout ce qui le frappe passe par corps() et entamer().
+// Niveau 7 : la torche, les braseros, le noir et le couloir d'apprentissage dans puits.js, boss (le Rampant) dans rampant.js.
 
 import { cl, hyp, distanceLibre, areneDe, borner, horsMurs, collision, dansPilier, vueLibre, bougerJoueur, demarrerCharge } from '../shared/arene.js';
 import { statsJoueur, pouvoirsJoueur } from '../shared/stats.js';
@@ -22,6 +23,8 @@ import { stepSorts, rendre } from './copies.js';
 import { creerArchiviste, stepArchiviste, stepIllusion, eclater, annoncesArchiviste, archivisteVu, illusionVue, sortsVus } from './archiviste.js';
 import { stepPieges, piegesVus, annoncesPieges } from './pieges.js';
 import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, partRecue, sentir, abattre, sArracher } from './jumeaux.js';
+import { debutPuits, stepPuits, manierTorche, lacherTorche, couperGeste, ombre, tapi, puitsVu, joueurVu } from './puits.js';
+import { creerRampant, stepRampant, partRampant, ressentir, annoncesRampant, rampantVu } from './rampant.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -96,6 +99,7 @@ export class Partie {
       vole: null,      // pouvoir que l'Archiviste lui a volé : { p, t : temps avant qu'il revienne }
       rollCd: 0, charge: 0, chargeV: 0, chargeP: null, coup: 0, tourb: null, fracas: null,      // corps à corps (barbare)
       bouclier: null, aura: 0,      // protections reçues d'un paladin
+      geste: null, noir: 0, mains: 0,      // puits sans lumière : torche qu'il prend ou pose { q, t, d }, temps passé dans le noir, saisi par des mains
       parade: null,      // esquive qui vient de partir : { t (temps restant pour qu'elle soit parfaite), x, y (point de départ), gain }
     };
     this.joueurs.set(id, j);
@@ -108,7 +112,7 @@ export class Partie {
 
   retirerJoueur(id) {
     const j = this.joueurs.get(id);
-    if (j) lacher(this, j);
+    if (j) { lacher(this, j); lacherTorche(this, j); }
     this.joueurs.delete(id);
   }
 
@@ -214,6 +218,7 @@ export class Partie {
     this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = []; this.sacs = {}; this.boss = null; this.brisees = 0;
     debutMaree(this);
     this.pieges = null; for (const j of this.joueurs.values()) j.trou = null;
+    debutPuits(this);
     this.attenteBoss = this.regles.delaiBoss;
     this.phase = 'entree';
     this.phaseT = 0;
@@ -270,6 +275,7 @@ export class Partie {
     j.inv = ami ? 0.3 : 0.6;
     j.hurt = 0.2;
     this.ev.push({ k: 'phit', x: r1(j.x), y: r1(j.y), id: j.id });
+    if (!ami) couperGeste(j);
     const dx = j.x - sx, dy = j.y - sy, l = hyp(dx, dy) || 1, f = ami ? 120 : 260;
     if (!j.cocon && !j.prise) { j.kx = dx / l * f; j.ky = dy / l * f; }
     if (j.hp <= 0) this.tomber(j);
@@ -336,11 +342,12 @@ export class Partie {
 
   /**
    * Retire des PV à un corps du boss. (x, y) : d'où vient le coup ; absent, on ne le sait pas.
-   * @returns la part des dégâts qui est passée (les jumeaux en laissent passer moins hors de leur flanc ouvert), 0 si le combat est gagné
+   * @returns la part des dégâts qui est passée (les jumeaux en laissent passer moins hors de leur flanc ouvert, le Rampant presque rien dans le noir), 0 si le combat est gagné
    */
   entamer(c, d, x, y) {
     let part = 1;
     if (c.frere !== undefined) { part = partRecue(this, c, x, y); sentir(this, c, x, y, d, part); }
+    if (c.k === 'rampant') { part = partRampant(this, c); ressentir(this, c, d * part); }
     c.hp -= d * part;
     if (c.hp > 0) return part;
     if (c.frere !== undefined ? abattre(this, c) : (this.tuerBoss(), true)) return 0;
@@ -583,9 +590,9 @@ export class Partie {
 
   /** Coup direct sur un corps du boss : dégâts, brûlure, et l'événement qui dit aux joueurs si c'est passé (fl : dans la plaie d'un jumeau, pr : ailleurs) */
   toucherBoss(b, d, x, y, feu, impact) {
-    const part = b.frere === undefined ? 1 : partRecue(this, b, x, y);
+    const part = b.k === 'rampant' ? partRampant(this, b) : b.frere === undefined ? 1 : partRecue(this, b, x, y);
     if (feu) b.feu = { ...feu, dps: feu.dps * part };
-    this.ev.push({ k: 'bhit', x: r1(impact.x), y: r1(impact.y), ang: r2(impact.ang), ...(b.frere === undefined ? undefined : { n: b.frere, fl: part >= 1 ? 1 : undefined, pr: part < 1 ? 1 : undefined }) });
+    this.ev.push({ k: 'bhit', x: r1(impact.x), y: r1(impact.y), ang: r2(impact.ang), ...(b.k === 'rampant' ? { pr: part < 1 ? 1 : undefined } : b.frere === undefined ? undefined : { n: b.frere, fl: part >= 1 ? 1 : undefined, pr: part < 1 ? 1 : undefined }) });
     this.entamer(b, d, x, y);
   }
 
@@ -795,6 +802,7 @@ export class Partie {
     this.stepBoss(dt);
     stepPrises(this, dt);
     stepPieges(this, dt);
+    stepPuits(this, dt);
 
     if ((this.phase === 'entree' || this.phase === 'boss') && this.perdu()) {
       this.phase = 'echec'; this.phaseT = 0;
@@ -867,6 +875,7 @@ export class Partie {
           if (j.st.teleport) { x0 += j.x - px; y0 += j.y - py; this.ev.push({ k: 'tp', id: j.id, x0: r1(px), y0: r1(py), x: r1(j.x), y: r1(j.y) }); }      // un saut n'est pas de la vitesse
           else this.ev.push({ k: 'roll', id: j.id, x: r1(j.x), y: r1(j.y) });
         }
+        if (manierTorche(this, j, e)) { if (e.use >= 0) this.utiliser(j, e.use); continue; }      // il porte la torche : ni attaque ni pouvoir
         if (e.fire && j.cd <= 0 && j.roll <= 0 && j.charge <= 0 && !j.tourb && !j.fracas && j.res >= j.st.coutTir) {
           j.cd = j.st.cadence; j.res -= j.st.coutTir; j.resD = 0.45; j.tir = 0.2;
           const at = this.d.personnages[j.profil.perso || 'archer'].attaque;
@@ -1007,6 +1016,7 @@ export class Partie {
   stepApparitions(dt) {
     const c = this.confEpisode(), n = Math.max(1, this.joueurs.size), vivants = this.mobs.filter(m => !m.illusion).length;
     this.spawnT -= dt;
+    if (this.puits && this.arene.etape < 3) return;      // le groupe est encore dans le couloir
     if (this.phase === 'entree') {      // le temps de lire le titre de l'épisode, puis le boss et les premiers monstres entrent ensemble
       this.attenteBoss -= dt;
       if (this.attenteBoss <= 0) { this.attenteBoss = 0; this.creerBoss(c, n); this.spawnT = c.vague.intervalle; }
@@ -1096,6 +1106,7 @@ export class Partie {
     if (c.boss.id === 'centaure') return creerCentaure(this, c, pv);
     if (c.boss.id === 'archiviste') return creerArchiviste(this, c, pv);
     if (c.boss.id === 'jumeaux') return creerJumeaux(this, c, pv);      // pv : ceux de chacun des deux
+    if (c.boss.id === 'rampant') return creerRampant(this, c, pv);
     const g = this.d.episodes.monstres.gardien, CENTRE = this.arene.centre;
     this.boss = { k: 'gardien', x: CENTRE.x, y: CENTRE.y, z: 0, r: g.rayon, hp: pv, max: pv, st: 'walk', tm: 2.5, td: 1, tx: 0, ty: 0, sx: 0, sy: 0, ar: 0, face: Math.PI,
       hurt: 0, dead: 0, lent: 0, fige: 0, cible: null, mult: c.mult };
@@ -1127,6 +1138,7 @@ export class Partie {
     for (let i = this.mobs.length - 1; i >= 0; i--) {
       const m = this.mobs[i], s = this.d.episodes.monstres[m.k || 'squelette'];
       this.bruler(m, dt);
+      if (this.puits) ombre(this, m);
       if (m.efface) { this.ev.push({ k: 'efface', x: r1(m.x), y: r1(m.y), id: m.id }); this.mobs.splice(i, 1); continue; }      // illusion dont la page a été arrachée
       if (m.hp <= 0) { this.ev.push({ k: 'mobdie', x: r1(m.x), y: r1(m.y), id: m.id, m: m.k, me: m.melee || undefined }); this.mobs.splice(i, 1);
         if (s.nuage && this.phase !== 'victoire') this.nuage(m.x, m.y, s.nuage, mult);
@@ -1140,6 +1152,7 @@ export class Partie {
       const pas = dt * this.rythme(m);      // après une parade parfaite, le temps ralentit pour lui : marche et coups
       m.cd -= pas; m.atk -= pas;
       if (m.bombe) continue;      // mèche allumée : il ne bouge plus
+      if (m.tapi && tapi(this, m)) continue;
       const defi = this.defiePar(m, dt);
       if (m.k === 'noye') { stepNoye(this, m, s, pas, mult, defi); continue; }
       if (s.gestes) { stepGladiateur(this, m, s, pas, mult, defi); continue; }
@@ -1197,6 +1210,7 @@ export class Partie {
     if (b.k === 'pieuvre') return stepPieuvre(this, b, dt);
     if (b.k === 'centaure') return stepCentaure(this, b, dt);
     if (b.k === 'archiviste') return stepArchiviste(this, b, dt);
+    if (b.k === 'rampant') return stepRampant(this, b, dt);
     const g = this.d.episodes.monstres.gardien;
     const lent = b.lent > 0 ? 0.6 : 1;
     let p = this.joueurs.get(b.cible);
@@ -1296,12 +1310,13 @@ export class Partie {
         // Personnage, recharge de la roulade, charge (temps restant et vitesse), tourbillon, cri de guerre
         p: j.profil.perso || 'archer', rt: j.rollCd > 0 ? r2(j.rollCd) : 0, ch: j.charge > 0 ? r2(j.charge) : 0, cv: j.chargeV, tb: j.tourb ? 1 : 0, cg: j.boosts.criDegats ? 1 : 0,
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura
+        ...joueurVu(this, j),
         bo: j.bouclier ? Math.max(1, Math.ceil(j.bouclier.pv)) : 0, au: j.aura ? 1 : 0, ra: this.passif(j) === 'aura_sacree' ? this.d.pouvoirs.passifs.aura_sacree.rayon : 0,
       })),
       m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, hg: m.hargne ? 1 : undefined, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m), ...illusionVue(m) })),      // ra : ralenti par une parade parfaite (rythme)
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: (b.st === 'cwind' || b.k === 'centaure') && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
         vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v), vo: b.voile ? 1 : undefined, ru: b.ruade > 0 ? 1 : undefined, ga: b.garde && gardeVisible(this) ? b.garde : undefined, lx: b.corde ? { j: b.corde.j.id, p: r2(Math.max(0, b.corde.hp / b.corde.max)) } : undefined,      // centaure : direction visée, angle de la hache, vitesse, tir voilé par le sable, ruade, joueur au bout du lasso et solidité de la corde, mirmillon qui le couvre
-        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b), ...jumeauxVus(this, b) },
+        d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b), ...jumeauxVus(this, b), ...rampantVu(b) },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: [...this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })), ...sortsVus(this)],      // k 'm' : météore, 's' : sol consacré (t : temps restant) ; mal : copié par l'Archiviste
       // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
@@ -1313,8 +1328,9 @@ export class Partie {
       ea: this.eau ? { n: Math.round(this.eau.n * 1000) / 1000, k: this.confEpisode().maree.ralenti, st: this.eau.st } : undefined,
       te: this.tentacules.length ? tentaculesVues(this) : undefined, en: this.encres.length ? encresVues(this) : undefined,
       // Niveaux 4 et 5 : projectiles en vol (tr), zones annoncées au sol par les gladiateurs et le boss (an), nuage de sable (nu)
-      ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this), ...annoncesJumeaux(this), ...annoncesPieges(this)]),
+      ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this), ...annoncesJumeaux(this), ...annoncesPieges(this), ...annoncesRampant(this)]),
       pg: piegesVus(this),      // niveau 6 : pièges de la salle
+      pu: puitsVu(this),      // niveau 7 : torche et braseros
     };
   }
 

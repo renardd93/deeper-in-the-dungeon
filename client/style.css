@@ -102,6 +102,9 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 .allie { background: #0d0a12aa; border-left: 4px solid var(--c); padding: 6px 8px; border-radius: 4px; font-size: 13px; }
 .allie .barre { height: 6px; } .allie .barre i { background: #c84040; }
 .allie.aterre { border-left-color: #ff4040; } .allie.mort { opacity: .45; }
+#lecon { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); width: min(540px, 44vw); padding: 12px 20px 14px; text-align: center; background: #0d0a12d8; border: 1px solid #ff9a3066; border-radius: 6px; box-shadow: 0 0 34px #ff7a1026; } #lecon[hidden] { display: none; }
+#lecon small { display: block; color: #ffb060; font-size: 12px; letter-spacing: .08em; } #lecon b { display: block; margin: 2px 0 5px; color: #ffe0a0; font-size: 23px; } #lecon p { margin: 0; color: #efe6da; font-size: 16px; line-height: 1.5; }
+#lecon kbd { display: inline-block; padding: 1px 8px; border: 1px solid #ffb060; border-bottom-width: 2px; border-radius: 4px; background: #2a1c10; color: #ffe0a0; font: inherit; font-weight: bold; }
 #aide-jeu { position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%); color: #ffe080; text-shadow: 0 2px 6px #000; font-size: 17px; text-align: center; }
 #ping { position: absolute; right: 12px; bottom: 8px; color: #fff6; font: 11px sans-serif; }
 #noms { position: fixed; inset: 0; pointer-events: none; z-index: 4; }

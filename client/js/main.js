@@ -341,7 +341,8 @@ function echantillonner() {
     // Charge du barbare : prédite comme la roulade, sinon elle partirait avec un temps de retard
     etat.cdCharge -= DT;
     const iC = etat.perso.pv.indexOf('charge'), pc = POUVOIRS.charge;
-    if (iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co && !(p.si > 0) && p.vo?.[0] !== 'charge') { e.charge = pc; etat.cdCharge = 0.6; }
+    const mains = srv.pu?.t[3] === etat.moi || !!srv.j.find(j => j.id === etat.moi)?.gt;      // niveau 7 : la torche en main, il ne peut plus attaquer
+    if (!mains && iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co && !(p.si > 0) && p.vo?.[0] !== 'charge') { e.charge = pc; etat.cdCharge = 0.6; }
     const x0 = p.x, y0 = p.y; p.evRoll = 0;
     predire(p, e, srv.ar, srv.ca);
     if (p.evRoll && etat.stats.teleport) rendu.teleport(x0, y0, p.x, p.y);
@@ -351,7 +352,7 @@ function echantillonner() {
     // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
     etat.cdTir -= DT;
     const S = etat.stats, at = PERSOS[p.p]?.attaque;
-    if (e.fire && etat.cdTir <= 0 && p.roll <= 0 && !(p.charge > 0) && !p.tb && p.res >= S.coutTir && !p.co) {
+    if (e.fire && !mains && etat.cdTir <= 0 && p.roll <= 0 && !(p.charge > 0) && !p.tb && p.res >= S.coutTir && !p.co) {
       etat.cdTir = S.cadence; rendu.tirLocal(etat.moi, at?.type === 'melee' ? { portee: S.portee, angle: at.angle } : null); sons?.geste('attaque', p);
     }
   }
@@ -433,7 +434,9 @@ function etatAffiche(rt) {
   if (b?.fr && s0.b?.fr && s0.b.sc === b.sc) b.tm = lerp(s0.b.tm, b.tm, k);
   if (b?.fr && s0.b?.sx !== undefined && b.sx !== undefined) { b.sx = lerp(s0.b.sx, b.sx, k); b.sy = lerp(s0.b.sy, b.sy, k); }
   if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
-  return { ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu, pg: s1.pg };
+  // Niveau 7 : la torche posée glisse d'un état à l'autre ; portée, elle suit son porteur (rendu.js)
+  const pu = s1.pu && s0.pu ? { ...s1.pu, t: [lerp(s0.pu.t[0], s1.pu.t[0], k), lerp(s0.pu.t[1], s1.pu.t[1], k), ...s1.pu.t.slice(2, 4), lerp(s0.pu.t[4], s1.pu.t[4], k)], b: s1.pu.b.map((v, i) => lerp(s0.pu.b[i], v, k)) } : s1.pu;
+  return { pu, ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu, pg: s1.pg };
 }
 
 // ---------- HUD ----------
@@ -496,6 +499,49 @@ function piege(s, p) {
   if (g.rk < 1) return 'Les rigoles vont prendre feu ! Roule à travers les flammes, ou passe par le billot.';
   return '';
 }
+/** Niveau 7 : l'aide du moment, pendant le combat dans la grande salle */
+function aidePuits(s, me, autres) {
+  const { pu } = s, b = s.b && !(s.b.d > 0) ? s.b : null; if (!pu) return '';
+  const [x, y, feu, par] = pu.t, porte = par === me.id, loin = Math.hypot(me.x - x, me.y - y), F = etiquettes.KeyF;
+  if (me.mn) return 'Des mains te tiennent ! Reviens vers la lumière.';
+  if (me.no > 0.45) return 'Quelque chose rampe sous tes pieds… Reviens vers la lumière !';
+  if (feu === 0 && porte) return 'La torche est éteinte ! Passe tout près d\'un brasero allumé pour la rallumer.';
+  if (feu === 0 && !par && loin < 60) return `La torche est éteinte ! ${F} pour la prendre, puis va la rallumer à un brasero.`;
+  if (b?.ve !== undefined) return 'Il a avalé la torche ! Frappe son ventre qui luit pour qu\'il la rende.';
+  if (b?.st === 'guette') return porte ? 'Il va se jeter sur la torche ! Cours, ou roule au dernier moment.' : par ? 'Il va se jeter sur la torche !' : `Il va se jeter sur la torche ! ${F} pour l'emporter.`;
+  if (b?.st === 'inspire') return porte ? 'Il va souffler la flamme ! Sors de devant lui, ou roule.' : 'Il va souffler ! Écarte-toi, et éloigne la torche.';
+  if (b?.st === 'vide' || b?.st === 'sonne') return 'Il est sonné ! C\'est le moment de frapper.';
+  if (feu === 0) return par ? `La torche est éteinte ! Protège ${nomDe(par)} jusqu'à un brasero.` : 'La torche est éteinte ! Trouve sa braise, et rallume-la à un brasero.';
+  if (porte && s.ph === 'boss') return autres.some(j => j.e === 'ok') ? 'Tu éclaires le combat. Clic gauche : poser la torche.' : 'Clic gauche : poser la torche devant toi, pour pouvoir attaquer.';
+  if (!par && s.ph === 'boss' && s.pt < 25 && loin < 45) return `${F} : prendre la torche`;
+  return '';
+}
+/** Niveau 7 : les leçons du couloir. @returns [étape, titre, texte] ; {X} s'affiche comme une touche */
+function lecon(s, me) {
+  const { pu } = s; if (!pu || s.ph !== 'entree' || s.ca >= 3 || !me || me.e !== 'ok') return null;
+  const [x, y, feu, par] = pu.t, porte = par === me.id, F = etiquettes.KeyF, qui = par && !porte ? nomDe(par) : '', p = etat.pred || me, rejeton = s.m.find(m => m.k === 'rejeton');
+  if (!(s.ca > 0)) {
+    if (rejeton && Math.hypot(rejeton.x - p.x, rejeton.y - p.y) < 240) return porte
+      ? ['1 / 3', 'La lumière est ton arme', 'Dans le noir, tes coups ne lui font presque rien. {Clic gauche} pose la torche devant toi, puis attaque-le dans la lumière.']
+      : ['1 / 3', 'La lumière est ton arme', 'Un rejeton du puits ! Attaque-le quand il est dans la lumière. Dans le noir, tes coups ne lui font presque rien.'];
+    if (porte) return ['1 / 3', 'Tu portes la torche', 'Tu peux marcher et rouler avec {Espace}, mais plus attaquer. Avance vers le nord et évite les trous.'];
+    if (qui) return ['1 / 3', `${qui} porte la torche`, 'Reste dans sa lumière et évite les trous. Tant que tes mains sont libres, c\'est à toi de le protéger.'];
+    return ['1 / 3', 'Une seule torche pour descendre', Math.hypot(x - p.x, y - p.y) < 45 ? `Appuie sur {${F}} pour la prendre.` : `Approche-toi de la torche et appuie sur {${F}} pour la prendre.`];
+  }
+  if (s.ca === 1) {
+    const n = (pu.b[0] > 0) + (pu.b[1] > 0), fin = ` (${n} sur 2)`;
+    if (porte) return ['2 / 3', 'Allume les braseros', 'La torche en main, passe tout près des deux braseros pour ouvrir la porte.' + fin];
+    if (qui) return ['2 / 3', 'Les braseros', `${qui} doit passer tout près des deux braseros pour ouvrir la porte.${fin}`];
+    return ['2 / 3', 'Reprends la torche', `{${F}} pour la reprendre, puis passe tout près des deux braseros.${fin}`];
+  }
+  if (y >= 592) return ['3 / 3', 'La grande salle', (porte ? 'Entre avec la torche.' : qui ? `Entre avec ${qui}, dans sa lumière.` : `Emporte la torche dans la salle : {${F}} pour la prendre.`) + ' Si elle s\'éteint, un brasero allumé la ranime. Ne reste pas longtemps dans le noir : des mains y sortent du sol.'];
+  return ['3 / 3', 'La grande salle', 'La porte se refermera quand tout le groupe sera entré.'];
+}
+function majLecon(l) {
+  const el = $('lecon'), cle = l ? l.join('|') : ''; el.hidden = !l; if (!l || el.dataset.cle === cle) return;
+  el.dataset.cle = cle; const [n, titre, txt] = l; el.querySelector('small').textContent = 'Leçon ' + n; el.querySelector('b').textContent = titre;
+  el.querySelector('p').replaceChildren(...txt.split(/\{([^}]+)\}/).map((q, i) => { if (!(i % 2)) return q; const k = document.createElement('kbd'); k.textContent = q; return k; }));
+}
 function majHud(E, s) {
   const me = s.j.find(j => j.id === etat.moi);
   const P = etat.perso;
@@ -555,13 +601,13 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pr ? ' · agrippé' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pr ? ' · agrippé' : s.pu?.t[3] === j.id ? ' · torche' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
   const b = $('bandeau');
   let txt = '', cls = '';
-  if (s.ph === 'entree' || s.ph === 'boss' && s.pt < 1) { txt = `Épisode ${s.ep}\n${ep.nom}`; cls = 'grand'; }
+  if (s.ph === 'entree' && (s.ar !== 'puits' || s.pt < 3.2) || s.ph === 'boss' && s.pt < 1) { txt = `Épisode ${s.ep}\n${ep.nom}`; cls = 'grand'; }
   if (s.ph === 'boss' && s.b?.st === 'cri') { txt = (furie ? 'FURIE\n' : '') + (ep.boss.furie || ''); cls = 'grand rouge' + (furie ? ' furie' : ''); }
   if (s.ph === 'boss' && s.b?.st === 'dechire') { txt = 'Dernier chapitre !'; cls = 'grand rouge'; }
   if (s.ph === 'boss' && s.b?.k === 'jumeaux' && !(s.b.d > 0)) {
@@ -573,6 +619,7 @@ function majHud(E, s) {
   if (s.ph === 'echec') { txt = 'Le groupe est tombé…\nOn recommence l\'épisode'; cls = 'grand rouge'; }
   if (b.textContent !== txt) b.textContent = txt;
   b.className = cls;
+  majLecon(s.pt < 3.2 ? null : lecon(s, me));
   // Aide contextuelle : à terre, ou allié à relever
   let aide = '';
   if (me && me.e === 'aterre') aide = `À terre ! Un allié peut te relever (${me.sg} s)`;
@@ -590,6 +637,7 @@ function majHud(E, s) {
       aide = f?.st === 'tient' ? autres.some(j => j.e === 'ok') ? 'Croc te tient sous la lame ! Tes alliés doivent le frapper pour qu\'il lâche.' : 'Croc te tient sous la lame !' : f?.se ? 'Harponné, et Couperet accourt ! Esquive juste avant d\'arriver sur Croc.' : 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';
     } else if (servi) aide = `${nomDe(servi.id)} est harponné, Couperet va frapper ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} Croc pour qu'il lâche.`;
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
+    else if (s.pu) aide = s.ph === 'entree' && s.ca !== 3 ? '' : aidePuits(s, { ...me, x: p.x, y: p.y }, autres);
     else if (me.tr) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pris au lasso ! Un allié doit couper la corde pour te libérer.' : 'Pris au lasso ! Martèle Espace pour te libérer.';
     else if (me.pr) aide = 'Agrippé ! Frappe ce qui te tient, ou martèle Espace pour te dégager.';
     else if (me.im && s.ar === 'amphitheatre') aide = 'Pris dans un filet ! Tu peux encore viser et attaquer.';
@@ -627,6 +675,7 @@ function majHud(E, s) {
     let el = noms.get(j.id);
     if (!el) { el = document.createElement('span'); $('noms').append(el); noms.set(j.id, el); }
     const p = rendu.versEcran(j.x, j.y, 2.7);
+    el.style.visibility = rendu.visible(j.x, j.y) ? '' : 'hidden';      // dans le noir du puits, on ne se voit plus
     el.textContent = nomDe(j.id); el.style.color = couleur(j.id);
     el.style.left = p.x + 'px'; el.style.top = p.y + 'px';
   }

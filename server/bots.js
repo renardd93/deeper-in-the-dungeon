@@ -8,6 +8,7 @@
 //   objectif  relever un allié à terre, sinon libérer un allié (cocon, noyé, tentacule, lasso), sinon attaquer
 //   marche    la meilleure de 16 directions : le moins de danger, puis la bonne distance de sa cible
 //   esquive   quand marcher ne suffit plus à éviter un coup
+//   torche    niveau 7 : il s'en occupe quand aucun joueur ne le fait (la rallumer, l'écarter du Rampant), et la pose dès que possible
 //   attaque   retenue tant qu'un allié est sur le trajet du projectile, dans l'arc ou dans la zone
 //
 // Pour un nouveau danger : l'ajouter dans dangers(). Pour un nouveau pouvoir : une entrée dans POUVOIRS (sinon les bots ne s'en servent pas).
@@ -19,6 +20,8 @@ import { pointCorde } from './centaure.js';
 import { annoncer } from './copies.js';
 import { futurs, reste } from './archiviste.js';
 import { flanc } from './jumeaux.js';
+import { eclaire, aPortee } from './puits.js';
+import { secteurRevers } from './rampant.js';
 
 const TOUR = Math.PI * 2;
 const JOUEUR = 12;      // rayon d'un joueur
@@ -118,6 +121,7 @@ function dangers(P) {
   for (const a of P.joueurs.values()) if (a.tourb && a.etat === 'ok') zone('v' + a.id, 0, a.tourb.t, 12, cercle(a.x, a.y, a.tourb.p.rayon), { su: true, sauf: a.id });
   for (const a of P.fleches) if (!a.soin) tir('f' + a.id, a, a.r + (a.boum ? 20 : 0), a.boum ? 16 : a.dmg * P.regles.tirAmi, a.life, { sauf: a.own });
   for (const z of P.zones) if (z.k !== 's') zone('p' + z.id, z.delai, z.delai + (z.tm || 0), z.boum ? 22 : 10, cercle(z.x, z.y, z.r), { sauf: z.boum && z.own });
+  if (P.puits && P.arene.etape < 3) for (const [i, z] of P.arene.trous.entries()) zone('trou' + i, 0, HORIZON, 14, cercle(z.x, z.y, z.r - 10), { su: true });
   if (!b) return l;
 
   const g = M[b.k], contact = () => zone('bc', 0, 0.8, g.degatsContact * b.mult, cercle(b.x, b.y, b.r + 6, b.suivi), { su: true });
@@ -179,6 +183,11 @@ function dangers(P) {
     else if (s.ph === 'toupie') zone('b toupie', 0, 0.8, c.degats * b.mult, (x, y, t) => c.rayon + JOUEUR + 6 + c.vitesse * 0.7 * t - hyp(x - s.x, y - s.y), { su: true });
     else if (s.ph === 'gronde') zone('b eclat', s.tm, s.tm, c.eclat.degats * b.mult, cercle(s.x, s.y, c.eclat.rayon));
     else if (s.nom === 'execution' && s.ph === 'tire') zone('b lame', s.tm, s.tm, c.degats * b.mult, cercle(s.x, s.y, s.r));
+  } else if (b.k === 'rampant') {
+    if (b.st === 'fond') contact();
+    else if (b.st === 'arme') zone('b revers', b.tm, b.tm, g.revers.degats * b.mult + 8, secteur(b.x, b.y, b.face, g.revers.rayon, secteurRevers(b, g)));
+    else if (b.st === 'inspire' || b.st === 'souffle') zone('b souffle', b.st === 'inspire' ? b.tm : 0, b.st === 'inspire' ? b.tm + g.souffle.duree : b.tm, 12, secteur(b.x, b.y, b.face, g.souffle.longueur, g.souffle.angle));
+    else if (b.st === 'guette' || b.st === 'bond') { const t = b.tm + (b.st === 'guette' ? g.gobe.bond : 0); zone('b gobe', t, t, g.gobe.degats * b.mult, cercle(b.tx, b.ty, g.gobe.rayon)); }
   }
   return l;
 }
@@ -211,9 +220,14 @@ function percus(P, j, ia, l) {
 }
 
 // ---------- déplacement ----------
-// Pour marcher, une fosse est un obstacle comme une colonne
+// Pour marcher, une fosse est un obstacle comme une colonne ; un trou du puits aussi
 const sols = new Map();
 function solDe(ar) {
+  if (ar.trous && ar.etape < 3) {
+    const cle = ar.id + ar.etape;
+    if (!sols.has(cle)) sols.set(cle, { ...ar, piliers: [...ar.piliers, ...ar.trous.map(z => ({ ...z, r: z.r - 4 }))] });
+    return sols.get(cle);
+  }
   if (!ar.fosses) return ar;
   if (!sols.has(ar.id)) sols.set(ar.id, { ...ar, piliers: [...ar.piliers, ...ar.fosses] });
   return sols.get(ar.id);
@@ -305,6 +319,7 @@ function seDeplacer(P, j, ia, l, but) {
       for (const m of P.mobs) { const e = dist(r, m); if (e < 120) cout += (120 - e) / 120 * 8; }
       if (horsMurs(r.x, r.y, ar, 34)) cout += 2.5;
     }
+    if (P.puits && P.puits.t.par !== j.id && !eclaire(P, r.x, r.y)) cout += 5 + Math.min(6, j.noir * 2);      // il n'aime pas le noir
     if (haut && dansEau(r.x, r.y, 1, ar)) cout += 2 + Math.min(...ar.ilots.map(i => dist(r, i))) * 0.03;
     if (vise && vueLibre(b.x, b.y, r.x, r.y, ar)) cout += 5 - Math.min(4, dist(r, b) / 100);
     for (const a of autres) {      // ni collé à un allié, ni dans sa ligne de tir
@@ -388,7 +403,7 @@ function choisirCible(P, j, ia) {
   if (mirage && ia.mirage !== P.boss.mirages) { ia.mirage = P.boss.mirages; ia.repere = P.temps + P.rnd(...P.d.bots.repere); }
   const doute = mirage && P.temps < ia.repere;
   if (!l.length || j.prise) for (const m of P.mobs) {
-    if (m.hp <= 0 || m.efface || m.z > 30) continue;
+    if (m.hp <= 0 || m.efface || m.z > 30 || !eclaire(P, m.x, m.y, m.r)) continue;      // dans le noir, il ne la voit pas
     let note = 0;
     if (m.illusion && corps && !doute) note += 70;
     if (P.d.episodes.monstres[m.k].explosion) note += corps ? 90 : allies.some(a => dist(a, m) < 95) ? 60 : -60;      // de loin, avant qu'il n'approche ; au contact, en dernier
@@ -398,7 +413,7 @@ function choisirCible(P, j, ia) {
   }
   if (!l.length) for (const o of P.oeufs) if (o.hp > 0 && o.vol <= 0.15) ajouter(o.id, o, -30 + (allies.some(a => a.ia && a.ia.cible === o.id) ? 150 : 0));
   for (const T of P.tentacules) if (touchable(T) && (T.st === 'pose' || T.st === 'rate')) { const q = pointProche(T, j.x, j.y); ajouter('T' + T.id, q, corps ? -20 : 40); }
-  for (const [b, cle] of P.corps()) ajouter(cle, b, (corps && !mirage ? 20 : 0) + (gardeDevant(P, j.x, j.y) ? (corps ? 60 : 130) : 0) + (b.frere === undefined ? 0 : avanceDe(P, b)), { boss: true, o: b });      // couvert par un mirmillon : autre chose d'abord
+  for (const [b, cle] of P.corps()) if (eclaire(P, b.x, b.y, b.r * 0.5)) ajouter(cle, b, (corps && !mirage ? 20 : 0) + (gardeDevant(P, j.x, j.y) ? (corps ? 60 : 130) : 0) + (b.frere === undefined ? 0 : avanceDe(P, b)), { boss: true, o: b });      // couvert par un mirmillon : autre chose d'abord
   if (!corps) for (const c of l) if (!vueLibre(j.x, j.y, c.x, c.y, P.arene)) c.note += 160;
   return l.sort((c1, c2) => c1.note - c2.note)[0] || null;
 }
@@ -486,7 +501,7 @@ function consommable(P, j) {
 // ---------- décision ----------
 // Distances de combat au corps à corps. Contre un boss, il reste au bord de sa portée, et recule encore quand il n'a plus de quoi
 // esquiver, sauf si le boss récupère
-const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise', 'fauche', 'plante', 'coince', 'hisse', 'tient', 'coud', 'cousu', 'recoud']);
+const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise', 'fauche', 'plante', 'coince', 'hisse', 'tient', 'coud', 'cousu', 'recoud', 'vide', 'avale']);
 function auContact(P, j, c) {
   const s = j.st, bout = c.r + s.portee;
   if (!c.boss) return [c.r + 14, c.r + s.portee * 0.72];
@@ -495,6 +510,73 @@ function auContact(P, j, c) {
 }
 
 const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0, mirage: 0, repere: 0, hisse: null, sursaut: 0 });      // mirage, repere : quand il aura trouvé le vrai Archiviste parmi ses illusions ; hisse, sursaut : harpon qui le tient, et quand il s'en arrachera
+
+// ---------- torche du puits ----------
+/** Qui s'occupe de la torche, et pour quoi faire : 'porter' (couloir), 'rallumer' ou 'sauver'. Les joueurs passent d'abord */
+function attribuerTorche(P) {
+  const q = P.puits, bots = P.joueursActifs().filter(j => j.bot);
+  for (const j of bots) j.ia.torche = null;
+  if (!q || q.t.avale || !bots.length || q.t.par !== null && !P.joueurs.get(q.t.par)?.bot) return;
+  const { t } = q, b = P.boss, humains = P.joueursActifs().filter(j => !j.bot), combat = P.phase === 'boss';
+  if (!combat && (humains.length || P.phase !== 'entree')) return;      // dans le couloir, c'est aux joueurs d'apprendre à s'en servir
+  if (!combat && t.par === null && t.y < 592) return;      // posée dans la salle : on attend le Rampant
+  if (combat && t.par === null && humains.some(j => dist(j, t) < 90)) return;
+  const quoi = !combat ? 'porter' : !t.feu ? 'rallumer' : b.k === 'rampant' && ['guette', 'bond'].includes(b.st) ? 'sauver' : t.par !== null ? 'poser' : null;
+  if (!quoi || quoi === 'porter' && P.arene.etape === 0 && t.par === null && P.mobs.some(m => !m.tapi)) return;      // le rejeton est réveillé : on se bat à la lumière de la torche posée
+  const qui = t.par !== null ? P.joueurs.get(t.par) : bots.sort((a, c) => dist(a, t) - dist(c, t))[0];
+  if (qui.etat === 'ok' && !qui.ia.blesse) qui.ia.torche = quoi;
+}
+// Couloir du puits : entre les trous, tâtonner ne suffit pas. On cherche le plus court chemin sur une grille de cases de 10 px
+const CASE = 10, grilles = new Map(), champs = new Map();
+function grille(ar) {
+  const cle = ar.id + ar.etape;
+  if (!grilles.has(cle)) {
+    const { x0, y0, x1, y1 } = ar.murs, n = Math.ceil((x1 - x0) / CASE), h = Math.ceil((y1 - y0) / CASE), libre = new Uint8Array(n * h);
+    for (let i = 0; i < n * h; i++) {
+      const x = x0 + (i % n + 0.5) * CASE, y = y0 + (Math.floor(i / n) + 0.5) * CASE;
+      libre[i] = !horsMurs(x, y, ar, JOUEUR + 1) && ar.piliers.every(o => hyp(x - o.x, y - o.y) > o.r + JOUEUR + 1) && ar.trous.every(o => hyp(x - o.x, y - o.y) > o.r + 2) ? 1 : 0;
+    }
+    grilles.set(cle, { cle, x0, y0, n, h, libre });
+  }
+  return grilles.get(cle);
+}
+/** Direction à prendre pour aller vers but : [dx, dy], ou [0, 0] s'il y est */
+function cheminer(P, j, but, max) {
+  if (dist(j, but) <= max) return [0, 0];
+  const g = grille(P.arene), { n, h, libre } = g, en = o => cl(Math.floor((o.y - g.y0) / CASE), 0, h - 1) * n + cl(Math.floor((o.x - g.x0) / CASE), 0, n - 1);
+  const proche = c => { if (libre[c]) return c; let m = c, d = 1e9; for (let i = 0; i < libre.length; i++) if (libre[i]) { const e = hyp(i % n - c % n, Math.floor(i / n) - Math.floor(c / n)); if (e < d) { d = e; m = i; } } return m; };
+  const fin = proche(en(but)), cle = g.cle + fin;
+  let D = champs.get(cle);
+  if (!D) {      // distance de chaque case jusqu'au but
+    if (champs.size > 40) champs.clear();
+    champs.set(cle, D = new Float32Array(n * h).fill(1e9)); D[fin] = 0;
+    for (let file = [fin]; file.length;) { const suite = []; for (const c of file) for (const v of [c - n, c + n, c % n ? c - 1 : -1, c % n < n - 1 ? c + 1 : -1]) if (v >= 0 && v < n * h && libre[v] && D[v] > D[c] + 1) { D[v] = D[c] + 1; suite.push(v); } file = suite; }
+  }
+  const centre = c => ({ x: g.x0 + (c % n + 0.5) * CASE, y: g.y0 + (Math.floor(c / n) + 0.5) * CASE });
+  const droit = o => { const l = dist(j, o); for (let k = 6; k < l; k += 6) if (!libre[en({ x: j.x + (o.x - j.x) * k / l, y: j.y + (o.y - j.y) * k / l })]) return false; return true; };
+  let c = en(j);
+  if (!libre[c]) { const o = centre(proche(c)), l = dist(j, o) || 1; return [(o.x - j.x) / l, (o.y - j.y) / l]; }
+  let vise = centre(c);
+  for (let k = 0; k < 14 && c !== fin; k++) {
+    let m = c; for (const v of [c - n, c + n, c - 1, c + 1, c - n - 1, c - n + 1, c + n - 1, c + n + 1]) if (D[v] < D[m]) m = v;
+    if (m === c) break;
+    c = m; const o = centre(c); if (droit(o)) vise = o;
+  }
+  if (c === fin && droit(but)) vise = but;
+  const l = dist(j, vise);
+  return l < 1 ? [0, 0] : [(vise.x - j.x) / l, (vise.y - j.y) / l];
+}
+/** Où il va avec la torche (ou vers elle), et s'il la pose là. @returns { x, y, max, pose } */
+function menerTorche(P, j) {
+  const q = P.puits, { t } = q, ar = P.arene, b = P.boss, br = ar.braseros;
+  if (t.par !== j.id) return { x: t.x, y: t.y, max: 24 };
+  if (j.ia.torche === 'rallumer') { const l = br.filter((z, i) => i > 1 && q.br[i].feu > 0).sort((a, c) => dist(a, j) - dist(c, j)); return l.length ? { x: l[0].x, y: l[0].y, max: 38 } : { x: ar.centre.x, y: ar.centre.y, max: 60 }; }
+  if (j.ia.torche === 'sauver') { const a = vers({ x: b.tx, y: b.ty }, j), c = borner(j.x + Math.cos(a) * 130, j.y + Math.sin(a) * 130, ar, 40); return { x: c.x, y: c.y, max: 10 }; }
+  if (j.ia.torche === 'poser') return { x: ar.centre.x, y: ar.centre.y, max: 120, pose: true };
+  if (ar.etape === 0) return { x: ar.tapi.x, y: ar.tapi.y + 78, max: 14, pose: true };
+  if (ar.etape === 1) { const i = q.br[0].feu > 0 ? 1 : 0; return { x: br[i].x, y: br[i].y, max: 34 }; }
+  return { x: 480, y: 430, max: 20, pose: true };
+}
 
 function jouer(P, j, l, dt) {
   const ia = j.ia, corps = auCorps(P, j), s = j.st, at = attaqueDe(P, j), e = { seq: ++ia.seq, mx: 0, my: 0, aim: j.aim, fire: false, roll: false, pw: [], use: -1, rel: true, ax: 0, ay: 0 };
@@ -506,8 +588,9 @@ function jouer(P, j, l, dt) {
   if ((ia.erreurT -= dt) <= 0) { ia.erreurT = P.rnd(0.2, 0.5); ia.erreur = (P.alea() * 2 - 1) * P.d.bots.visee; }
 
   // Où aller
-  let but;
+  let but, mene = null;
   if (ia.blesse && ia.blesse.etat === 'aterre') but = { x: ia.blesse.x, y: ia.blesse.y, min: 0, max: 38, poids: 0.35, cible: c };
+  else if (ia.torche) { mene = menerTorche(P, j); but = { x: mene.x, y: mene.y, min: 0, max: mene.max, poids: 0.4, cible: null }; }
   else if (c) {
     const allonge = corps ? auContact(P, j, c) : c.lien && c.cle !== 'fil' ? [50, 130] : j.profil.perso === 'mage' ? [150, 260] : [190, 340];
     but = { x: c.x, y: c.y, min: allonge[0], max: allonge[1], poids: c.urgent ? 0.3 : 0.16, cible: c };
@@ -517,6 +600,7 @@ function jouer(P, j, l, dt) {
   } else {
     const debout = P.joueursActifs().filter(a => a !== j), chef = debout.filter(a => !a.bot).concat(debout)[0];
     but = { ...(chef ? { x: chef.x, y: chef.y } : P.arene.centre), min: 55, max: 120, poids: 0.1, cible: null };
+    if (P.puits && !P.puits.t.avale) { const f = P.puits.t; but = { x: f.x, y: f.y, min: 35, max: 80, poids: 0.3, cible: null }; }      // il reste près de la lumière
   }
   if (j.prise && j.prise.par === 'croc') {      // harpon : s'arracher au dernier moment. Il ne réussit pas toujours
     if (ia.hisse !== j.prise.o) { ia.hisse = j.prise.o; ia.sursaut = P.rnd(0.15, 1.25); }
@@ -524,8 +608,13 @@ function jouer(P, j, l, dt) {
     e.roll = !!f && !j.prise.o.essaye && dist(f, j) - f.r - j.r < P.d.episodes.monstres.jumeaux.harpon.fenetre * ia.sursaut;
     if (e.roll) j.prise.o.essaye = true;
   } else if (j.prise) e.roll = P.tick % 5 === 0;
+  else if (P.puits && P.arene.etape < 3 && !but.cible) [ia.dx, ia.dy] = cheminer(P, j, but, but.max);
   else e.roll = seDeplacer(P, j, ia, vus, but);
   e.mx = ia.dx; e.my = ia.dy;
+  if (P.puits) {      // la touche qui ramasse la torche sert aussi à relever : il ne la maintient que pour un blessé
+    e.rel = !!ia.blesse || !!ia.torche && P.tick % 2 === 0 && aPortee(P, j);
+    if (P.puits.t.par === j.id) { ia.gene = false; e.aim = P.boss ? vers(j, P.boss) : vers(j, but); e.fire = !!mene?.pose && dist(j, mene) < mene.max + 14 && !j.clic; e.use = consommable(P, j); return e; }
+  }
   if (!combat || !c) { ia.gene = false; return e; }
 
   // Visée : il anticipe la course de sa cible, avec un peu d'erreur
@@ -571,6 +660,7 @@ export function penserBots(P, dt) {
   for (const o of P.boss ? [...P.mobs, P.boss, ...(P.boss.freres || [])] : P.mobs) suivre(o, dt);
   for (const j of bots) j.ia ||= nouvelleIa(P);
   attribuerReleves(P);
+  attribuerTorche(P);
   const l = dangers(P);
   for (const j of bots) if (j.etat === 'ok') P.entree(j.id, jouer(P, j, l, dt));
 }
