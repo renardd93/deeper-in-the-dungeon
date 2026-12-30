@@ -108,8 +108,8 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 #noms span.sort { font-size: 17px; font-weight: bold; text-shadow: 0 0 8px #6020c0, 0 2px 4px #000; }
 #noms span { position: absolute; transform: translate(-50%, -100%); font-size: 12px; text-shadow: 0 1px 3px #000, 0 0 2px #000; white-space: nowrap; }
 
-/* Encre de l'Engloutisseuse : on ne voit plus que tout près de soi (--x, --y : position du joueur à l'écran) */
-#encre { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), transparent 90px, rgba(8,3,16,.66) 180px, rgba(6,2,12,.88) 300px, rgba(4,1,9,.93)); }
+/* Encre de l'Engloutisseuse : écran entièrement couvert d'encre, sauf un petit cercle autour de soi (--x, --y : position du joueur à l'écran) */
+#encre { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at var(--x, 50%) var(--y, 50%), transparent 10vh, #1f0d38 13.5vh, #1a0a30 60vh, #140826); }
 
 /* Parade parfaite */
 #parfait { position: fixed; z-index: 6; pointer-events: none; opacity: 0; transform: translate(-50%, -100%); white-space: nowrap; color: #e2ccff; font-size: 21px; letter-spacing: .04em; text-shadow: 0 0 10px #9050ff, 0 2px 4px #000; }

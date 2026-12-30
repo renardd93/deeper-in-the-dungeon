@@ -614,8 +614,8 @@ function majHud(E, s) {
     else if (s.b?.bo && !(s.b.d > 0)) aide = 'Brise son bouclier avant qu\'il n\'éclate !';
     else if (s.b?.k === 'archiviste' && ['range', 'cri'].includes(s.b.st)) aide = 'Les rayonnages vont bouger ! Écarte-toi des emplacements marqués.';
   }
-  // Encre de l'Engloutisseuse : l'écran se couvre, sauf un petit cercle autour de soi, puis s'éclaircit
-  const encre = me && me.e === 'ok' ? Math.min(1, (me.en || 0) / 1.2) : 0;
+  // Encre de l'Engloutisseuse : l'écran est entièrement couvert, sauf un petit cercle autour de soi, jusqu'au dernier quart de seconde
+  const encre = me && me.e === 'ok' ? Math.min(1, (me.en || 0) / 0.25) : 0;
   $('encre').style.opacity = encre;
   if (encre > 0) { const q = etat.pred || me, p = rendu.versEcran(q.x, q.y, 1.1); $('encre').style.setProperty('--x', p.x + 'px'); $('encre').style.setProperty('--y', p.y + 'px'); }
   $('aide-jeu').textContent = aide;
