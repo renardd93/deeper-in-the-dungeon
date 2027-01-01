@@ -72,8 +72,8 @@ function rendre(P, s, c) {
 }
 
 // ---------- vol ----------
-/** lunes : planètes qui dévient les tirs { x, y } ; gueule : { x, y } vers qui tout est aspiré, ou null */
-export function stepAstres(P, dt, lunes = [], gueule = null) {
+/** lunes : planètes qui dévient les tirs { x, y } ; gueule : { x, y } vers qui tout est aspiré, ou null ; avaler(P, x, y, r) : vrai si le trou noir prend ce tir */
+export function stepAstres(P, dt, lunes = [], gueule = null, avaler = null) {
   const A = P.astres; if (!A) return;
   const g = conf(P), b = P.boss && P.boss.dead <= 0 ? P.boss : null, o = P.arene.ovale, R = o.a + P.arene.ciel, c = g.lune, mult = P.confEpisode().mult;
   const l = A.l, garde = []; A.l = garde;
@@ -81,6 +81,7 @@ export function stepAstres(P, dt, lunes = [], gueule = null) {
     s.x += s.vx * dt; s.y += s.vy * dt;
     if (hyp(s.x - o.x, s.y - o.y) > R) continue;      // sorti de la salle : chacun le voit de son côté
     const partir = () => A.partis.push(s.id);
+    if (avaler?.(P, s.x, s.y, s.r)) { partir(); continue; }      // le trou noir avale tout, même un tir renvoyé
     if (s.k === TIR.rendu) {
       if (!b) { partir(); continue; }
       viser(s, b, g.renvoi.vitesse);

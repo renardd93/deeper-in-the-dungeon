@@ -43,7 +43,7 @@ export const PERSONNAGES = {
   spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
   soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'], rendu: ['id'],
   croche: ['id'], echappe: ['id'], enchaine: ['id'], brisee: ['id'], fosse: ['id'],
-  torche: ['id'], chute: ['id'], empale: ['id'], mains: ['id'], projete: ['id'], happe: ['id'], renverse: ['id'], renvoi: ['id'],
+  torche: ['id'], chute: ['id'], trouavale: ['id'], empale: ['id'], mains: ['id'], projete: ['id'], happe: ['id'], renverse: ['id'], renvoi: ['id'],
 };
 export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
 // Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
@@ -248,6 +248,10 @@ export const EVENEMENTS = {
   vague: (e, S) => S.la('maree_vague'),
   gele: (e, S) => S.la('temps_gele', { varie: 0 }),
   reflue: (e, S) => S.la('temps_reflue'),
+  trou: (e, S) => S.la('trou_nait', { varie: 0 }),
+  trououvert: (e, S) => S.la('trou_ouvre'),
+  trouferme: (e, S) => S.la('trou_ferme'),
+  trouavale: (e, S) => S.la('trou_avale', { varie: 0 }),
   leve: (e, S) => S.la('mangeur_arme'),
   appelle: (e, S) => S.la('mangeur_appelle'),
   etoile: (e, S) => S.la('etoile_tombe'),
@@ -449,6 +453,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
       else if (b.st !== 'monte' && b.st !== 'entree') marcher('boss', b, 24, () => jouer('matriarche_pattes', o));
     }
     if (b.k === 'centaure') suivreCentaure(b, o, B, dt);
+    if (b.k === 'mangeur' && b.tn?.[3]) tenir('trou_gronde', 'trou', { x: b.tn[0], y: b.tn[1], vitesse: 1.15 - b.tn[2] / 130, fondu: 0.4 });      // plus il est gros, plus il gronde grave
     if (b.k === 'rampant' && !b.z) marcher('boss', b, b.st === 'envers' ? 52 : 40, () => jouer('rampant_pas', { ...o, ecart: 0.03, vol: b.st === 'envers' || b.st === 'grimpe' ? 1.7 : 1 }));      // dans le noir, ses mains sur la pierre disent seules où il est
   }
   /** Jumeaux : chaque frère a ses gestes et ses pas ; à deux, une boucle par phase (le treuil accélère pendant l'exécution). Le compte à rebours bat chaque seconde */

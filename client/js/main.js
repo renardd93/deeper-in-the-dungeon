@@ -439,8 +439,9 @@ function etatAffiche(rt) {
   if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
   // Niveau 7 : la torche posée glisse d'un état à l'autre ; portée, elle suit son porteur (rendu.js)
   const pu = s1.pu && s0.pu ? { ...s1.pu, t: [lerp(s0.pu.t[0], s1.pu.t[0], k), lerp(s0.pu.t[1], s1.pu.t[1], k), ...s1.pu.t.slice(2, 4), lerp(s0.pu.t[4], s1.pu.t[4], k)], b: s1.pu.b.map((v, i) => lerp(s0.pu.b[i], v, k)) } : s1.pu;
-  // Niveau 8 : planètes, ceinture de rochers et rayon de l'alignement
+  // Niveau 8 : planètes, trou noir, ceinture de rochers et rayon de l'alignement
   if (b && s0.b?.pl && b.pl) { const a0 = new Map(s0.b.pl.map(q => [q[0], q])); b.pl = b.pl.map(q => { const a = a0.get(q[0]); return a ? [q[0], q[1], lerp(a[2], q[2], k), lerp(a[3], q[3], k), ...q.slice(4)] : q; }); }
+  if (b && s0.b?.tn && b.tn) b.tn = b.tn.map((v, i) => (i < 3 ? lerp(s0.b.tn[i], v, k) : v));
   if (b && s0.b?.ce && b.ce) b.ce = { ...b.ce, h: lerp(s0.b.ce.h, b.ce.h, k), a: b.ce.a.map((v, i) => lerpA(s0.b.ce.a[i], v, k)) };
   if (b && s0.b?.ry && b.ry) b.ry = [lerpA(s0.b.ry[0], b.ry[0], k), b.ry[1]];
   return { pu, ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu, pg: s1.pg };
@@ -537,11 +538,12 @@ function aidePuits(s, me, autres) {
 function aideAstres(s, me) {
   const b = s.b, melee = PERSOS[me.p]?.attaque.type === 'melee', violet = 'Une parade parfaite renvoie les tirs violets sur lui.';
   if (b.st === 'effondre' || b.st === 'epuise') return '';
-  if (b.st === 'aligne' || b.st === 'rayon') return 'Un rayon va balayer la salle ! Cache-toi dans l\'ombre bleue d\'une planète.';
+  if (b.st === 'aligne' || b.st === 'rayon') return 'Un rayon va balayer la salle ! Cache-toi dans une ombre bleue.';
   if (b.st === 'inspire' || b.st === 'gueule') return 'L\'étoile de son ventre est à nu ! Frappe-la, mais éloigne-toi avant qu\'il morde.';
   if (b.st === 'mord') return 'Il va mordre ! Sors du cercle.';
   if (b.nv !== undefined) return b.nv > 0.6 ? 'Survis ! Chaque tir violet renvoyé abrège la supernova.' : '';
   if (b.fg?.s === 'trace') return 'La constellation va s\'embraser ! Écarte-toi des traits.';
+  if (b.tn?.[4]) return 'Trou noir ! Abrite-toi derrière, il avale les tirs. Le toucher, c\'est mourir sans relève.';
   if (b.ce && b.ce.h < 1) return 'Des rochers se lèvent ! Passe par les trous, ou brise-les.';
   if (b.nx) return 'Ses planètes sont détruites : il est à découvert !';
   if (b.pr && b.pl?.some(p => p[5] === 'felee')) return 'La planète est fêlée ! Brise-la avant qu\'il la reprenne.';
@@ -647,7 +649,7 @@ function majHud(E, s) {
   // Aide contextuelle : à terre, ou allié à relever
   let aide = '';
   if (me && me.e === 'aterre') aide = `À terre ! Un allié peut te relever (${me.sg} s)`;
-  else if (me && me.e === 'mort' && s.ph !== 'echec') aide = 'Tu es tombé. Tu reviendras au prochain essai.';
+  else if (me && me.e === 'mort' && s.ph !== 'echec') aide = etat.avale ? 'Le trou noir t\'a avalé. Tu reviendras au prochain essai.' : 'Tu es tombé. Tu reviendras au prochain essai.';
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
     const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
@@ -749,6 +751,7 @@ function boucle(now) {
     const rt = etat.horloge - DELAI_INTERP;
     while (etat.evs.length && etat.evs[0].ts <= rt) {
       const e = etat.evs.shift();
+      if (e.k === 'trouavale' && e.id === etat.moi) etat.avale = true; else if (e.k === 'episode') etat.avale = false;
       if (e.k === 'episode') { rendu.vider(); }
       rendu.evenement(e, etat.moi);
       if (rt - e.ts < 0.5) sons?.evenement(e, etat.moi);      // au retour d'un onglet caché, le retard accumulé ne sort pas d'un coup

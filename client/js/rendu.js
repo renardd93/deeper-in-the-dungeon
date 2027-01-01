@@ -196,7 +196,7 @@ export function creerRendu(scene3d) {
   }
   function chaufferObservatoire(g) {
     if (!mangeur) { mangeur = creerMangeur(); astres = creerAstres(); sc.add(mangeur.gp, astres.gp); }
-    const c = creerMangeur(), a = creerAstres(), b = { x: 480, y: 280, f: 0, d: 0, st: 'nova', tm: 1, td: 1, nv: 1, pr: 1, ry: [0, 1], fg: { p: [[480, 280], [500, 300]], l: [[0, 1]], n: 2, s: 'brule' }, ce: { n: [[151, 15], [217, 21]], h: 1, a: [0, 0], l: [0, 1] }, pl: ['braise', 'givre', 'or', 'lune'].map((k, i) => [i, k, 480, 280, 1, 'tourne', 0]) };
+    const c = creerMangeur(), a = creerAstres(), b = { x: 480, y: 280, f: 0, d: 0, st: 'nova', tm: 1, td: 1, nv: 1, pr: 1, ry: [0, 1], tn: [480, 280, 20, 1, 0, 90], fg: { p: [[480, 280], [500, 300]], l: [[0, 1]], n: 2, s: 'brule' }, ce: { n: [[151, 15], [217, 21]], h: 1, a: [0, 0], l: [0, 1] }, pl: ['braise', 'givre', 'or', 'lune'].map((k, i) => [i, k, 480, 280, 1, 'tourne', 0]) };
     c.maj(0.01, b, 0, 0, 0); c.maj(0.01, { ...b, nv: undefined, st: 'pose' }, 0, 0, 0); for (const q of c.gp.children) q.visible = true; a.maj(0, 0.01, b, [], [[480, 280, new T3.Color(0xffffff), 1]]); g.add(c.gp, a.gp, creerComete().gp, annonce());
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
@@ -967,6 +967,10 @@ export function creerRendu(scene3d) {
       case 'mord': burst('ember', e.x, e.y, 0.6, 50, 3, 10, 1, 6, 0.3, 0.8, 1, 2, -7); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 2, 7, 0.5, 1, 1, 2, -15); onde(e.x, e.y, e.r, 0xff5020); onde(e.x, e.y, e.r * 0.6, 0xffc060); flashes.push({ x: e.x, y: e.y, l: 0.25 }); secousse = Math.max(secousse, 14); break;
       case 'souleve': onde(e.x, e.y, 217, 0xa070ff); onde(e.x, e.y, 151, 0xa070ff); secousse = Math.max(secousse, 6); break;
       case 'eclate': if (e.q === 'roc') { burst('stone', e.x, e.y, 0.8, 16, 1, 5, 1, 5, 0.4, 0.9, 0.8, 1.7, -13); burst('magic', e.x, e.y, 0.8, 8, 1, 4, 1, 4, 0.3, 0.6, 0.6, 1.1, -5); } break;
+      case 'trou': onde(e.x, e.y, 110, 0xffa060); flashes.push({ x: e.x, y: e.y, l: 0.12 }); break;
+      case 'trououvert': onde(e.x, e.y, 130, 0xffb070); onde(e.x, e.y, 60, 0xfff0e0); burst('gold', e.x, e.y, 0.5, 26, 2, 7, 0, 3, 0.3, 0.7, 0.6, 1.1, -3); flashes.push({ x: e.x, y: e.y, l: 0.2 }); secousse = Math.max(secousse, 6); break;
+      case 'trouferme': onde(e.x, e.y, 70, 0xffb070); burst('gold', e.x, e.y, 0.6, 20, 1, 5, 0, 3, 0.3, 0.6, 0.5, 0.9, -2); break;
+      case 'trouavale': { const a = archers.get(e.id); if (a) a.vide = { t: 0, x: tx(e.x), z: tz(e.y), trou: true }; onde(e.x, e.y, 90, 0xfff0e0); burst('ember', e.x, e.y, 0.7, 24, 1, 5, 0, 4, 0.3, 0.8, 0.5, 1.1, -2); flashes.push({ x: e.x, y: e.y, l: 0.25 }); if (e.id === moi) secousse = Math.max(secousse, 12); break; }
       case 'vague': onde(e.x, e.y, 90, 0xff80b0); secousse = Math.max(secousse, 2.5); break;
       case 'gele': onde(e.x, e.y, 340, 0xd0b0ff); onde(e.x, e.y, 220, 0xd0b0ff); flashes.push({ x: e.x, y: e.y, l: 0.15 }); break;
       case 'reflue': onde(e.x, e.y, 320, 0x9a48ff); secousse = Math.max(secousse, 5); break;
@@ -1244,7 +1248,11 @@ export function creerRendu(scene3d) {
       if (j.px !== undefined) {      // sur les pieux : il tombe, reste au fond, puis se hisse
         const prof = decors.puits?.fond(px, pz) || 1.5, k = j.px; a.gp.position.y = -(prof - 0.25) * (k < 0.28 ? (k / 0.28) ** 2 : 1 - Math.max(0, (k - 0.72) / 0.28) ** 1.5);
       } else if (a.vide) {      // précipité dans le vide : on le voit disparaître
-        const o = a.vide; o.t += dt; if (o.t > 1.6 || j.e === 'ok' && o.t > 0.3) { a.vide = null; a.gp.rotation.set(0, 0, 0); } else { a.gp.visible = true; a.gp.position.set(o.x, -9 * o.t * o.t, o.z); a.gp.rotation.set(o.t * 1.7, 0, o.t * 1.1); }
+        const o = a.vide; o.t += dt; if (o.t > (o.trou ? 0.75 : 1.6) || j.e === 'ok' && o.t > 0.3) { a.vide = null; a.gp.rotation.set(0, 0, 0); a.gp.scale.setScalar(1); }
+        else if (o.trou) {      // avalé par le trou noir : il y tombe en tournant, de plus en plus petit
+          const k = o.t / 0.75, q = (1 - k) * (1 - k), T = astres?.trou || o, dx = o.x - T.x, dz = o.z - T.z, c = k * k * 7, C = Math.cos(c), S = Math.sin(c); a.gp.visible = true;
+          a.gp.position.set(T.x + (dx * C - dz * S) * q, 0.5 * k, T.z + (dx * S + dz * C) * q); a.gp.rotation.set(0, -c * 2, 0); a.gp.scale.setScalar(Math.max(0.02, 1 - k * k));
+        } else { a.gp.visible = true; a.gp.position.set(o.x, -9 * o.t * o.t, o.z); a.gp.rotation.set(o.t * 1.7, 0, o.t * 1.1); }
       }
       a.corps.visible = !j.co && !(j.iv && j.ro <= 0 && !j.ch && !j.tb && j.e === 'ok' && ((t * 24 | 0) & 1));
       const ang = j.ro > 0 && !a.braise || j.ch > 0 ? Math.atan2(j.ry, j.rx) : j.a;

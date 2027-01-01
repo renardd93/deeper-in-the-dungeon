@@ -1,4 +1,4 @@
-// Tout ce qui vole au niveau 8, sauf le boss : les tirs, ses planètes, la ceinture de rochers, les constellations, le rayon de l'alignement, et les comètes qui tournent autour de la salle.
+// Tout ce qui vole au niveau 8, sauf le boss : les tirs, ses planètes, la ceinture de rochers, le trou noir, les constellations, le rayon de l'alignement, et les comètes qui tournent autour de la salle.
 // Un tir se lit en un coup d'œil : cœur blanc, disque de couleur vive, bord sombre. Seuls les violets, qu'une parade parfaite renvoie, sont des losanges.
 // Les tirs et la zone de collision du joueur (son cœur) sont dessinés par-dessus tout le reste, à la même hauteur : si les deux dessins se touchent, le joueur est touché.
 // Le cœur ne doit jamais ressembler à un tir : un petit point blanc cerné de noir (le bord du noir est la limite exacte), sans lueur, montré au seul joueur concerné et seulement quand un tir approche.
@@ -58,8 +58,59 @@ function creerRayon() {
   return { o, u };
 }
 
+/**
+ * Le trou noir : une boule d'un noir absolu, à la taille exacte du danger et à la hauteur des tirs, un disque de matière brûlante, et l'arc de lumière qui passe au-dessus.
+ * Au sol, l'ombre qui tourne et le cercle montrent jusqu'où il attire.
+ */
+function creerTrou() {
+  const gp = new T3.Group(), u = { t: { value: 0 }, r: { value: 1 }, p: { value: 4.5 }, e: { value: 0 } }, melange = { transparent: true, depthWrite: false, blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneMinusSrcAlphaFactor, side: T3.DoubleSide };
+  const fond = sol(new T3.Mesh(new T3.PlaneGeometry(2, 2), new T3.ShaderMaterial({ ...melange, uniforms: u, vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vP; uniform float t, r, p, e;
+      void main() {
+        float R = r + p, d = length(vP) * R, a = atan(vP.y, vP.x); if (d > R) discard;
+        float k = 1.0 - smoothstep(r, R, d), s = a * 3.0 + 9.0 * log(max(d, 0.01)) + t * 5.0;
+        float bras = pow(0.5 + 0.5 * sin(s), 5.0) * (0.55 + 0.45 * sin(a * 2.0 + t * 1.3)), bord = smoothstep(R - 0.09, R - 0.05, d) * (0.45 + 0.55 * step(0.0, sin(a * 24.0 + t * 2.0)));
+        vec3 c = vec3(1.0, 0.62, 0.34) * bras * k * 0.55 + vec3(1.0, 0.5, 0.3) * bord * 0.6;
+        gl_FragColor = vec4(c, clamp(k * 0.85 + bord * 0.3, 0.0, 1.0)) * e;
+      }` })), 0.065, 0, 0); fond.renderOrder = 2;
+  const boule = new T3.Mesh(new T3.SphereGeometry(1, 40, 24), new T3.MeshBasicMaterial({ color: 0x000000, fog: false, toneMapped: false })); boule.position.y = HAUT;
+  const disque = new T3.Mesh(new T3.RingGeometry(1, 2, 72, 1), new T3.ShaderMaterial({ ...melange, uniforms: u, vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vP; uniform float t, e;
+      void main() {
+        float d = length(vP), a = atan(vP.y, vP.x), k = clamp((d - 1.04) / 0.9, 0.0, 1.0), v = a + t * 3.6 - 4.0 * log(d);
+        float grain = 0.6 + 0.2 * sin(v * 3.0) + 0.1 * sin(v * 7.0 + 1.0) + 0.14 * sin(d * 40.0), force = smoothstep(1.02, 1.1, d) * pow(1.0 - k, 1.6) * grain;
+        vec3 c = mix(vec3(1.0, 0.97, 0.9), mix(vec3(1.0, 0.66, 0.36), vec3(0.75, 0.16, 0.12), smoothstep(0.3, 1.0, k)), smoothstep(0.0, 0.35, k));
+        gl_FragColor = vec4(c * force * 1.7, force * 0.75) * e;
+      }` })); disque.position.y = HAUT; disque.renderOrder = 4;
+  // L'arc reste face à la caméra : c'est la lumière de l'arrière du disque, courbée par-dessus la boule
+  const arc = new T3.Mesh(new T3.PlaneGeometry(2, 2), new T3.ShaderMaterial({ ...melange, uniforms: u, vertexShader: 'varying vec2 vP; uniform float r; void main() { vP = position.xy * 1.6; vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); c.xy += position.xy * 1.6 * length(modelMatrix[0].xyz); gl_Position = projectionMatrix * c; }',
+    fragmentShader: `varying vec2 vP; uniform float t, e;
+      void main() {
+        float d = length(vP), a = atan(vP.y, vP.x), haut = smoothstep(-0.05, 0.25, vP.y);
+        float trait = smoothstep(0.985, 1.03, d) * (1.0 - smoothstep(1.06, 1.14, d)), lueur = smoothstep(0.98, 1.06, d) * pow(max(0.0, 1.0 - (d - 1.0) / 0.55), 2.5) * (0.6 + 0.2 * sin(a * 9.0 - t * 7.0));
+        vec3 c = vec3(1.0, 0.95, 0.86) * trait * 1.3 + vec3(1.0, 0.6, 0.32) * lueur * 0.9;
+        gl_FragColor = vec4(c, trait * 0.8 + lueur * 0.4) * haut * e;
+      }` })); arc.position.y = HAUT; arc.renderOrder = 5; arc.frustumCulled = false;
+  const corps = new T3.Group(); corps.add(boule, disque, arc); for (const o of corps.children) o.position.y = 0; gp.add(fond, corps); gp.visible = false;
+  let e = 0, r = 1, portee = 4.5;      // e : ouverture, de 0 à 1 ; portee : jusqu'où il attire, à partir de son bord
+  return {
+    gp, get x() { return gp.position.x; }, get z() { return gp.position.z; },
+    /** Vrai si ce tir est déjà dans la boule : le serveur ne l'a pas encore dit, mais il ne faut plus le voir */
+    cache: s => gp.visible && e > 0.6 && Math.hypot(tx(s.px) - gp.position.x, tz(s.py) - gp.position.z) < r + s.r / U * 0.4,
+    /** tn : [x, y, rayon, ouvert, récent, portée]. Sans lui, le trou noir se referme sur place */
+    maj(t, dt, tn, part) {
+      const lisse = k => 1 - Math.exp(-dt * k), but = !tn ? 0 : tn[3] ? 1 : 0.3; if (!tn && e < 0.02) { e = 0; gp.visible = false; return; }
+      if (tn) { portee = tn[5] / U; if (!gp.visible) { r = tn[2] / U; e = 0; } gp.position.set(tx(tn[0]), 0, tz(tn[1])); r += (tn[2] / U - r) * lisse(7); } gp.visible = true;
+      e += (but - e) * lisse(tn && !tn[3] ? 2.2 : 10);
+      u.t.value = t; u.r.value = r; u.p.value = portee; u.e.value = Math.min(1, e); const g = Math.max(0.001, r * e * (1 + (e < 0.9 ? 0.06 * Math.sin(t * 30) : 0)));
+      fond.scale.setScalar(Math.max(0.01, (r + portee) * e)); corps.position.y = HAUT; corps.scale.setScalar(g); disque.rotation.set(-Math.PI / 2 + 0.16 * Math.cos(t * 0.7), 0.16 * Math.sin(t * 0.7), 0);
+      if (part && tn) for (let n = Math.random() < dt * (tn[3] ? 45 : 70) ? 1 : 0; n > 0; n--) { const a = Math.random() * TOUR, d = r + 0.6 + Math.random() * portee * 0.8, v = d / 0.5; part(Math.random() < 0.6 ? 'gold' : 'ember', gp.position.x + Math.cos(a) * d, 0.3 + Math.random() * 0.7, gp.position.z + Math.sin(a) * d, -Math.cos(a) * v - Math.sin(a) * v * 0.9, 0, -Math.sin(a) * v + Math.cos(a) * v * 0.9, 0.42, 0.55, 0); }
+    },
+  };
+}
+
 export function creerAstres() {
-  const gp = new T3.Group(), disques = creerDisques(), rayon = creerRayon(), coeur = new T3.Color(0, 0, 0); gp.add(disques.o, sol(rayon.o, 0.07)); rayon.o.visible = false;
+  const gp = new T3.Group(), disques = creerDisques(), rayon = creerRayon(), trou = creerTrou(), coeur = new T3.Color(0, 0, 0); gp.add(disques.o, sol(rayon.o, 0.07), trou.gp); rayon.o.visible = false;
   // Repère de la pesanteur d'une lune noire : là où les tirs dévient
   const cercleG = new T3.RingGeometry(0.985, 1, 72), planetes = new Map();
   const jaugeG = new T3.RingGeometry(1.35, 1.52, 40), fondJ = lumineux(0x8090c0, 0.22);
@@ -84,15 +135,16 @@ export function creerAstres() {
   const brasier = sol(new T3.Mesh(new T3.CircleGeometry(1, 48), lumineux(0xff5a10, 0.5)), 0.08), couronne = sol(new T3.Mesh(new T3.RingGeometry(0.94, 1, 64), lumineux(0xffd070, 0.95)), 0.09); brasier.visible = couronne.visible = false; gp.add(brasier, couronne);
 
   return {
-    gp,
-    vider() { for (const p of [...planetes.values()]) oter(p); disques.o.count = 0; rochers.count = 0; rayon.o.visible = fils.visible = brasier.visible = couronne.visible = false; for (const o of [...pas, ...feux]) o.visible = false; },
+    gp, trou,
+    vider() { trou.gp.visible = false; for (const p of [...planetes.values()]) oter(p); disques.o.count = 0; rochers.count = 0; rayon.o.visible = fils.visible = brasier.visible = couronne.visible = false; for (const o of [...pas, ...feux]) o.visible = false; },
     /** Hauteur et place d'une planète (pour la main qui la vise, les éclats) */
     planete: id => planetes.get(id),
     /** tirs : sortie de Tirs.avancer. moi : { x, y } du joueur de cette page s'il est debout, sinon rien */
     maj(t, dt, b, tirs, moi, part) {
+      trou.maj(t, dt, b && !(b.d > 0) && b.tn, part);
       // ---------- tirs, et cœur du joueur à leur approche ----------
       disques.debut();
-      for (const s of tirs) { const n = Math.min(1, s.age * 9), bat = s.k === 3 ? 1.12 + 0.1 * Math.sin(t * 9 + s.px * 0.05) : 1; disques.mettre(tx(s.px), HAUT, tz(s.py), s.r / U * bat * (1.5 - 0.5 * n) * (0.4 + 0.6 * n), s.k === 3 || s.k === 5 ? 1 : 0, TEINTES[s.k]); }
+      for (const s of tirs) { if (trou.cache(s)) continue; const n = Math.min(1, s.age * 9), bat = s.k === 3 ? 1.12 + 0.1 * Math.sin(t * 9 + s.px * 0.05) : 1; disques.mettre(tx(s.px), HAUT, tz(s.py), s.r / U * bat * (1.5 - 0.5 * n) * (0.4 + 0.6 * n), s.k === 3 || s.k === 5 ? 1 : 0, TEINTES[s.k]); }
       const pres = moi && tirs.some(s => menace(s, moi));
       coeur.r += ((pres ? 1 : 0) - coeur.r) * (1 - Math.exp(-dt * (pres ? 16 : 5))); if (moi && coeur.r > 0.02) disques.mettre(tx(moi.x), HAUT, tz(moi.y), TIRS.coeur / U, 2, coeur);
       disques.fin();
@@ -131,7 +183,7 @@ export function creerAstres() {
       fils.visible = !!fg && !brule; if (fils.visible) { const P = fils.geometry.attributes.position; let m = 0; for (const [i, j] of fg.l) { if (i >= fg.n || j >= fg.n || m > 30) continue; for (const q of [i, j]) P.setXYZ(m++, tx(fg.p[q][0]), 0.3, tz(fg.p[q][1])); } fils.geometry.setDrawRange(0, m); P.needsUpdate = true; }
       // ---------- alignement ----------
       const ry = vif && b.ry; rayon.o.visible = !!ry;
-      if (ry) { const u = rayon.u; u.angle.value = ry[0]; u.allume.value += ((ry[1] ? 1 : 0) - u.allume.value) * lisse(18); u.t.value = t; u.c.value.set(tx(b.x), tz(b.y)); const l = (b.pl || []).filter(p => p[5] === 'tourne'); u.pl.value.forEach((v, i) => (l[i] ? v.set(tx(l[i][2]), tz(l[i][3]), 27 / U, 1) : v.set(0, 0, 0, 0))); } else rayon.u.allume.value = 0;
+      if (ry) { const u = rayon.u; u.angle.value = ry[0]; u.allume.value += ((ry[1] ? 1 : 0) - u.allume.value) * lisse(18); u.t.value = t; u.c.value.set(tx(b.x), tz(b.y)); const l = (b.pl || []).filter(p => p[5] === 'tourne').map(p => [p[2], p[3], 27]); if (b.tn?.[3]) l.push([b.tn[0], b.tn[1], b.tn[2] + 5]); u.pl.value.forEach((v, i) => (l[i] ? v.set(tx(l[i][0]), tz(l[i][1]), l[i][2] / U, 1) : v.set(0, 0, 0, 0))); } else rayon.u.allume.value = 0;
       // ---------- supernova ----------
       const nova = vif && b.nv !== undefined; brasier.visible = couronne.visible = nova;
       if (nova) { const r = 62 / U; for (const o of [brasier, couronne]) { o.position.x = tx(b.x); o.position.z = tz(b.y); } brasier.scale.setScalar(r); couronne.scale.setScalar(r); brasier.material.opacity = 0.42 + 0.12 * Math.sin(t * 11); }

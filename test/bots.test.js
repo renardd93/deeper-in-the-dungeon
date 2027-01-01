@@ -87,6 +87,15 @@ test('un bot ne tire pas à travers une alliée : il se décale d\'abord', () =>
 });
 
 // ---------- entraide ----------
+test('niveau 8 : un bot ne se fait pas avaler par le trou noir, même quand une comète tourne', () => {
+  for (const perso of Object.keys(d.personnages)) for (let g = 1; g <= 3; g++) {
+    const P = new Partie(d, { episode: 8, alea: hasard(g * 31) }), j = P.ajouterJoueur('b0', 'B', { perso, choix: [], pouvoirs: [], niveau: 8 }, true); rattraper(P, j, 7);
+    for (let i = 0; i < 20 * 30 && !(P.boss && P.boss.st !== 'entree'); i++) P.step(DT);
+    const b = P.boss, T = d.episodes.monstres.mangeur.trou, C = P.arene.centre, trou = () => b.trou ||= { a: Math.atan2(j.y - C.y, j.x - C.x) + 0.9, x: 0, y: 0, w: -T.vitesse / T.orbite, r: T.rayonMax, portee: T.portee, ouvert: true, t: 1e9, age: 9 };
+    for (let i = 0; i < 40 * 30; i++) { if (!b.nova && b.st !== 'avaleTout') trou(); b.hp = b.max; j.hp = j.st.pvMax; P.step(DT); assert.ok(!P.ev.some(e => e.k === 'trouavale'), `${perso}, graine ${g}, ${Math.round(i / 30)} s`); P.ev.length = 0; }
+  }
+});
+
 test('un bot relève une alliée à terre, même au milieu des monstres', () => {
   for (const perso of PERSOS) {
     const { P, j, b: [b] } = groupe([perso]);

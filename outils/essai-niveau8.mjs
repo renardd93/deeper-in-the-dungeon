@@ -1,7 +1,7 @@
 // Visite guidée du niveau 8 dans un navigateur headless : la salle, puis chaque attaque du Mangeur d'astres, avec une capture par étape
 // (dossier CAPTURES, /tmp/shots par défaut) et un contrôle des erreurs de page et des images lentes.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique au lieu du rendu logiciel), LARGEUR / HAUTEUR, PERSO,
-// PARTIES (« abcdef » par défaut ; a : arrivée et planètes, b : lancer, constellation, marée, c : quatre mains, pluie, gueule, d : ceinture, alignement, comètes, e : supernova et fin, f : renvoi et charge du paladin)
+// PARTIES (« abcdefg » par défaut ; a : arrivée et planètes, b : lancer, constellation, marée, c : quatre mains, pluie, gueule, d : ceinture, alignement, comètes, e : supernova et fin, f : renvoi et charge du paladin, g : trou noir)
 import puppeteer from 'puppeteer-core';
 import { mkdirSync } from 'node:fs';
 import { demarrer } from '../server/index.js';
@@ -17,7 +17,7 @@ const p = await nav.newPage(); await p.setViewport({ width: Number(process.env.L
 let erreurs = 0;
 p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message, (e.stack || '').split('\n').slice(1, 3).join(' ')); });
 p.on('console', m => { if (m.type() === 'error' || m.type() === 'warn') { erreurs++; console.log(m.type(), m.text().slice(0, 900)); } });
-const pause = ms => new Promise(r => setTimeout(r, ms)), partie = l => (process.env.PARTIES || 'abcdef').includes(l);
+const pause = ms => new Promise(r => setTimeout(r, ms)), partie = l => (process.env.PARTIES || 'abcdefg').includes(l);
 const photo = async nom => { await p.screenshot({ path: `${DOSSIER}/n8_${nom}.png` }); console.log('capture', nom); };
 const quand = async (f, max = 12000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > max) throw new Error(`attente trop longue (boss : ${P.boss?.st}, ${P.boss?.planetes.length} planètes, phase ${P.phase}) : ${f}`); await pause(3); } };
 
@@ -64,6 +64,11 @@ if (partie('e')) {
 }
 if (partie('f')) {
   repos(); b.planetes = []; b.nu = 9; place(480, 440); await viser(480, 280); await pause(1200); for (let i = -4; i <= 4; i++) semer(P, 480 + i * 24, 330, Math.PI / 2, 150, i % 2 ? 3 : 1); await pause(330); await photo('50_face'); await pause(300); await photo('51_apres');
+}
+if (partie('g')) {      // le trou noir : annonce, abri, puis il avale le joueur
+  await planetes(2); place(480, 480); attaque('trou'); await quand(() => b.trou); await pause(900); await photo('60_trou_annonce'); const T = b.trou; await quand(() => T.ouvert); repos(); T.t = 1e9; await pause(900); await photo('61_trou');
+  for (let i = 0; i < 20; i++) { place(480 + Math.cos(T.a) * (300 + T.r + 32), 280 + Math.sin(T.a) * (300 + T.r + 32)); await pause(50); } await photo('62_abri'); T.t = 0; await quand(() => !b.trou); await pause(120); await photo('63_ferme');
+  attaque('trou'); await quand(() => b.trou?.ouvert); repos(); await quand(() => { if (j.etat === 'ok') place(b.trou.x - b.trou.r, b.trou.y); return j.etat === 'mort'; }); await pause(300); await photo('64_avale');
 }
 console.log('images lentes :', (await p.evaluate(() => window.__lentes)).join(' | ')); console.log('rendu :', JSON.stringify(await p.evaluate(() => window.__jeu.rendu.infos())));
 console.log(erreurs ? erreurs + ' erreur(s)' : 'aucune erreur'); clearInterval(soigner); await nav.close(); await srv.fermer?.(); process.exit(erreurs ? 1 : 0);

@@ -9,12 +9,14 @@
 //   pluie     des étoiles tombent sur les cercles annoncés et éclatent en huit tirs
 //   gueule    il aspire les joueurs et les tirs ; l'étoile de son ventre est à découvert. À la fin, il mord
 //   ceinture  deux anneaux de rochers tournent autour de lui : on passe par les trous, ou on les casse
-//   aligne    phase 2 : un rayon balaie toute la salle, seule l'ombre d'une planète protège
+//   trou      un trou noir s'ouvre et tourne au-delà des planètes. Il attire un peu les joueurs proches et absorbe ceux qui le touchent (mort sans relève). Il avale aussi les
+//             tirs, et grossit : on s'abrite derrière. Rien ne le détruit ; c'est le boss qui l'ouvre et le referme
+//   aligne    phase 2 : un rayon balaie toute la salle, seule l'ombre d'une planète ou du trou noir protège
 //   nova      à bout de forces, il avale tout et devient un soleil : il faut survivre, puis il s'effondre et on l'achève
 // Les tirs eux-mêmes, et les comètes, sont dans astres.js. Valeurs dans data/episodes.json (mangeur). Tout ce qui est annoncé au sol passe par annoncesMangeur.
 // Pour une nouvelle attaque : une entrée dans ATTAQUES, ses états dans ETATS, son annonce plus bas, et le danger pour les bots dans bots.js.
 
-import { cl, hyp, borner } from '../shared/arene.js';
+import { cl, hyp, borner, TIRS } from '../shared/arene.js';
 import { tourner } from './partie.js';
 import { TIR, semer, eventail, geler, rappeler, stepAstres, viderAstres } from './astres.js';
 
@@ -32,7 +34,7 @@ export function creerMangeur(P, c, pv) {
     hurt: 0, dead: 0, lent: 0, fige: 0, sacre: 0, cible: null, mult: c.mult, furie: 0, vr: 0, sac: [], derniere: '',
     planetes: [], aPoser: [], poses: 0, presse: 1,      // presse : les planètes qui restent vont plus vite
     nu: 0, bouche: 0, renvoi: false,      // nu : temps pendant lequel il est découvert ; bouche : gueule ouverte ; renvoi : le coup reçu est un de ses propres tirs
-    figure: null, chutes: [], ceinture: null, rayon: null, nova: null, novaFaite: false, calme: false, mains: null };      // calme : les comètes se taisent
+    figure: null, chutes: [], ceinture: null, trou: null, rayon: null, nova: null, novaFaite: false, calme: false, mains: null };      // calme : les comètes se taisent
   P.phase = 'boss'; P.phaseT = 0; P.spawnT = c.boss.renforts ? c.boss.renforts.intervalle : 0;
   P.ev.push({ k: 'spawn', x: r1(C.x), y: r1(C.y), big: 1 }, { k: 'phase', phase: 'boss' });
   for (const j of P.joueurs.values()) if (dist(j, C) < g.rayon + j.r + 40) j.inv = Math.max(j.inv, 1.5);
@@ -200,11 +202,39 @@ function stepCeinture(P, b, g, dt) {
   if (B.reste <= 0 || !B.l.length) { b.ceinture = null; P.ev.push({ k: 'disperse', x: r1(b.x), y: r1(b.y) }); }
 }
 
+// ---------- le trou noir ----------
+/** Il s'ouvre le plus loin possible des joueurs, et ne fait rien tant qu'il n'est pas ouvert */
+function trouer(P, b, g) {
+  const c = g.trou, C = P.arene.centre, l = P.joueursActifs(), place = a => ({ x: C.x + Math.cos(a) * c.orbite, y: C.y + Math.sin(a) * c.orbite });
+  const loin = a => Math.min(1e4, ...l.map(j => dist(j, place(a)))), a0 = P.alea() * TOUR, a = Array.from({ length: 24 }, (_, i) => a0 + i * TOUR / 24).sort((p, q) => loin(q) - loin(p))[0];
+  b.trou = { a, ...place(a), w: (P.alea() < 0.5 ? -1 : 1) * c.vitesse / c.orbite, r: c.rayon, portee: c.portee, ouvert: false, t: c.preparation, age: 0 };
+}
+/** Un projectile qui touche le trou noir disparaît, et le fait grossir un peu. @returns vrai s'il est avalé */
+export function avaler(P, x, y, r) {
+  const T = P.boss?.k === 'mangeur' ? P.boss.trou : null; if (!T?.ouvert || hyp(x - T.x, y - T.y) >= T.r + r) return false;
+  const c = conf(P).trou; T.r = Math.min(Math.max(c.rayon, c.rayonMax), T.r + c.grossit); return true;
+}
+function stepTrou(P, b, g, dt) {
+  const T = b.trou, c = g.trou, C = P.arene.centre, arret = b.st === 'aligne' || b.st === 'rayon'; if (!T) return;
+  T.t -= dt;
+  if (!T.ouvert) { if (T.t > 0) return; T.ouvert = true; T.t = P.rnd(...c.duree); P.ev.push({ k: 'trououvert', x: r1(T.x), y: r1(T.y), r: T.r }); }
+  if (T.t <= 0 && !arret) { b.trou = null; P.ev.push({ k: 'trouferme', x: r1(T.x), y: r1(T.y), r: r1(T.r) }); return; }      // pendant l'alignement, on est peut-être caché derrière
+  T.age += dt; if (!arret) T.a += T.w * dt;
+  T.x = C.x + Math.cos(T.a) * c.orbite; T.y = C.y + Math.sin(T.a) * c.orbite;
+  for (const j of P.joueurs.values()) {
+    if (j.etat !== 'ok') continue;
+    const d = dist(j, T);
+    if (d < T.r + TIRS.coeur) { P.perir(j); P.ev.push({ k: 'trouavale', id: j.id, x: r1(j.x), y: r1(j.y) }); continue; }      // ni la roulade ni le bouclier n'y changent rien
+    if (d > T.r + T.portee || P.esquive(j) || j.charge > 0) continue;
+    const f = c.force * (1 - (d - T.r) / T.portee) * dt, a = vers(j, T); j.kx += Math.cos(a) * f; j.ky += Math.sin(a) * f;
+  }
+}
+
 // ---------- l'alignement ----------
-/** Vrai si une planète cache ce point du rayon */
+/** Vrai si une planète, ou le trou noir, cache ce point du rayon */
 export function aLombre(b, x, y) {
   const d = hyp(x - b.x, y - b.y), a = Math.atan2(y - b.y, x - b.x);
-  return entieres(b).some(q => { const e = dist(q, b); return e > b.r && d > e && ecart(a, vers(b, q)) < Math.asin(Math.min(1, (q.r + 5) / e)); });
+  return [...entieres(b), ...(b.trou?.ouvert ? [b.trou] : [])].some(q => { const e = dist(q, b); return e > b.r && d > e && ecart(a, vers(b, q)) < Math.asin(Math.min(1, (q.r + 5) / e)); });
 }
 const angleRayon = (b, k) => b.rayon.a0 + b.rayon.sens * b.rayon.tour * k;
 
@@ -220,6 +250,7 @@ const ATTAQUES = {
   pluie: { debut(P, b, g) { const c = g.pluie; b.reste = c.nombre + c.parJoueur * P.joueursActifs().length; etat(b, 'pluie', c.duree); b.pas = c.duree * 0.8 / b.reste; b.prochaine = b.tm - 0.3; P.ev.push({ k: 'appelle', x: r1(b.x), y: r1(b.y) }); } },
   gueule: { debut(P, b, g) { etat(b, 'inspire', g.gueule.preparation); P.ev.push({ k: 'baille', x: r1(b.x), y: r1(b.y) }); } },
   ceinture: { possible: (P, b) => !b.ceinture, debut(P, b, g) { ceindre(P, b, g); etat(b, 'invoque', g.ceinture.monte); P.ev.push({ k: 'souleve', x: r1(b.x), y: r1(b.y) }); } },
+  trou: { possible: (P, b) => !b.trou, debut(P, b, g) { trouer(P, b, g); etat(b, 'invoque', g.trou.preparation); P.ev.push({ k: 'trou', x: r1(b.trou.x), y: r1(b.trou.y) }); } },
   aligne: { possible: (P, b) => !!b.furie && !b.ceinture && libres(b).length > 0, debut(P, b, g) {
     const c = g.aligne, l = P.joueursActifs(), a = l.length ? Math.atan2(l.reduce((s, j) => s + Math.sin(vers(b, j)), 0), l.reduce((s, j) => s + Math.cos(vers(b, j)), 0)) : 0;
     b.rayon = { a0: a + Math.PI, sens: P.alea() < 0.5 ? -1 : 1, tour: TOUR + c.angle, a: a + Math.PI, allume: false }; etat(b, 'aligne', c.preparation); P.ev.push({ k: 'aligne', x: r1(b.x), y: r1(b.y) });
@@ -354,7 +385,7 @@ function rayonner(P, b, g, dt) {
 
 const PATIENTE = new Set(['gueule', 'mord', 'aligne', 'rayon', 'retient', 'cri', 'avaleTout', 'nova', 'effondre', 'epuise']);      // états qu'il finit avant de changer de phase
 /** Il laisse tomber ce qu'il faisait */
-function interrompre(b) { b.mains = null; b.bouche = 0; b.rayon = null; b.jet = null; b.aPoser = []; b.figure = null; b.ceinture = null; b.chutes = []; b.nu = 0; }
+function interrompre(b) { b.mains = null; b.bouche = 0; b.rayon = null; b.jet = null; b.aPoser = []; b.figure = null; b.ceinture = null; b.trou = null; b.chutes = []; b.nu = 0; }
 export function stepMangeur(P, b, dt) {
   const g = conf(P), C = P.arene.centre;
   let p = P.joueurs.get(b.cible); if (!p || p.etat !== 'ok') { p = P.plusProche(b.x, b.y); b.cible = p ? p.id : null; }
@@ -373,12 +404,12 @@ export function stepMangeur(P, b, dt) {
   ETATS[b.st](P, b, g, dt, p);
   if (b.st === 'avaleTout') { const f = Math.min(1, dt * 3); for (const q of b.planetes) { q.x += (b.x - q.x) * f; q.y += (b.y - q.y) * f; } }
   else stepPlanetes(P, b, g, dt);
-  stepFigure(P, b, g, dt); stepChutes(P, b, g, dt); stepCeinture(P, b, g, dt);
+  stepFigure(P, b, g, dt); stepChutes(P, b, g, dt); stepCeinture(P, b, g, dt); stepTrou(P, b, g, dt);
 }
 /** Vol des tirs : à appeler à chaque pas, même sans boss */
 export function stepTirs(P, dt) {
   const b = P.boss?.k === 'mangeur' && P.boss.dead <= 0 ? P.boss : null;
-  stepAstres(P, dt, b ? b.planetes.filter(q => q.k === 'lune' && q.st !== 'vole') : [], b && (b.st === 'gueule' || b.st === 'avaleTout') ? b : null);
+  stepAstres(P, dt, b ? b.planetes.filter(q => q.k === 'lune' && q.st !== 'vole') : [], b && (b.st === 'gueule' || b.st === 'avaleTout') ? b : null, avaler);
 }
 /** Tout s'arrête (sa mort) */
 export function finirMangeur(P, b) { viderAstres(P); if (b.k === 'mangeur') { interrompre(b); b.planetes = []; b.nova = null; } }
@@ -393,6 +424,7 @@ export function annoncesMangeur(P) {
   else if (b.st === 'mord') l.push({ ...o, f: 'c', l: g.gueule.rayon });
   else if (b.st === 'aligne') l.push({ ...o, f: 's', a: r2(b.rayon.a0), l: P.arene.ovale.a, o: g.aligne.angle });
   for (const q of b.chutes) l.push({ id: 'e' + q.id, f: 'c', x: r1(q.x), y: r1(q.y), a: 0, l: g.pluie.rayon, k: r2(1 - q.t / q.td), v: q.t < 0.25 ? 1 : 0 });
+  const T = b.trou; if (T && !T.ouvert) l.push({ id: 'trou', f: 'c', x: r1(T.x), y: r1(T.y), a: 0, l: r1(T.r + TIRS.coeur), k: r2(cl(1 - T.t / g.trou.preparation, 0, 1)), v: T.t < 0.35 ? 1 : 0 });
   const F = b.figure;
   if (F && F.st !== 'tombe') F.l.forEach((t, i) => { const q = traitFigure(F, t); l.push({ id: 'k' + i, f: 'l', x: r1(q.x), y: r1(q.y), a: r2(q.a), l: r1(q.l), w: g.figure.largeur, k: F.st === 'brule' ? 1 : r2(1 - F.t / F.td), v: F.st === 'brule' ? 1 : 0 }); });
   return l;
@@ -403,10 +435,11 @@ export function avantLeBord(P, q, a) {
   return D > 0 ? Math.max(0, Math.sqrt(D) - B) : 0;
 }
 /** Champs ajoutés au boss : pr (protégé), nx (temps pendant lequel il reste découvert), pl (planètes : id, sorte, x, y, solidité, état), ce (rochers : [rayon, nombre de places] des anneaux, hauteur, angle des anneaux, [numéro] de
- *  ceux qui restent), ry (rayon de l'alignement : angle, allumé), fg (constellation : étoiles, traits, étoiles plantées, état), bo (gueule ouverte), mn (nombre de mains qui tirent), nv (supernova : temps restant, de 1 à 0) */
+ *  ceux qui restent), tn (trou noir : x, y, rayon, ouvert, tout juste apparu, jusqu'où il attire), ry (rayon de l'alignement : angle, allumé), fg (constellation : étoiles, traits, étoiles plantées, état), bo (gueule ouverte), mn (nombre de mains qui tirent), nv (supernova : temps restant, de 1 à 0) */
 export const mangeurVu = b => (b.k === 'mangeur' ? {
   pr: protege(b) ? 1 : undefined, nx: b.nu > 0 && !b.nova ? r2(b.nu) : undefined, bo: b.bouche || undefined, mn: b.mains ? 1 : undefined, nv: b.nova ? r2(cl(b.nova.t / b.td, 0, 1)) : undefined,
   pl: b.planetes.length ? b.planetes.map(q => [q.id, q.k, r1(q.x), r1(q.y), r2(cl(q.hp / q.max, 0, 1)), q.st, q.hurt > 0 ? 1 : 0]) : undefined,
   ce: b.ceinture ? { n: b.ceinture.anneaux, h: r2(1 - cl(b.ceinture.t / 1, 0, 1)), a: b.ceinture.a.map(r2), l: b.ceinture.l.map(o => o.i) } : undefined,
+  tn: b.trou ? [r1(b.trou.x), r1(b.trou.y), r1(b.trou.r), b.trou.ouvert ? 1 : 0, b.trou.age < 6 ? 1 : 0, b.trou.portee] : undefined,
   ry: b.rayon ? [r2(b.rayon.a), b.rayon.allume ? 1 : 0] : undefined,
   fg: b.figure ? { p: b.figure.pts.map(p => p.map(Math.round)), l: b.figure.l, n: b.figure.st === 'tombe' ? b.figure.n : b.figure.pts.length, s: b.figure.st } : undefined } : undefined);

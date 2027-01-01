@@ -177,6 +177,51 @@ test('la ceinture : toujours un passage, et chaque rocher se casse', () => {
   j.inv = 1e9; jusqua(P, () => !b.ceinture, {}, secondes(G.ceinture.duree + 2));
 });
 
+/** Un trou noir ouvert à cet angle, qui ne se refermera pas tout seul */
+const trouNoir = (P, b, a = S, plus = {}) => b.trou = { a, x: C.x + Math.cos(a) * G.trou.orbite, y: C.y + Math.sin(a) * G.trou.orbite, w: 0, r: G.trou.rayon, portee: G.trou.portee, ouvert: true, t: 1e9, age: 9, ...plus };
+test('le trou noir : il s\'ouvre loin des joueurs, sans danger pendant l\'annonce, tourne, puis se referme', () => {
+  for (const furie of [false, true]) assert.ok((furie ? G.furie.attaques : G.attaques).includes('trou'));
+  const { P, b, j } = combat({ alea: hasard(4) }); j.inv = 1e9; lancer(P, b, 'trou'); const T = b.trou; assert.ok(T && !T.ouvert); assert.equal(evs(P, 'trou').length, 1);
+  assert.ok(hyp(T.x - j.x, T.y - j.y) > G.trou.orbite); assert.ok(annoncesMangeur(P).some(z => z.id === 'trou' && z.f === 'c'));
+  // Rien tant qu'il n'est pas ouvert
+  Object.assign(j, { x: T.x + 30, y: T.y, kx: 0, ky: 0 }); agir(P, 10); assert.equal(j.etat, 'ok'); assert.equal(j.kx, 0); Object.assign(j, { x: C.x, y: C.y + 60 });
+  jusqua(P, () => T.ouvert); assert.equal(evs(P, 'trououvert').length, 1); figer(b); const a = T.a;
+  agir(P, 30); assert.ok(Math.abs(Math.abs(T.a - a) - G.trou.vitesse / G.trou.orbite) < 0.01); assert.ok(Math.abs(hyp(T.x - C.x, T.y - C.y) - G.trou.orbite) < 0.1);
+  // On ne peut ni le viser ni le briser ; un seul à la fois ; c'est lui qui le referme
+  assert.equal(liensMangeur(P).length, 0); b.sac = ['trou', 'pluie']; b.derniere = ''; Object.assign(b, { st: 'veille', tm: 0, td: 1 }); agir(P, 1); assert.equal(b.st, 'pluie'); figer(b);
+  T.t = 0.1; agir(P, 5); assert.equal(b.trou, null); assert.equal(evs(P, 'trouferme').length, 1);
+});
+test('le trou noir : il attire un peu, et absorbe ceux qui le touchent, sans relève possible', () => {
+  for (const perso of PERSOS) {
+    const { P, b, j, k } = combat({ perso, n: 2 }), T = trouNoir(P, b); k.x = C.x; k.y = C.y - 100;
+    Object.assign(j, { x: T.x + T.r + G.trou.portee + 20, y: T.y }); agir(P, 20); assert.equal(j.kx, 0, perso);
+    // Tout près, il dérive lentement, et marcher suffit pour s'en éloigner
+    Object.assign(j, { x: T.x + T.r + 45, y: T.y, kx: 0, ky: 0 }); const x = j.x; agir(P, 20); assert.ok(j.x < x - 3 && j.x > x - 30, perso + ' ' + (x - j.x)); assert.equal(j.etat, 'ok');
+    agir(P, 20, { mx: 1 }); assert.ok(j.x > x + 20, perso);
+    // Ni la vie, ni la protection d'un coup précédent, ni la roulade ne le sauvent
+    Object.assign(j, { x: T.x + T.r + TIRS.coeur - 1, y: T.y, kx: 0, ky: 0, inv: 5 }); agir(P, 1); assert.equal(j.etat, 'mort', perso); assert.equal(evs(P, 'trouavale').length, 1); assert.equal(evs(P, 'pdown').length, 0);
+    Object.assign(k, { x: j.x + 60, y: j.y }); T.portee = 0; for (let i = 0; i < 120; i++) agir(P, 1, { rel: true }, 'j1'); assert.equal(j.etat, 'mort', perso);
+  }
+  const { P, b, j } = combat(), T = trouNoir(P, b); Object.assign(j, { x: T.x + T.r + 40, y: T.y }); agir(P, 8, { roll: true, mx: -1, aim: Math.PI }); assert.equal(j.etat, 'mort');
+});
+test('le trou noir : il avale tous les projectiles et grossit ; on peut s\'abriter derrière', () => {
+  const { P, b, j } = combat(), T = trouNoir(P, b, S, { portee: 0 }); Object.assign(j, { x: T.x, y: T.y + 60 });
+  for (const k of [TIR.braise, TIR.givre, TIR.violet, TIR.rendu]) { const n = T.r; semer(P, T.x, T.y - 120, S, 300, k).own = 'j0'; if (k === TIR.rendu) { tirs(P)[0].y = T.y + 50; } agir(P, 20); assert.equal(tirs(P).length, 0, 'couleur ' + k); assert.ok(T.r > n); }
+  assert.equal(j.hp, j.st.pvMax);
+  // Sans lui, le même tir touche
+  b.trou = null; semer(P, T.x, T.y - 120, S, 300, TIR.braise); agir(P, 25); assert.ok(j.hp < j.st.pvMax);
+  // Les flèches des joueurs aussi, et il ne dépasse jamais sa taille maximale
+  const A = combat({ perso: 'archer' }), U = trouNoir(A.P, A.b, S, { portee: 0 }); Object.assign(A.j, { x: U.x, y: U.y + 70 }); const hp = A.b.hp;
+  for (let i = 0; i < 40; i++) agir(A.P, 1, { fire: true, aim: -S }); assert.equal(A.b.hp, hp); assert.ok(U.r > G.trou.rayon);
+  for (let i = 0; i < 200; i++) semer(A.P, U.x, U.y, 0, 1, TIR.braise); agir(A.P, 2); assert.equal(U.r, G.trou.rayonMax);
+  // Son ombre arrête aussi le rayon de l'alignement, pendant lequel il ne bouge ni ne se referme
+  const B = combat({ furie: true }), V = trouNoir(B.P, B.b, 0, { w: 0.2 }); assert.ok(aLombre(B.b, V.x + V.r + 20, V.y)); assert.ok(!aLombre(B.b, V.x - V.r - 20, V.y));
+  planete(B.P, B.b, 'givre', S, 1); lancer(B.P, B.b, 'aligne'); V.t = 0.1; const a = V.a; B.j.inv = 1e9; agir(B.P, 20); assert.equal(B.b.trou, V); assert.equal(V.a, a);
+});
+test('le trou noir se referme quand il change de phase, et devient une supernova', () => {
+  for (const [seuil, st] of [[G.furie.seuil, 'cri'], [G.nova.seuil, 'avaleTout']]) { const { P, b, j } = combat({ furie: st !== 'cri' }); j.inv = 1e9; trouNoir(P, b); b.nu = 1e9; b.hp = b.max * seuil - 1; agir(P, 1); assert.equal(b.st, st); assert.equal(b.trou, null); }
+});
+
 test('l\'alignement : un tour complet, seule l\'ombre d\'une planète protège', () => {
   for (const cache of [true, false]) {
     const { P, b, j } = combat({ furie: true }), q = planete(P, b, 'givre', S, 1); Object.assign(j, { x: C.x + (cache ? 0 : 150), y: C.y + (cache ? q.R + 60 : 150) }); lancer(P, b, 'aligne'); assert.equal(b.st, 'aligne'); assert.equal(annoncesMangeur(P)[0].f, 's'); agir(P, 30); assert.equal(aLombre(b, j.x, j.y), cache);

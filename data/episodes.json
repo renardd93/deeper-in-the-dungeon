@@ -201,8 +201,8 @@
     "comete": { "pv": 34, "rayon": 14, "orbite": 24, "vitesse": 78, "arrivee": 190, "espace": 0.7, "cadence": [2.2, 3.6], "preparation": 0.7, "tirs": 3, "ouvert": 0.42, "vitesseTir": 165,
       "furie": { "vitesse": 1.3, "cadence": 3 } },
     "mangeur": { "rayon": 36, "virage": 2.2, "entree": 2, "pause": [1.3, 2.3], "protege": 0.15, "derive": { "rayon": 20, "vitesse": 0.35 },
-      "attaques": ["lancer", "figure", "maree", "mains", "pluie", "gueule", "ceinture"],
-      "furie": { "seuil": 0.5, "cri": 1.7, "pause": [0.7, 1.4], "cadence": 0.85, "attaques": ["lancer", "figure", "maree", "mains", "pluie", "gueule", "ceinture", "aligne", "aligne"] },
+      "attaques": ["lancer", "figure", "maree", "mains", "pluie", "gueule", "ceinture", "trou"],
+      "furie": { "seuil": 0.5, "cri": 1.7, "pause": [0.7, 1.4], "cadence": 0.85, "attaques": ["lancer", "figure", "maree", "mains", "pluie", "gueule", "ceinture", "trou", "aligne", "aligne"] },
       "tirs": { "degats": [6, 6, 6, 7, 6], "repit": 0.9, "mur": 54 },
       "renvoi": { "rayon": 30, "vitesse": 560, "secondes": 0.55, "nova": 0.35 },
       "planetes": { "premieres": 2, "nombre": 3, "rayon": 22, "vitesse": 52, "frappes": 3.2, "solide": { "lune": 1.2, "or": 1 }, "prepare": 0.9, "entre": 0.45, "vol": 0.9, "rentre": 1, "contact": 14,
@@ -219,6 +219,7 @@
       "gueule": { "preparation": 0.9, "duree": 3.8, "force": 640, "attire": 170, "ventre": 1.5, "mord": 0.75, "rayon": 104, "degats": 34, "recuperation": 1 },
       "ceinture": { "monte": 1, "duree": 13, "rayon": 11, "frappes": 0.45, "degats": 12,
         "anneaux": [{ "rayon": 151, "nombre": 15, "trous": 2, "trou": 3, "vitesse": 0.5 }, { "rayon": 217, "nombre": 21, "trous": 3, "trou": 3, "vitesse": 0.36 }] },
+      "trou": { "preparation": 1.6, "duree": [20, 28], "orbite": 300, "vitesse": 46, "rayon": 20, "rayonMax": 32, "grossit": 0.35, "portee": 90, "force": 260 },
       "aligne": { "preparation": 1.9, "duree": 5.4, "angle": 1.2, "degats": 17, "recu": 0.25, "recuperation": 0.8 },
       "nova": { "seuil": 0.12, "avale": 2, "duree": 19, "recu": 1.2, "rayon": 62, "brule": 14, "tourne": 0.95, "cadence": 0.15, "bras": 3, "vitesse": 120,
         "anneau": { "cadence": 1.7, "nombre": 30, "trou": 5, "vitesse": 105 }, "gerbe": { "cadence": 1.5, "nombre": 3, "ouvert": 0.3, "vitesse": 200 }, "effondre": 1.4, "epuise": 14, "soupir": 2.2 } }

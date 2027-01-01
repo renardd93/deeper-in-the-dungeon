@@ -67,7 +67,7 @@ const secteur = (x, y, a, r, ouverture) => (px, py) => { const d = hyp(px - x, p
  *   zone : fond(x, y, t), et t0 à t1, le moment où elle frappe ; ou quand(x, y), si ce moment dépend de l'endroit
  *   tir  : projectile { x, y, vx, vy, r, t1 }
  * contact : un combattant au corps à corps s'en accommode ; su : visible depuis longtemps, sans temps de réaction ; attendu : il
- *   sait que le coup va venir, il réagit deux fois plus vite ; sauf : le joueur qu'il épargne ; pour : le seul qu'il menace
+ *   sait que le coup va venir, il réagit deux fois plus vite ; mortel : une roulade n'en protège pas ; sauf : le joueur qu'il épargne ; pour : le seul qu'il menace
  */
 function dangers(P) {
   const l = [], M = P.d.episodes.monstres, mult = P.confEpisode().mult, b = P.boss && P.boss.dead <= 0 ? P.boss : null;
@@ -100,7 +100,7 @@ function dangers(P) {
   for (const o of P.bombes) zone('o' + o.id, o.t, o.t, o.degats, cercle(o.x, o.y, o.r));
   for (const m of P.mobs) {
     const s = M[m.k];
-    if (m.hp <= 0 || m.bombe || m.tient) continue;
+    if (m.hp <= 0 || m.bombe || m.tient || m.k === 'comete') continue;      // une comète ne menace que par ses tirs (gerbes)
     if (m.illusion) { if (!(m.z > 30)) copie('i' + m.id, m, M.archiviste); continue; }
     if (s.gestes) {      // gladiateur : sans danger tant qu'il ne prépare rien
       const c = m.geste > 0 && s.gestes[m.g.nom];
@@ -208,6 +208,8 @@ function astres(P, b, g, zone, tir) {
     if (q.st === 'lance') tir('astre' + q.id, q, q.r, g.lancer.degats * m, HORIZON);
     else if (q.st !== 'vole') { const C = P.arene.centre, w = q.st === 'tourne' && b.st !== 'aligne' && b.st !== 'rayon' ? q.w * b.presse : 0, a = Math.atan2(q.y - C.y, q.x - C.x); zone('astre' + q.id, 0, HORIZON, g.planetes.contact * m, (x, y, t) => q.r + JOUEUR - hyp(x - (w ? C.x + Math.cos(a + w * t) * q.R : q.x), y - (w ? C.y + Math.sin(a + w * t) * q.R : q.y)), { su: true }); }
   }
+  // Le trou noir : rien ne protège de lui, et personne ne relève. Mieux vaut dix tirs que lui
+  const T = b.trou; if (T) { const C = P.arene.centre, w = b.st === 'aligne' || b.st === 'rayon' || !T.ouvert ? 0 : T.w, R = g.trou.orbite; zone('trou', T.ouvert ? 0 : T.t, HORIZON, 400, (x, y, t) => T.r + 28 - hyp(x - C.x - Math.cos(T.a + w * t) * R, y - C.y - Math.sin(T.a + w * t) * R), { su: true, mortel: true }); }
   if (b.st === 'vise' && b.jet && b.ja !== undefined) zone('b lancer', b.tm, b.tm + 0.7, g.lancer.degats * m, ecartDroite(b.jet.x, b.jet.y, b.ja, b.jet.r));
   for (const q of b.chutes) zone('e' + q.id, q.t, q.t, g.pluie.degats * m + 6, cercle(q.x, q.y, g.pluie.rayon + 8));
   const F = b.figure;
@@ -235,7 +237,7 @@ function gerbes(P, j) {
 }
 /** L'ombre de planète la plus proche, quand le rayon de l'alignement arrive */
 function ombreProche(P, j, b) {
-  return b.planetes.filter(q => q.st === 'tourne' || q.st === 'felee').map(q => { const a = vers(b, q), d = dist(b, q) + q.r + JOUEUR + 6; return borner(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, P.arene, JOUEUR); }).sort((p, q) => dist(p, j) - dist(q, j))[0];
+  return b.planetes.filter(q => (q.st === 'tourne' || q.st === 'felee') && !(b.trou && dist(q, b.trou) < b.trou.r + 75)).map(q => { const a = vers(b, q), d = dist(b, q) + q.r + JOUEUR + 6; return borner(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, P.arene, JOUEUR); }).sort((p, q) => dist(p, j) - dist(q, j))[0];
 }
 // Niveau 7 : les pieux blessent, le gouffre et les dalles effondrées tuent ; une dalle qui tremble va céder ; la cage à feu s'abat
 function vides(P, zone) {
@@ -294,9 +296,12 @@ function solDe(ar) {
 function trajet(P, j, dx, dy, esquive) {
   const sol = solDe(P.arene), s = j.st, q = { x: j.x, y: j.y, r: j.r }, pts = [], fixe = Math.max(0, j.imm);
   const eau = j.eau > 0 && dansEau(j.x, j.y, j.eau, P.arene) ? j.eauK : 1, v = s.vitesse * Math.min(eau, j.lent > 0 ? j.lentK : 1);
+  // Niveau 8 : la gueule et le trou noir le tirent sans arrêt, il sait qu'il va dériver
+  const b = P.boss, tire = b?.k === 'mangeur' && (b.st === 'gueule' || b.trou?.ouvert && dist(j, b.trou) < b.trou.r + b.trou.portee);
   if (esquive && s.teleport) teleporter(q, dx, dy, s.teleport, P.arene);
   let avant = 0;
   for (const t of TEMPS) {
+    if (tire) { q.x += j.kx * (t - avant); q.y += j.ky * (t - avant); }
     const roule = esquive && !s.teleport ? Math.max(0, Math.min(t, s.rouladeDuree) - avant) : 0, marche = Math.max(0, t - Math.max(avant, fixe) - roule);
     if (dx || dy) { const d = roule * s.rouladeVitesse + marche * v; q.x += dx * d; q.y += dy * d; collision(q, sol); }
     pts.push(q.x, q.y); avant = t;
@@ -317,6 +322,11 @@ function risque(d, en, marge, des = 0) {
     const p = en(des), q = en(des + 0.2), a = d.tir, vx = (q.x - p.x) / 0.2 - a.vx, vy = (q.y - p.y) / 0.2 - a.vy, x = p.x - a.x - a.vx * des, y = p.y - a.y - a.vy * des;
     const t = cl(-(x * vx + y * vy) / (vx * vx + vy * vy || 1), 0, Math.max(0, Math.min(d.t1, HORIZON) - des));
     return [prix(d.r - hyp(x + vx * t, y + vy * t), des + t), des + t];
+  }
+  if (d.mortel) {      // il regarde de près tout son trajet, et ce qui compte ensuite est d'en sortir vite
+    let pire = 0, somme = 0, quand = 1e9; const n = 13;
+    for (let i = 1; i <= n; i++) { const t = HORIZON * i / n, q = en(t), c = t < d.t0 ? 0 : prix(d.fond(q.x, q.y, t), t); if (c > 0 && t < quand) quand = t; pire = Math.max(pire, c); somme += c; }
+    return [pire + 2 * somme / n, quand];
   }
   if (d.quand) {
     let q = en(0.3), t = d.quand(q.x, q.y);
@@ -408,8 +418,8 @@ function seDeplacer(P, j, ia, l, but) {
     const en = trajet(P, j, dx, dy, true);
     let cout = confort(en, dx, dy) * 0.3 + 3;
     for (const d of l) {
-      const [p, t] = risque(d, en, marge, garde ? 0 : s.rouladeDuree);
-      if (!garde || t > s.rouladeDuree) { cout += p; continue; }
+      const [p, t] = risque(d, en, marge, garde || d.mortel ? 0 : s.rouladeDuree);
+      if (!garde || d.mortel || t > s.rouladeDuree) { cout += p; continue; }
       // Charge au bouclier : elle arrête les projectiles de face, réduit le reste, et une parade au dernier moment annule tout
       const face = d.tir && -(dx * d.tir.vx + dy * d.tir.vy) / hyp(d.tir.vx, d.tir.vy) > Math.cos(garde.angle / 2);
       cout += face || t < 0.1 ? 0 : p * garde.degatsRecus;
@@ -486,10 +496,17 @@ function attribuerReleves(P) {
 }
 
 // ---------- tir ami ----------
+/** Vrai si le trou noir se trouve sur cette ligne, à cette distance près de ses bords */
+function versLeTrou(P, j, ang, longueur, marge) {
+  const T = P.boss?.k === 'mangeur' && P.boss.trou; if (!T) return false;
+  const dx = T.x - j.x, dy = T.y - j.y, f = dx * Math.cos(ang) + dy * Math.sin(ang);
+  return f > 0 && f < longueur + T.r && Math.abs(dx * Math.sin(ang) - dy * Math.cos(ang)) < T.r + marge;
+}
 // Un projectile lancé dans cette direction toucherait-il un allié ? longueur : jusqu'où il risque d'aller
 function trajetLibre(P, j, ang, longueur, vitesse, rayon) {
   if (P.paix) return true;      // chaîne du billot : les coups ne blessent plus les alliés
   const C = Math.cos(ang), S = Math.sin(ang);
+  if (versLeTrou(P, j, ang, longueur, rayon)) return false;      // le trou noir avalerait le tir
   return !P.joueursActifs().some(a => {
     if (a === j || a.cocon) return false;
     const dx = a.x - j.x, dy = a.y - j.y, f = dx * C + dy * S;
@@ -527,7 +544,7 @@ const POUVOIRS = {
     if (!q || o.d < 70 || o.d > l + 10 || distanceLibre(j.x, j.y, o.ang, j.r, solDe(P.arene)) < l * 0.8 || !trajetLibre(P, j, o.ang, l + 55, p.vitesse, p.rayon + 14)) return false;
     return !o.l.some(d => !d.contact && !d.tir && !d.quand && d.poids > 10 && d.t0 < 1 && d.fond(q.x, q.y, d.t0) > 0) && {};
   },
-  fracas(P, j, p, o) { const q = devant(j, o.ang, p.distance); return o.nb(q.x, q.y, p.rayon - 12) > 1 && personneDans(P, j, q.x, q.y, p.rayon + 6) && {}; },
+  fracas(P, j, p, o) { const q = devant(j, o.ang, p.distance); return !versLeTrou(P, j, o.ang, p.distance + 30, 24) && o.nb(q.x, q.y, p.rayon - 12) > 1 && personneDans(P, j, q.x, q.y, p.rayon + 6) && {}; },
   cri_de_guerre: (P, j, p, o) => o.c && o.d < 160 && (o.c.boss || o.nb(j.x, j.y, 220) > 2) && {},
   boule_de_feu: (P, j, p, o) => o.c && o.d < 430 && (o.c.boss || o.nb(o.c.x, o.c.y, p.rayon) > 1) && personneDans(P, j, o.c.x, o.c.y, p.rayon + 8) && trajetLibre(P, j, o.ang, o.d, p.vitesse, 30) && {},
   nova_de_givre: (P, j, p, o) => o.nb(j.x, j.y, p.rayon - 25) > 1 && personneDans(P, j, j.x, j.y, p.rayon) && {},

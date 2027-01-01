@@ -27,7 +27,7 @@ import { creerJumeaux, stepJumeaux, annoncesJumeaux, jumeauxVus, liensJumeaux, p
 import { debutPuits, stepPuits, manierTorche, lacherTorche, couperGeste, ombre, tapi, puitsVu, joueurVu, annoncesPuits, lienCage } from './puits.js';
 import { creerRampant, stepRampant, partRampant, ressentir, annoncesRampant, rampantVu, lienMain, toutLacher } from './rampant.js';
 import { debutAstres, astresVus, stepComete } from './astres.js';
-import { creerMangeur, stepMangeur, stepTirs, finirMangeur, partMangeur, retenir, liensMangeur, annoncesMangeur, mangeurVu } from './mangeur.js';
+import { creerMangeur, stepMangeur, stepTirs, avaler, finirMangeur, partMangeur, retenir, liensMangeur, annoncesMangeur, mangeurVu } from './mangeur.js';
 import { penserBots } from './bots.js';
 
 const r1 = v => Math.round(v * 10) / 10;
@@ -922,6 +922,7 @@ export class Partie {
       if (ar.ciel && horsMurs(a.x, a.y, ar, -ar.ciel)) fin = true;      // niveau 8 : pas de mur, il se perd dans le vide
       else if (!ar.ciel && horsMurs(a.x, a.y, ar)) { const q = borner(a.x, a.y, ar); fin = true; this.ev.push({ k: 'spark', x: r1(q.x), y: r1(q.y), fe, de: a.own }); }
       if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe, de: a.own }); }
+      if (!fin && avaler(this, a.x, a.y, R)) { this.fleches.splice(i, 1); continue; }      // niveau 8 : avalé par le trou noir, sans exploser
       if (!fin && this.parer(a, R)) { this.fleches.splice(i, 1); continue; }      // arrêté par le bouclier du paladin, sans exploser
       if (!fin) for (const m of this.mobs) {
         if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + R || (a.perce && a.perce.has(m.id))) continue;

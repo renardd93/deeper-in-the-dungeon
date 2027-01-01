@@ -71,7 +71,7 @@
       "mangeur_eveil": 1.1, "astre_pose": 0.6, "astre_touche": 0.6, "astre_fele": 0.85, "astre_brise": 1.1, "mangeur_decouvert": 1,
       "astre_empoigne": 0.75, "astre_lance": 0.95, "astre_rebond": 1, "etoile_piquee": 0.45, "figure_brule": 1.1, "maree_vague": 0.8,
       "temps_gele": 0.85, "temps_reflue": 1, "mangeur_arme": 0.75, "mains_tirent": 0.6, "mangeur_appelle": 0.75, "etoile_tombe": 0.7,
-      "rochers_levent": 0.9, "roc_brise": 0.7, "mangeur_baille": 0.85, "mangeur_aspire": 0.75, "mangeur_mord": 1.2,
+      "rochers_levent": 0.9, "roc_brise": 0.7, "trou_nait": 0.8, "trou_ouvre": 1, "trou_gronde": 0.45, "trou_ferme": 0.8, "trou_avale": 1.3, "mangeur_baille": 0.85, "mangeur_aspire": 0.75, "mangeur_mord": 1.2,
       "rayon_charge": 0.95, "rayon_part": 1.2, "rayon_brule": 0.65, "mangeur_avale": 1.2, "supernova": 1.7, "nova_pulse": 0.8, "mangeur_eteint": 1.1,
       "mangeur_touche": 0.4, "coque_touche": 0.3, "tir_rendu": 0.9, "mangeur_furie": 1.7, "mangeur_mort": 1.2,
       "comete_sort": 0.5, "comete_tir": 0.5, "comete_touche": 0.7, "comete_mort": 0.8, "renvoi": 1.1, "ambiance_mangeur": 0.7

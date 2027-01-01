@@ -675,6 +675,12 @@ const mangeur = {
   etoile_tombe: s(BO, 3, al => couches(0.8, [coup(al, { de: 250, a: 72, tenue: 0.07, claque: 1, clair: 2600 }), 0, 1], [eclats(al, 0.5, 14, 2600), 0, 0.6], [embrase(al, 0.4), 0, 0.4])),
   rochers_levent: s(BO, 1, al => couches(1.8, [seisme(al, 1.6, courbe([0, 0], [0.5, 1], [1.6, 0])), 0, 0.9], [gravats(al, 1.6, 50, 1.3), 0, 0.9], [glisse(al, 1.3, cloche(1.3, 0.5, 1)), 0.05, 0.6])),
   roc_brise: s(EN, 3, al => couches(0.7, [coup(al, { de: 230, a: 90, tenue: 0.05, claque: 1, clair: 1900 }), 0, 1], [gravats(al, 0.6, 16), 0, 0.8])),
+  // Le trou noir : le son arrive à l'envers, puis plus rien qu'un bourdon qui tourne ; il avale quelqu'un, et il se referme d'un coup
+  trou_nait: s(BO, 1, al => couches(1.65, [happe(al, 1.6, 2600, 240), 0, 1], [plainte(al, 1.5, [466.2, 440], courbe([0, 0], [1.3, 1], [1.5, 0]), -500), 0.05, 0.6], [eclats(al, 1.5, 18, 2400, k => Math.sqrt(k)), 0, 0.35])),
+  trou_ouvre: s(BO, 1, al => couches(1.9, [impact(al, 0.9), 0, 1], [glas(al, 220), 0, 0.6], [souffle(al, { duree: 1.5, hz: courbe([0, 2200], [1.5, 260]), q: 1.2, forme: chute(0.02, 0.45) }), 0, 0.8])),
+  trou_gronde: s(BO, 1, al => { const v = ondule(al, 3); return boucler(couches(5, [caler(gagner(filtrer(bruit(al, 5, 'rose'), 'bande', t => 430 + 90 * Math.sin(t * TOUR * 0.6), 2.2), t => 0.7 + 0.3 * Math.sin(t * TOUR * 1.2) + 0.1 * v())), 0, 1], [plainte(al, 4.9, [233.1, 236], () => 1), 0, 0.35]), 0.7); }, BOUCLE),
+  trou_ferme: s(BO, 1, al => couches(1, [happe(al, 0.45, 300, 3000), 0, 1], [coup(al, { de: 260, a: 76, tenue: 0.06, claque: 1, clair: 2600 }), 0.42, 1], [cristal(al, 622.3, 0.2), 0.42, 0.5])),
+  trou_avale: s(BO, 1, al => couches(2.2, [souffle(al, { duree: 1.2, hz: courbe([0, 3200], [1.2, 180]), q: 1.5, forme: courbe([0, 0], [0.1, 1], [0.9, 0.8], [1.2, 0]) }), 0, 1.2], [plainte(al, 1.1, [587.3, 622.3], courbe([0, 0.4], [0.2, 1], [1.1, 0]), -700), 0, 0.8], [impact(al, 1), 0.85, 0.9]), FORT),
   // La gueule du ventre : il aspire, les côtes se referment, il mord
   mangeur_baille: s(BO, 1, al => couches(1.1, [grince(al, { duree: 0.9, rythme: courbe([0, 24], [0.9, 90]), caisse: [420, 1000, 2100], q: 8 }), 0, 0.9], [happe(al, 1, 200, 1100), 0.05, 1])),
   mangeur_aspire: s(BO, 1, al => { const v = ondule(al, 5); return boucler(couches(4, [caler(gagner(filtrer(bruit(al, 4, 'rose'), 'bande', t => 820 + 320 * v(), 1.1), t => 0.8 + 0.2 * Math.sin(t * 3.1))), 0, 1], [eclats(al, 3.9, 26, 2400, k => k), 0, 0.18]), 0.5); }, BOUCLE),

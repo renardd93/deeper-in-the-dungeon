@@ -306,7 +306,8 @@ Un niveau de projectiles, des centaines à la fois. La salle est une plateforme 
 | La pluie d'étoiles | des étoiles tombent sur les cercles et éclatent | sortir du cercle, puis se glisser entre les éclats |
 | La gueule | son ventre s'ouvre et aspire joueurs et tirs, puis il mord | frapper l'étoile, et s'éloigner avant la morsure |
 | La ceinture | deux anneaux de rochers tournent autour de lui | passer par les trous, ou casser un rocher |
-| L'alignement (phase 2) | un rayon balaie toute la salle | se cacher dans l'ombre bleue d'une planète |
+| Le trou noir | il tourne au-delà des planètes, attire un peu ceux qui s'approchent et absorbe ceux qui le touchent : mort, sans relève possible. Il avale aussi tous les tirs, ceux des joueurs compris, et grossit | garder ses distances, ou s'abriter derrière. Rien ne le détruit : c'est le boss qui l'ouvre et le referme |
+| L'alignement (phase 2) | un rayon balaie toute la salle | se cacher dans l'ombre bleue d'une planète ou du trou noir |
 | La supernova | à bout de forces, il avale tout et devient un soleil | survivre ; il s'effondre ensuite, et il faut l'achever avant qu'il se rallume |
 
 Réglages dans `data/episodes.json` : `comete` et `mangeur` dans `monstres`. `mangeur.tirs` : dégâts de chaque couleur et `repit` (temps sans pouvoir être touché à nouveau) ; `renvoi` : valeur d'un violet renvoyé ; `planetes`, `braise`, `givre`, `or`, `lune` : planètes et leurs tirs ; puis une entrée par attaque. La taille des tirs et du cœur est dans `shared/arene.js` (`TIRS`), commune au serveur et au navigateur.
@@ -381,7 +382,7 @@ node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés,
 node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiateurs, une capture par attaque du centaure
 node outils/essai-niveau5.mjs         # visite de l'épisode 5 : salle, grimoires, attaques de l'Archiviste, les seize pouvoirs copiés
 node outils/essai-niveau7.mjs         # visite de l'épisode 7 : couloir, lumière et noir, grande salle, une capture par attaque du Rampant
-node outils/essai-niveau8.mjs         # visite de l'épisode 8 : planètes, comètes, une capture par attaque du Mangeur d'astres (PARTIES=abcdef)
+node outils/essai-niveau8.mjs         # visite de l'épisode 8 : planètes, comètes, une capture par attaque du Mangeur d'astres (PARTIES=abcdefg)
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2
