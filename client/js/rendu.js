@@ -4,7 +4,8 @@
 // crypte.js, pieuvre.js et noye.js) sont construits en code, comme le 4 (amphithéâtre, centaure, gladiateurs : amphitheatre.js, centaure.js et gladiateur.js)
 // le 5 (bibliothèque, Archiviste, grimoires : bibliotheque.js, archiviste.js et grimoire.js)
 // le 6 (place d'exécution, jumeaux du bourreau, condamnés : echafaud.js, jumeaux.js et condamne.js)
-// et le 7 (puits sans lumière, Rampant et ses rejetons : puits.js, rampant.js ; l'obscurité est dans noir.js).
+// le 7 (puits sans lumière, Rampant et ses rejetons : puits.js, rampant.js ; l'obscurité est dans noir.js)
+// et le 8 (observatoire, Mangeur d'astres : observatoire.js, mangeur.js ; ses planètes, les comètes et les tirs sont dans astres.js).
 
 import * as T3 from 'three';
 import { noir, luisant } from './noir.js';      // avant tout le reste : il complète les matières de three.js
@@ -28,6 +29,9 @@ import { creerJumeaux } from './jumeaux.js';
 import { creerCondamne, majCondamne, majCondamneMort, CONDAMNES } from './condamne.js';
 import { creerPuits, creerMains, LUEURS_PUITS } from './puits.js';
 import { creerRampant, creerRejeton, majRejeton, majRejetonMort, REJETONS } from './rampant.js';
+import { creerObservatoire, LUEURS_OBSERVATOIRE } from './observatoire.js';
+import { creerMangeur } from './mangeur.js';
+import { creerAstres, creerComete, majComete, majCometeMort, MATIERE_TIR } from './astres.js';
 import { creerBarbare } from './barbare.js';
 import { creerMage } from './mage.js';
 import { creerPaladin } from './paladin.js';
@@ -125,7 +129,8 @@ export function creerRendu(scene3d) {
     amphitheatre: { creer: creerAmphi, lueurs: LUEURS_AMPHI, fond: 0x1c120c, prechauffer: chaufferAmphi, jour: JOUR, brume: [38, 80] },
     bibliotheque: { creer: creerBiblio, lueurs: LUEURS_BIBLIO, fond: 0x0a0710, prechauffer: chaufferBiblio, jour: { ciel: 0xb8a8e0, force: 0.55, ambiance: 0x4a3a58, douce: 0.55 } },
     echafaud: { creer: creerEchafaud, lueurs: LUEURS_ECHAFAUD, fond: 0x07070a, prechauffer: chaufferEchafaud, jour: { ciel: 0xa8b8d0, force: 0.6, ambiance: 0x45404c, douce: 0.6 } },
-    puits: { creer: creerPuits, lueurs: LUEURS_PUITS, fond: 0x000000, prechauffer: chaufferPuits, jour: { ciel: 0x8a7a70, force: 0.12, ambiance: 0x50463e, douce: 0.42 }, brume: [60, 120] } };
+    puits: { creer: creerPuits, lueurs: LUEURS_PUITS, fond: 0x000000, prechauffer: chaufferPuits, jour: { ciel: 0x8a7a70, force: 0.12, ambiance: 0x50463e, douce: 0.42 }, brume: [60, 120] },
+    observatoire: { creer: creerObservatoire, lueurs: LUEURS_OBSERVATOIRE, fond: 0x04050e, prechauffer: chaufferObservatoire, jour: { ciel: 0x9ab0ff, force: 0.7, ambiance: 0x4a4a78, douce: 0.62 }, brume: [60, 120] } };
   let areneId = 'arene_ep1';
   const decors = {};
   function choisirArene(id) {
@@ -187,6 +192,11 @@ export function creerRendu(scene3d) {
     if (!rampant) { rampant = creerRampant(); sc.add(rampant.gp); }
     for (const ve of [undefined, 1]) { const c = creerRampant(); c.maj(0.01, { st: 'tourne', tm: 1, td: 1, f: 0, d: 0, ve }, 0, 0); g.add(c.gp); }
     g.add(creerRejeton().gp, creerMains().gp, annonce());
+  }
+  function chaufferObservatoire(g) {
+    if (!mangeur) { mangeur = creerMangeur(); astres = creerAstres(); sc.add(mangeur.gp, astres.gp); }
+    const c = creerMangeur(), a = creerAstres(), b = { x: 480, y: 280, f: 0, d: 0, st: 'nova', tm: 1, td: 1, nv: 1, pr: 1, ry: [0, 1], fg: { p: [[480, 280], [500, 300]], l: [[0, 1]], n: 2, s: 'brule' }, ce: { n: [[151, 15], [217, 21]], h: 1, a: [0, 0], l: [0, 1] }, pl: ['braise', 'givre', 'or', 'lune'].map((k, i) => [i, k, 480, 280, 1, 'tourne', 0]) };
+    c.maj(0.01, b, 0, 0, 0); c.maj(0.01, { ...b, nv: undefined, st: 'pose' }, 0, 0, 0); for (const q of c.gp.children) q.visible = true; a.maj(0, 0.01, b, [], [[480, 280, new T3.Color(0xffffff), 1]]); g.add(c.gp, a.gp, creerComete().gp, annonce());
   }
   // Les mêmes lumières servent à toutes les arènes : torches et braseros ici, lueurs du nid ou bougies de la crypte là
   function eclairer() {
@@ -464,7 +474,7 @@ export function creerRendu(scene3d) {
   }
   // Fait tomber un monstre. Appelé par l'événement de mort ou dès qu'il manque dans l'état reçu, au premier des deux :
   // attendre l'événement seul laissait le temps d'effacer le corps avant son animation.
-  function creerPetite(k) { const o = GRIMOIRES.includes(k) ? creerGrimoire(k) : GLADIATEURS.includes(k) ? creerGladiateur(k) : CONDAMNES.includes(k) ? creerCondamne(k) : REJETONS.includes(k) ? creerRejeton() : k === 'noye' ? creerNoye() : creerAraignee(k, PETITES[k]); o.k = k; return o; }
+  function creerPetite(k) { const o = GRIMOIRES.includes(k) ? creerGrimoire(k) : GLADIATEURS.includes(k) ? creerGladiateur(k) : CONDAMNES.includes(k) ? creerCondamne(k) : REJETONS.includes(k) ? creerRejeton() : k === 'comete' ? creerComete() : k === 'noye' ? creerNoye() : creerAraignee(k, PETITES[k]); o.k = k; return o; }
   function faireTomber(id) {
     tombes.add(id);
     const p = petites.get(id), o = squelettes.get(id);
@@ -496,10 +506,10 @@ export function creerRendu(scene3d) {
   // ---------- niveau 2 : petites araignées, Matriarche, œufs, jets, nappes ----------
   const VERT_POISON = 0x4cc814;
   const petites = new Map(), mortes = [];
-  const PETITES = { araignee: 0.3, venimeuse: 0.35, noye: 1, ...Object.fromEntries([...GLADIATEURS, ...GRIMOIRES, ...CONDAMNES, ...REJETONS].map(k => [k, 1])) };      // monstres construits en code : type → échelle
+  const PETITES = { araignee: 0.3, venimeuse: 0.35, noye: 1, comete: 1, ...Object.fromEntries([...GLADIATEURS, ...GRIMOIRES, ...CONDAMNES, ...REJETONS].map(k => [k, 1])) };      // monstres construits en code : type → échelle
   const petit = k => k === 'araignee' || k === 'venimeuse';      // au ras du sol
   const ECH_MATRIARCHE = 0.92;
-  let matriarche = null;
+  let matriarche = null, mangeur = null, astres = null;
   // Fil de soie auquel elle est suspendue quand elle descend ou remonte
   const filSoie = new T3.Mesh(new T3.CylinderGeometry(0.05, 0.05, 40, 4), new T3.MeshBasicMaterial({ color: 0xcfd0d8, transparent: true, opacity: 0.7 })); filSoie.visible = false; sc.add(filSoie);
   // Crachat qui se forme dans sa gueule pendant la préparation (blanc : toile, vert : poison)
@@ -829,6 +839,10 @@ export function creerRendu(scene3d) {
   function burst(type, wx, wy, h, n, v0, v1, u0, u1, l0, l1, s0, s1, gv) { for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), v = rnd(v0, v1); part(type, tx(wx), h, tz(wy), Math.cos(a) * v, rnd(u0, u1), Math.sin(a) * v, rnd(l0, l1), rnd(s0, s1), gv); } }
   const rings = [];
   function ring(wx, wy, rr, col = 0xffa060) { const m = new T3.Mesh(new T3.RingGeometry(0.85, 1, 48), new T3.MeshBasicMaterial({ color: col, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(tx(wx), 0.08, tz(wy)); m.userData = { r: rr / U, l: 0.45, m: 0.45 }; sc.add(m); rings.push(m); }
+  const TEINTE_ASTRE = { braise: 0xff6a30, givre: 0x60b8ff, or: 0xffc040, lune: 0xa060ff }, filetEtoileG = new T3.CylinderGeometry(0.16, 0.7, 10, 8, 1, true), filetEtoileM = additif(0x90c0ff, 0.8);
+  // Onde fine, pour les très grands rayons
+  const ondeG = new T3.RingGeometry(0.955, 1, 72);
+  function onde(wx, wy, rr, col) { ring(wx, wy, rr, couleur(col)); rings[rings.length - 1].geometry = ondeG; }
   const VIOLET = 0xa070ff;      // parade parfaite, et ennemi qu'elle a ralenti
   // Éclats qui flottent autour d'un ennemi ralenti par une parade parfaite
   const fige = (o, dt, n, large, haut) => { if (o.ra && Math.random() < dt * n) part('magic', tx(o.x) + rnd(-large, large), rnd(0.2, haut), tz(o.y) + rnd(-large, large), 0, rnd(0.1, 0.4), 0, rnd(0.5, 0.9), rnd(0.5, 0.9), 0); };
@@ -853,11 +867,12 @@ export function creerRendu(scene3d) {
       case 'fracas': burst('stone', e.x, e.y, 0.3, 34, 2, 8, 3, 8, 0.6, 1.2, 1, 2.2, -18); burst('spark', e.x, e.y, 0.4, 16, 3, 8, 1, 4, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, e.r, 0xffc070); flashes.push({ x: e.x, y: e.y, l: 0.18 }); secousse = Math.max(secousse, 10); break;
       case 'hit': { const o = squelettes.get(e.id); if (o) { o.userData.ang = e.ang; o.userData.eclat = 0.12; } }
         burst('bone', e.x, e.y, 1.2, 9, 1.5, 4, 1, 4, 0.5, 0.9, 0.6, 1.1, -14); if (e.fe) burst('feu', e.x, e.y, 1.1, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.6, 1.1, -4); break;
-      case 'bhit': burst(areneId === 'nid' ? 'ichor' : areneId === 'crypte' ? 'sang' : areneId === 'amphitheatre' ? 'blood' : areneId === 'bibliotheque' ? 'page' : areneId === 'echafaud' ? 'blood' : areneId === 'puits' ? 'encre' : 'red', e.x, e.y, 2.4, e.pr ? 2 : 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); if (e.fl) { burst('blood', e.x, e.y, 2.1, 10, 1, 5, 1, 5, 0.3, 0.7, 0.6, 1.2, -13); burst('feu', e.x, e.y, 2.1, 7, 1, 4, 0.5, 4, 0.2, 0.5, 0.5, 1, -4); } burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); if (areneId === 'bibliotheque') archiviste?.frapper(); break;
+      case 'bhit': burst(areneId === 'nid' ? 'ichor' : areneId === 'crypte' ? 'sang' : areneId === 'amphitheatre' ? 'blood' : areneId === 'bibliotheque' ? 'page' : areneId === 'echafaud' ? 'blood' : areneId === 'puits' ? 'encre' : areneId === 'observatoire' ? (e.pr ? 'magic' : 'gold') : 'red', e.x, e.y, 2.4, e.pr ? 2 : 8, 2, 5, 0, 4, 0.2, 0.4, 0.5, 0.9, -9); if (e.fl) { burst('blood', e.x, e.y, 2.1, 10, 1, 5, 1, 5, 0.3, 0.7, 0.6, 1.2, -13); burst('feu', e.x, e.y, 2.1, 7, 1, 4, 0.5, 4, 0.2, 0.5, 0.5, 1, -4); } burst('spark', e.x, e.y, 2.4, 5, 2, 5, 0, 3, 0.1, 0.25, 0.4, 0.7, -9); if (areneId === 'bibliotheque') archiviste?.frapper(); if (e.rd) { burst('heal', e.x, e.y, 2.6, 14, 2, 6, 1, 5, 0.3, 0.6, 0.7, 1.3, -6); onde(e.x, e.y, 30, 0x5cffa0); } break;
       case 'spark': if (e.fe) burst('feu', e.x, e.y, 1.1, 9, 1, 3.5, 0.5, 3, 0.3, 0.6, 0.5, 1, -5); burst('spark', e.x, e.y, 1.1, 6, 1.5, 4, 0, 3, 0.1, 0.3, 0.4, 0.7, -9); break;
       case 'mobdie': {
         if (PETITES[e.m]) {
-          if (REJETONS.includes(e.m)) burst('encre', e.x, e.y, 0.9, 26, 1, 5, 1, 5, 0.4, 0.9, 0.7, 1.4, -12);
+          if (e.m === 'comete') { burst('givre', e.x, e.y, 1.1, 34, 2, 7, 1, 6, 0.4, 0.9, 0.8, 1.6, -6); burst('magic', e.x, e.y, 1.1, 16, 1, 5, 1, 4, 0.4, 0.8, 0.8, 1.4, -4); onde(e.x, e.y, 44, 0x6ab0ff); flashes.push({ x: e.x, y: e.y, l: 0.12 }); }
+          else if (REJETONS.includes(e.m)) burst('encre', e.x, e.y, 0.9, 26, 1, 5, 1, 5, 0.4, 0.9, 0.7, 1.4, -12);
           else if (GLADIATEURS.includes(e.m)) { burst('blood', e.x, e.y, 1.1, 24, 1, 4.5, 1, 5, 0.4, 0.9, 0.5, 1.1, -14); sable(tx(e.x), tz(e.y), 10, 1); decors[areneId]?.acclamer?.(0.7); }
           else if (e.m === 'illusion') { burst('page', e.x, e.y, 2.2, 44, 1, 5, 0.5, 6, 0.6, 1.4, 1, 2.1, -4); burst('encre', e.x, e.y, 1.8, 26, 1, 5, 0.5, 5, 0.4, 0.9, 0.8, 1.6, -11); }
           else if (GRIMOIRES.includes(e.m)) { burst('page', e.x, e.y, 1.8, 16, 0.6, 3, 0.5, 4, 0.6, 1.3, 1, 1.9, -4); burst('encre', e.x, e.y, 1.8, 12, 1, 4, 0.5, 4, 0.4, 0.8, 0.6, 1.2, -12); burst('magic', e.x, e.y, 1.6, 8, 0.3, 1.4, 1, 3, 0.5, 1, 0.5, 1, 1); }
@@ -933,7 +948,33 @@ export function creerRendu(scene3d) {
         flashes.push({ x: e.x + dx * 0.6, y: e.y + dy * 0.6, l: 0.12 }); secousse = Math.max(secousse, 12); break;
       }
       case 'tranche': burst('sang', e.x, e.y, 0.8, 60, 1, 7, 2, 8, 0.5, 1.2, 0.8, 1.7, -15); burst('eau', e.x, e.y, 0.3, 20, 1, 5, 1, 5, 0.4, 0.8, 0.6, 1.2, -14); ring(e.x, e.y, 60, 0x6a90ff); secousse = Math.max(secousse, 9); break;
-      case 'entaille': burst(e.q === 'fil' ? 'feu' : e.q === 'main' ? 'encre' : e.q === 'chaine' || e.q === 'maillon' ? 'spark' : e.q || 'sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
+      case 'entaille': burst(e.q === 'fil' ? 'feu' : e.q === 'main' ? 'encre' : e.q === 'chaine' || e.q === 'maillon' || e.q === 'astre' ? 'spark' : e.q === 'roc' ? 'stone' : e.q || 'sang', e.x, e.y, 0.9, 8, 1, 4, 0.5, 4, 0.3, 0.6, 0.5, 1, -12); break;
+      // Niveau 8
+      case 'pose': onde(e.x, e.y, 60, TEINTE_ASTRE[e.m]); burst('spark', e.x, e.y, 4, 14, 1, 4, 0, 3, 0.3, 0.6, 0.6, 1, -4); break;
+      case 'astrebrise': { const c = TEINTE_ASTRE[e.m], q = { braise: 'feu', givre: 'givre', or: 'gold', lune: 'magic' }[e.m] || 'feu'; burst(q, e.x, e.y, 1.2, 50, 2, 10, 1, 9, 0.5, 1.2, 1, 2.3, -9); burst('stone', e.x, e.y, 1.2, 26, 2, 7, 2, 8, 0.6, 1.3, 1, 2.2, -15);
+        onde(e.x, e.y, 120, c); onde(e.x, e.y, 60, 0xffffff); lueur3d(boulG, souffleM, tx(e.x), 1.2, tz(e.y), 0.35, (m, k) => m.scale.setScalar(3.4 * (1 - k * k * 0.75))); flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = Math.max(secousse, 10); break; }
+      case 'decouvert': onde(e.x, e.y, 90, 0xffc050); onde(e.x, e.y, 50, 0xffffff); burst('ice', e.x, e.y, 3.5, 50, 3, 9, 0, 6, 0.4, 0.9, 0.9, 1.8, -9); secousse = Math.max(secousse, 8); break;
+      case 'empoigne': onde(e.x, e.y, 40, 0xff6a30); burst('feu', e.x, e.y, 1.2, 10, 1, 3, 1, 3, 0.3, 0.6, 0.6, 1.1, 0); break;
+      case 'jette': mangeur?.frapper(); burst('stone', e.x, e.y, 0.3, 16, 2, 6, 1, 4, 0.4, 0.8, 0.8, 1.6, -12); onde(e.x, e.y, 60, 0xff6a30); secousse = Math.max(secousse, 7); break;
+      case 'rebond': burst('stone', e.x, e.y, 0.8, 22, 2, 8, 2, 7, 0.5, 1, 0.9, 2, -14); burst('feu', e.x, e.y, 1, 20, 2, 7, 1, 5, 0.3, 0.7, 0.8, 1.6, -6); onde(e.x, e.y, 80, 0xff8a40); flashes.push({ x: e.x, y: e.y, l: 0.14 }); secousse = Math.max(secousse, 9); break;
+      case 'felee': burst('stone', e.x, e.y, 0.6, 20, 1, 5, 2, 6, 0.5, 1, 0.8, 1.7, -13); burst('fumee', e.x, e.y, 1, 12, 0.5, 2, 1, 2, 0.8, 1.4, 1, 2, 0); break;
+      case 'piquee': burst('gold', e.x, e.y, 0.3, 10, 1, 3, 1, 4, 0.25, 0.5, 0.5, 0.9, -6); onde(e.x, e.y, 26, 0xffd070); break;
+      case 'embrase': flashes.push({ x: e.x, y: e.y, l: 0.3 }); secousse = Math.max(secousse, 8); break;
+      case 'etoile': burst('givre', e.x, e.y, 0.5, 26, 2, 7, 1, 6, 0.3, 0.7, 0.8, 1.6, -8); burst('spark', e.x, e.y, 0.5, 10, 2, 6, 1, 4, 0.2, 0.4, 0.5, 0.9, -8); onde(e.x, e.y, e.r, 0x80b8ff); flashes.push({ x: e.x, y: e.y, l: 0.12 }); secousse = Math.max(secousse, 3);
+        lueur3d(filetEtoileG, filetEtoileM, tx(e.x), 5, tz(e.y), 0.25, (m, k) => m.scale.set(k, 1, k)); break;
+      case 'gueule': onde(e.x, e.y, 300, 0xffa040); flashes.push({ x: e.x, y: e.y, l: 0.2 }); break;
+      case 'mord': burst('ember', e.x, e.y, 0.6, 50, 3, 10, 1, 6, 0.3, 0.8, 1, 2, -7); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 2, 7, 0.5, 1, 1, 2, -15); onde(e.x, e.y, e.r, 0xff5020); onde(e.x, e.y, e.r * 0.6, 0xffc060); flashes.push({ x: e.x, y: e.y, l: 0.25 }); secousse = Math.max(secousse, 14); break;
+      case 'souleve': onde(e.x, e.y, 217, 0xa070ff); onde(e.x, e.y, 151, 0xa070ff); secousse = Math.max(secousse, 6); break;
+      case 'eclate': if (e.q === 'roc') { burst('stone', e.x, e.y, 0.8, 16, 1, 5, 1, 5, 0.4, 0.9, 0.8, 1.7, -13); burst('magic', e.x, e.y, 0.8, 8, 1, 4, 1, 4, 0.3, 0.6, 0.6, 1.1, -5); } break;
+      case 'vague': onde(e.x, e.y, 90, 0xff80b0); secousse = Math.max(secousse, 2.5); break;
+      case 'gele': onde(e.x, e.y, 340, 0xd0b0ff); onde(e.x, e.y, 220, 0xd0b0ff); flashes.push({ x: e.x, y: e.y, l: 0.15 }); break;
+      case 'reflue': onde(e.x, e.y, 320, 0x9a48ff); secousse = Math.max(secousse, 5); break;
+      case 'rayon': flashes.push({ x: e.x, y: e.y, l: 0.35 }); onde(e.x, e.y, 200, 0xffc850); secousse = Math.max(secousse, 12); break;
+      case 'supernova': burst('feu', e.x, e.y, 3, 110, 4, 15, 1, 12, 0.6, 1.5, 1.3, 3, -5); for (const q of [420, 300, 160]) onde(e.x, e.y, q, 0xffb040); lueur3d(boulG, souffleM, tx(e.x), 2, tz(e.y), 0.7, (m, k) => m.scale.setScalar(14 * (1 - k * k * 0.75))); flashes.push({ x: e.x, y: e.y, l: 0.5 }); secousse = Math.max(secousse, 22); break;
+      case 'pulse': onde(e.x, e.y, 120, 0xffb040); secousse = Math.max(secousse, 3); break;
+      case 'seteint': burst('fumee', e.x, e.y, 2, 50, 1, 5, 0, 4, 0.9, 1.9, 1.4, 3, 0); burst('stone', e.x, e.y, 0.2, 30, 2, 7, 2, 6, 0.5, 1.1, 1, 2, -14); onde(e.x, e.y, 200, 0x8090c0); secousse = Math.max(secousse, 13); break;
+      case 'cometetir': burst('magic', e.x, e.y, 1.1, 8, 1, 4, 0, 2, 0.2, 0.4, 0.6, 1, 0); break;
+      case 'renvoi': burst('heal', e.x, e.y, 1, 16, 2, 6, 0.5, 3, 0.25, 0.5, 0.7, 1.2, -2); onde(e.x, e.y, 30, 0x5cffa0); break;
       case 'encre': burst('encre', e.x, e.y, 1.1, 30, 1, 6, 0, 4, 0.3, 0.7, 0.8, 1.7, -9); break;
       case 'tache': burst('encre', e.x, e.y, 0.8, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.7, 1.4, -12);
         lueur3d(flaqueG, flaqueM, tx(e.x), 0.03, tz(e.y), 2.4, (m, k) => { const q = 0.9 * (1 - Math.pow(k, 8) * 0.7); m.scale.set(q, 1, q * 0.8); }); break;
@@ -1074,6 +1115,7 @@ export function creerRendu(scene3d) {
       case 'furie': if (areneId === 'amphitheatre') { decors.amphitheatre.acclamer(2.5); sable(tx(e.x), tz(e.y), 50, 2.4);      // une explosion de feu, et une onde qui traverse toute la piste
           burst('feu', e.x, e.y, 1.5, 45, 3, 12, 2, 11, 0.6, 1.4, 1.3, 2.6, -8); lueur3d(boulG, souffleM, tx(e.x), 1.2, tz(e.y), 0.45, (m, k) => m.scale.setScalar(6 * (1 - k * k * 0.75))); flashes.push({ x: e.x, y: e.y, l: 0.35 }); ring(e.x, e.y, 420, 0xff5a20); }
         if (areneId === 'bibliotheque') { burst('page', e.x, e.y, 2, 90, 2, 10, 2, 9, 0.8, 1.8, 1.2, 2.4, -4); ring(e.x, e.y, 420, VIOLET); }
+        if (areneId === 'observatoire') { burst('magic', e.x, e.y, 3, 80, 3, 12, 1, 9, 0.6, 1.4, 1.2, 2.6, -4); burst('gold', e.x, e.y, 3, 40, 3, 10, 1, 8, 0.5, 1.2, 0.9, 1.8, -5); onde(e.x, e.y, 420, VIOLET); onde(e.x, e.y, 250, 0xffc050); }
         if (areneId === 'crypte') burst('eau', e.x, e.y, 0.4, 70, 2, 9, 3, 11, 0.6, 1.3, 0.8, 1.8, -15);
         if (areneId === 'echafaud') { burst('blood', e.x, e.y, 2, 60, 2, 9, 2, 9, 0.6, 1.4, 0.9, 2, -12); burst('feu', e.x, e.y, 1.5, 30, 2, 9, 1, 8, 0.5, 1.1, 1, 2, -7); ring(e.x, e.y, 420, 0xffa028); }
         burst('red', e.x, e.y, 2, 40, 2, 8, 1, 6, 0.4, 0.9, 0.6, 1.2, -6); burst('stone', e.x, e.y, 0.3, 30, 3, 9, 1, 5, 0.5, 1, 0.8, 1.6, -16); ring(e.x, e.y, 130, 0xff3020); ring(e.x, e.y, 220, 0xa01810); secousse = Math.max(secousse, 22); break;
@@ -1084,6 +1126,7 @@ export function creerRendu(scene3d) {
       case 'bossdie': if (areneId === 'crypte') { burst('sang', e.x, e.y, 1.8, 90, 1, 9, 1, 9, 0.8, 1.8, 0.8, 1.7, -10); burst('encre', e.x, e.y, 1.2, 60, 1, 8, 1, 6, 0.8, 1.6, 0.8, 1.8, -8); }
         if (areneId === 'amphitheatre') { burst('blood', e.x, e.y, 1.8, 70, 1, 7, 1, 8, 0.8, 1.6, 0.7, 1.5, -10); sable(tx(e.x), tz(e.y), 50, 2.2); decors.amphitheatre.acclamer(2.2); }
         if (areneId === 'bibliotheque') { burst('page', e.x, e.y, 2, 150, 1, 9, 1, 10, 1, 2.4, 1.2, 2.6, -3); burst('encre', e.x, e.y, 1.4, 60, 1, 7, 1, 7, 0.8, 1.6, 0.8, 1.7, -9); }
+        if (areneId === 'observatoire') { burst('gold', e.x, e.y, 3, 120, 2, 12, 1, 11, 0.9, 2, 1, 2.4, -4); burst('magic', e.x, e.y, 3, 90, 2, 10, 1, 10, 0.9, 2, 1.2, 2.6, -4); for (const q of [420, 260]) onde(e.x, e.y, q, 0xffd080); flashes.push({ x: e.x, y: e.y, l: 0.5 }); secousse = Math.max(secousse, 20); }
         if (areneId === 'echafaud') { burst('blood', e.x, e.y, 1.8, 110, 1, 8, 1, 9, 0.8, 1.7, 0.8, 1.8, -11); burst('spark', e.x, e.y, 1.8, 50, 2, 9, 1, 8, 0.3, 0.8, 0.5, 1, -9); ring(e.x, e.y, 300, 0xffa028); secousse = Math.max(secousse, 18); }
         if (areneId === 'puits') { burst('encre', e.x, e.y, 1.8, 90, 1, 8, 1, 8, 0.8, 1.7, 0.8, 1.8, -11); burst('feu', e.x, e.y, 1.8, 80, 1, 9, 2, 10, 0.7, 1.6, 0.9, 2, -6); }
         if (areneId === 'nid') burst('ichor', e.x, e.y, 1.8, 120, 1, 9, 1, 9, 0.8, 1.8, 0.7, 1.5, -10);   // puis comme les autres morts
@@ -1094,7 +1137,7 @@ export function creerRendu(scene3d) {
   }
 
   function vider() {
-    rampant?.oublier(); for (const m of saisies) sc.remove(m.gp); saisies.length = 0;
+    astres?.vider(); rampant?.oublier(); for (const m of saisies) sc.remove(m.gp); saisies.length = 0;
     for (const m of live) { sc.remove(m); pool.push(m); } live.length = 0;
     for (const o of squelettes.values()) sc.remove(o); squelettes.clear();
     for (const c of cadavres) sc.remove(c.o); cadavres.length = 0; tombes.clear();
@@ -1153,6 +1196,11 @@ export function creerRendu(scene3d) {
         const sud = pz > tz(600), q = E.pu?.t; large = sud ? 0.2 : 1.2; visee = sud ? pz - 1.5 : pz * 0.94 - 0.7;
         if (q && !sud) { const qx = q[2] === 2 && E.b ? E.b.x : q[0], qy = q[2] === 2 && E.b ? E.b.y : q[1]; vers = Math.max(-4, Math.min(4, (tx(qx) - px) * 0.3)); visee += Math.max(-3.5, Math.min(3, (tz(qy) - pz) * 0.3)); }
       }
+      // Pluie de tirs : il faut en voir venir le plus possible. Vue large, entre le joueur et le boss, et encore plus large pendant la supernova
+      if (areneId === 'observatoire') {
+        large = E.b && E.b.nv !== undefined ? 3.1 : 2.4; visee = Math.min(pz * 0.75, 8);
+        if (E.b && !(E.b.d > 0)) { const zb = tz(E.b.y); visee = Math.max(pz - 9, Math.min(pz + 5, pz * 0.5 + (zb - 4.6) * 0.5)); vers = Math.max(-3, Math.min(3, (tx(E.b.x) - px) * 0.2)); }
+      }
       recul += (large - recul) * Math.min(1, dt * 1.5);
       const suitX = areneId === 'puits' ? 0.95 : 0.55;      // la grande salle du puits est bien plus large que l'écran
       if (premier) { cx = px * suitX; cz = visee; premier = false; }
@@ -1175,6 +1223,7 @@ export function creerRendu(scene3d) {
     else if (areneId === 'amphitheatre') { if (Math.random() < dt * 6) part('sable', cx + rnd(-14, 14), rnd(0.2, 3), cz + rnd(-8, 8), rnd(0.8, 1.8), rnd(-0.1, 0.3), rnd(-0.2, 0.2), rnd(1.2, 2.4), 0.22, 0); }
     else if (areneId === 'bibliotheque') { if (Math.random() < dt * (4 + furie * 7)) part(Math.random() < 0.4 ? 'page' : 'magic', cx + rnd(-14, 14), rnd(0.4, 6), cz + rnd(-9, 9), rnd(-0.5, 0.5), rnd(-0.35, 0.3), rnd(-0.4, 0.4), rnd(1.6, 3.2), rnd(0.25, 0.6), 0); }
     else if (areneId === 'echafaud') { if (Math.random() < dt * (3 + furie * 8)) part('ember', cx + rnd(-14, 14), rnd(0.3, 5), cz + rnd(-9, 9), rnd(-0.3, 0.3), rnd(0.2, 0.7), rnd(-0.3, 0.3), rnd(1.4, 2.8), rnd(0.25, 0.5), 0); }
+    else if (areneId === 'observatoire') { if (Math.random() < dt * 5) part(Math.random() < 0.5 ? 'givre' : 'magic', cx + rnd(-16, 16), rnd(-3, 5), cz + rnd(-10, 10), rnd(-0.2, 0.2), rnd(0.1, 0.5), rnd(-0.2, 0.2), rnd(2, 4), 0.3, 0); }
     else if (D) { if (Math.random() < dt * 5) part('soie', cx + rnd(-13, 13), rnd(1, 7), cz + rnd(-8, 8), rnd(-0.2, 0.2), -0.25, rnd(-0.2, 0.2), rnd(2, 4), 0.22, 0); }
     else torches.forEach(q => { q.L.intensity = 2.1 + Math.sin(t * 13 + q.i * 3) * 0.3 + Math.sin(t * 31 + q.i) * 0.15; q.f.scale.set(1, 1 + Math.sin(t * 20 + q.i) * 0.25, 1); if (Math.random() < dt * 4) part('ember', q.x + rnd(-0.1, 0.1), 3.1, q.z + rnd(-0.1, 0.1), rnd(-0.2, 0.2), rnd(0.8, 1.6), rnd(-0.2, 0.2) + 0.3, rnd(0.8, 1.6), 0.35, 0.4); });
 
@@ -1270,6 +1319,7 @@ export function creerRendu(scene3d) {
         if (m.k === 'venimeuse' && Math.random() < dt * 9) part('poison', tx(m.x) + rnd(-0.3, 0.3), 0.7, tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.5, 1.2), 0, rnd(0.4, 0.8), 0.5, 0.4);
         if (GRIMOIRES.includes(m.k)) { majGrimoire(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); if (m.ge && Math.random() < dt * 40) part('magic', tx(m.x) + Math.cos(m.f) * 0.8 + rnd(-0.5, 0.5), 1.9 + rnd(-0.5, 0.5), tz(m.y) + Math.sin(m.f) * 0.8 + rnd(-0.5, 0.5), 0, 0, 0, 0.25, rnd(0.5, 0.9), 0); }
         else if (CONDAMNES.includes(m.k)) { majCondamne(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y)); if (m.hg && Math.random() < dt * 16) part('ember', tx(m.x) + rnd(-0.3, 0.3), rnd(0.8, 1.8), tz(m.y) + rnd(-0.3, 0.3), 0, rnd(0.8, 2), 0, rnd(0.3, 0.6), rnd(0.7, 1.2), 0.6); if (m.k === 'boulet' && !m.gk && Math.random() < dt * 6) part('stone', tx(m.x) - Math.cos(m.f) * 1.6, 0.1, tz(m.y) - Math.sin(m.f) * 1.6, rnd(-0.5, 0.5), rnd(0.4, 1.2), rnd(-0.5, 0.5), 0.3, rnd(0.4, 0.8), -8); }
+        else if (m.k === 'comete') { majComete(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y), t); if (Math.random() < dt * 14) part('givre', tx(m.x) + rnd(-0.3, 0.3), 1.1 + rnd(-0.3, 0.3), tz(m.y) + rnd(-0.3, 0.3), rnd(-0.4, 0.4), 0, rnd(-0.4, 0.4), 0.7, 0.7, 0); }
         else if (REJETONS.includes(m.k)) majRejeton(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
         else if (GLADIATEURS.includes(m.k)) majGladiateur(o, dt * (m.ra || 1), m, tx(m.x), tz(m.y));
         else if (m.k === 'noye') { const ys = hautSol(m.x, m.y); majNoye(o, dt * (m.ra || 1), m, tx(m.x), ys, tz(m.y), surface - ys); if (surface - ys > 0.08 && Math.random() < dt * 5) part('eau', tx(m.x) + rnd(-0.4, 0.4), surface + 0.05, tz(m.y) + rnd(-0.4, 0.4), 0, rnd(0.6, 1.6), 0, 0.35, rnd(0.4, 0.7), -8); }
@@ -1307,6 +1357,7 @@ export function creerRendu(scene3d) {
       const c = mortes[i]; c.t += dt;
       if (GRIMOIRES.includes(c.o.k)) majGrimoireMort(c.o, dt, c.x, c.z, c.f, c.t);
       else if (CONDAMNES.includes(c.o.k)) majCondamneMort(c.o, dt, c.x, c.z, c.f, c.t);
+      else if (c.o.k === 'comete') majCometeMort(c.o, dt, c.x, c.z, c.t);
       else if (REJETONS.includes(c.o.k)) majRejetonMort(c.o, dt, c.x, c.z, c.f, c.t);
       else if (GLADIATEURS.includes(c.o.k)) majGladiateurMort(c.o, dt, c.x, c.z, c.f, c.t);
       else if (c.o.k === 'noye') majNoyeMort(c.o, dt, c.x, hautSol(c.x * U + W / 2, c.z * U + H / 2), c.z, c.f, c.t); else majMorte(c.o, dt, c.x, c.z, c.f, c.t);
@@ -1319,8 +1370,8 @@ export function creerRendu(scene3d) {
     if (E.b && E.b.fe && !(E.b.d > 0) && E.b.z < 30 && Math.random() < dt * 30) part('feu', tx(E.b.x) + rnd(-1.4, 1.4), rnd(0.8, 3.4), tz(E.b.y) + rnd(-1.4, 1.4), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     if (E.b && E.b.sa && !(E.b.d > 0) && Math.random() < dt * 26) part('lumiere', tx(E.b.x) + rnd(-1.5, 1.5), rnd(0.3, 2.6), tz(E.b.y) + rnd(-1.5, 1.5), 0, rnd(1.2, 2.8), 0, rnd(0.4, 0.8), rnd(0.7, 1.2), 0.5);
     if (E.b && !(E.b.d > 0) && E.b.z < 30) fige(E.b, dt, 40, 1.8, 3.4);
-    const estM = !!E.b && E.b.k === 'matriarche', estP = !!E.b && E.b.k === 'pieuvre', estC = !!E.b && E.b.k === 'centaure', estA = !!E.b && E.b.k === 'archiviste', estJ = !!E.b && E.b.k === 'jumeaux', estR = !!E.b && E.b.k === 'rampant';
-    const b = estM || estP || estC || estA || estJ || estR ? null : E.b;
+    const estM = !!E.b && E.b.k === 'matriarche', estP = !!E.b && E.b.k === 'pieuvre', estC = !!E.b && E.b.k === 'centaure', estA = !!E.b && E.b.k === 'archiviste', estJ = !!E.b && E.b.k === 'jumeaux', estR = !!E.b && E.b.k === 'rampant', estD = !!E.b && E.b.k === 'mangeur';
+    const b = estM || estP || estC || estA || estJ || estR || estD ? null : E.b;
     Bg.visible = !!b && (!(b.d > 0) || b.d > 0.2);
     let tele = null, piste = false;
     if (b) {
@@ -1383,6 +1434,8 @@ export function creerRendu(scene3d) {
     if (estJ) imageJumeaux(t, dt, E.b, E);
     if (rampant) rampant.gp.visible = false;
     if (estR) imageRampant(t, dt, E.b, E);
+    if (mangeur) { mangeur.gp.visible = false; astres.gp.visible = areneId === 'observatoire'; }
+    if (areneId === 'observatoire') imageMangeur(t, dt, estD ? E.b : null, E, moi, ordre);
     if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.pieges(dt, t, E.pg, (x, z, f) => { part('feu', x + rnd(-0.5, 0.5), rnd(0.3, 0.9), z + rnd(-0.5, 0.5), rnd(-0.4, 0.4), rnd(1.2, 3), rnd(-0.4, 0.4), rnd(0.4, 0.9), rnd(0.35, 0.8) * f, 0.6); });
     if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.executer(estJ && E.b.st === 'execution' && E.b.sc === 'tire' ? Math.min(1, 1 - E.b.tm / (E.b.td || 1)) : null);
     nuage(E.nu || [], t);
@@ -1695,6 +1748,30 @@ export function creerRendu(scene3d) {
     if (b.st === 'inspire') { K.bouche(boucheR); for (let i = Math.random() < dt * 90 ? 2 : 0; i > 0; i--) { const q = b.f + rnd(-0.5, 0.5), d = rnd(2.5, 7), v = d / 0.45; part('sable', boucheR.x + Math.cos(q) * d, rnd(0.3, 2.2), boucheR.z + Math.sin(q) * d, -Math.cos(q) * v, 0.4, -Math.sin(q) * v, 0.42, rnd(0.4, 0.9), 0); } }
     if ((b.st === 'sonne' || b.st === 'vide' || b.st === 'etourdi') && Math.random() < dt * 40) { const q = t * 7 + (Math.random() * 3 | 0) * 2.094; part('gold', x + c * 2.4 + Math.cos(q) * 1.1, 3.2, z + s * 2.4 + Math.sin(q) * 1.1, 0, 0, 0, 0.35, 0.95, 0); }
     if (b.st === 'vide' && Math.random() < dt * 30) part('fumee', x + c * 2.8 + rnd(-0.3, 0.3), 1.6, z + s * 2.8 + rnd(-0.3, 0.3), c * 0.6, rnd(0.8, 2), s * 0.6, rnd(0.6, 1.2), rnd(0.8, 1.6), 0.3);
+  }
+  // Niveau 8 : le Mangeur d'astres, tout ce qui vole, et le petit cœur de chaque joueur
+  const coeurs = new Map(), mainV = new T3.Vector3(); let mordait = false;
+  function imageMangeur(t, dt, b, E, moi, ordre) {
+    if (!mangeur) { mangeur = creerMangeur(); astres = creerAstres(); sc.add(mangeur.gp, astres.gp); }
+    const joueurs = []; for (const j of E.j) { if (j.e !== 'ok') continue; let c = coeurs.get(j.id); if (!c) coeurs.set(j.id, c = new T3.Color()); c.setHex(j.id === moi ? 0xff3060 : COULEURS[Math.max(0, ordre.indexOf(j.id)) % COULEURS.length]); joueurs[j.id === moi ? 'push' : 'unshift']([j.x, j.y, c, j.id === moi]); }
+    astres.maj(t, dt, b, E.tirs || [], joueurs, part);
+    for (const s of E.perdus || []) { const X = tx(s.x), Z = tz(s.y); for (let i = 0; i < 2; i++) part(MATIERE_TIR[s.k], X, 0.6, Z, rnd(-1.5, 1.5), rnd(0.5, 2), rnd(-1.5, 1.5), 0.25, 0.7, -3); }
+    if (!b) return;
+    const x = tx(b.x), z = tz(b.y), mort = b.d > 0, nova = b.nv !== undefined; mangeur.gp.visible = true; mangeur.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, t);
+    bL.position.set(x, 4.5, z + 1.4); bL.color.setHex(nova ? 0xff9a40 : b.nx || b.bo ? 0xffb050 : 0x8a70ff); bL.distance = nova ? 34 : b.bo ? 16 : 11; bL.intensity = mort ? 0 : nova ? 3.2 + 0.4 * Math.sin(t * 13) : b.bo ? 3 : b.nx ? 2.2 : b.st === 'effondre' || b.st === 'epuise' ? 0.8 : 1.5;
+    if (mort) { if (b.d > 0.2 && Math.random() < dt * 70) part(Math.random() < 0.5 ? 'gold' : 'magic', x + rnd(-1.5, 1.5), rnd(0.5, 6), z + rnd(-1.5, 1.5), rnd(-1, 1), rnd(1, 4), rnd(-1, 1), rnd(0.6, 1.2), rnd(0.7, 1.4), 0); return; }
+    if (b.nx && Math.random() < dt * 30) part('gold', x + rnd(-0.6, 0.6), rnd(2.6, 4), z + rnd(-0.6, 0.6), rnd(-0.6, 0.6), rnd(0.6, 2), rnd(-0.6, 0.6), rnd(0.4, 0.8), rnd(0.5, 0.9), 0);
+    const mord = b.st === 'mord'; if (mordait && !mord && !mort) mangeur.frapper(); mordait = mord;
+    if (b.st === 'inspire' || b.st === 'gueule') {      // tout file vers son ventre
+      const n = Math.min(9, dt * (b.st === 'gueule' ? 300 : 110) | 0) + 1; for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), d = rnd(4, 14), v = d / 0.5; part(i % 3 ? 'ember' : 'gold', x + Math.cos(a) * d, rnd(0.3, 2), z + Math.sin(a) * d, -Math.cos(a) * v - Math.sin(a) * v * 0.35, rnd(2, 4.5), -Math.sin(a) * v + Math.cos(a) * v * 0.35, 0.42, rnd(0.6, 1.1), 0); }
+      if (b.st === 'gueule') secousse = Math.max(secousse, 2.5);
+    }
+    if (b.mn) { secousse = Math.max(secousse, 1.5); for (let i = 0; i < 4; i++) if (Math.random() < dt * 30) { mangeur.main(i, mainV); part('spark', mainV.x, mainV.y, mainV.z, rnd(-2, 2), rnd(-1, 2), rnd(-2, 2), 0.25, 0.8, -4); } }
+    if (b.st === 'aligne' && Math.random() < dt * 60) { const a = rnd(0, 6.283), d = rnd(1.5, 4); part('gold', x + Math.cos(a) * d, 5.5 + rnd(-1, 1), z + Math.sin(a) * d, -Math.cos(a) * d * 2, 0.5, -Math.sin(a) * d * 2, 0.45, 0.9, 0); }
+    if (b.st === 'rayon') { secousse = Math.max(secousse, 3); for (let i = Math.min(6, dt * 200 | 0) + 1; i > 0; i--) { const a = b.ry ? b.ry[0] + rnd(-0.5, 0.5) : b.f, d = rnd(2, 15); part('feu', x + Math.cos(a) * d, 0.2, z + Math.sin(a) * d, Math.cos(a) * 5, rnd(1, 4), Math.sin(a) * 5, rnd(0.2, 0.5), rnd(0.7, 1.4), -3); } }
+    if (b.st === 'avaleTout') { secousse = Math.max(secousse, 4); for (let i = Math.min(8, dt * 240 | 0) + 1; i > 0; i--) { const a = rnd(0, 6.283), d = rnd(6, 17), v = d / 0.55; part(['magic', 'gold', 'givre'][i % 3], x + Math.cos(a) * d, rnd(0.3, 5), z + Math.sin(a) * d, -Math.cos(a) * v, rnd(1, 4), -Math.sin(a) * v, 0.5, rnd(0.8, 1.5), 0); } }
+    if (nova) { secousse = Math.max(secousse, 1.2); if (Math.random() < dt * 60) { const a = rnd(0, 6.283); part('feu', x + Math.cos(a) * rnd(0.5, 3), rnd(0.2, 5), z + Math.sin(a) * rnd(0.5, 3), Math.cos(a) * 2, rnd(2, 5), Math.sin(a) * 2, rnd(0.4, 0.9), rnd(0.9, 1.9), 0.5); } }
+    if ((b.st === 'effondre' || b.st === 'epuise') && Math.random() < dt * 30) part(Math.random() < 0.5 ? 'fumee' : 'ember', x + rnd(-1.4, 1.4), rnd(0.3, 2.5), z + rnd(-1.4, 1.4), rnd(-0.3, 0.3), rnd(0.8, 2), rnd(-0.3, 0.3), rnd(0.7, 1.4), rnd(0.8, 1.7), 0.3);
   }
   // La torche, les braseros, et tout ce qui éclaire : sans source, il ne reste que le noir
   function imagePuits(t, dt, E, moi) {

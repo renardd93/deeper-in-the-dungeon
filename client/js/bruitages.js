@@ -95,4 +95,5 @@ export const SALLES = {
   archiviste: { duree: 1.4, clair: 2300, murs: [[0.024, 0.35], [0.052, 0.25]], flou: 0.8 },      // haute salle, mais les livres boivent les aigus
   jumeaux: { duree: 2.1, clair: 2700, murs: [[0.023, 0.5], [0.043, 0.4], [0.074, 0.3]] },      // cave profonde : les coups de fer reviennent des cachots
   rampant: { duree: 3.1, clair: 2500, murs: [[0.031, 0.45], [0.057, 0.4], [0.098, 0.35]] },      // puits de pierre : tout résonne, on ne sait pas d'où
+  mangeur: { duree: 3.4, clair: 4600, murs: [[0.046, 0.3], [0.091, 0.25]], flou: 0.7 },      // en plein vide : presque pas de murs, une longue traîne claire
 };

@@ -1,4 +1,4 @@
-// Recettes des bruitages des sept boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
+// Recettes des bruitages des huit boss et de leur arène (outils : synthese.js). Une recette reçoit un tirage au hasard et le numéro
 // de la variante, et rend un son. Son volume se règle dans data/sons.json, sous le même nom ; ce qui le déclenche est dans sons.js.
 //   s(groupe, variantes, recette, plus)    groupe : boss, ennemis, joueurs, ambiance ou interface
 //   plus : { boucle : tourne tant que le jeu le demande ; fort : les autres sons s'effacent un instant derrière lui }
@@ -636,4 +636,83 @@ const rampant = {
 };
 
 /** Une entrée par arène : le boss, ses monstres et l'ambiance du lieu */
-export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure, archiviste, jumeaux, rampant };
+
+// ---------- Mangeur d'astres : du verre, des cloches et du vide. Pas de gorge : sa voix est un chœur de verre qui se fend ----------
+/** Note de verre, longue et pure */
+const cristal = (al, hz, tenue = 0.4) => resonne(al, { hz, tenue, dur: 0.55, modes: 6, faux: 0.004, frappe: 0.25, rapports: [1, 2.32, 2.76, 4.25, 5.4, 6.63] });
+/** Éclats de verre qui retombent */
+const eclats = (al, duree, n, hz = 2200, quand = k => k * k) => caler(semer(vide(duree), n, () => duree * 0.8 * quand(al()), () => cristal(al, hz * entre(al, 0.6, 2.1), entre(al, 0.02, 0.09)), (i, t) => entre(al, 0.25, 1) * (1 - t / duree * 0.7)));
+/** Aspiration : tout file vers lui */
+const happe = (al, duree, hz0, hz1) => couches(duree, [souffle(al, { duree, hz: courbe([0, hz0], [duree, hz1]), q: 1.3, forme: courbe([0, 0], [duree * 0.85, 1], [duree, 0]), couleur: 'rose' }), 0, 1], [souffle(al, { duree, hz: courbe([0, hz0 * 2.6], [duree, hz1 * 2.2]), q: 4, forme: courbe([0, 0], [duree * 0.9, 1], [duree, 0]) }), 0, 0.35]);
+/** Plainte du boss : des voix de verre désaccordées, loin au-dessus de 200 Hz */
+const plainte = (al, duree, notes, forme, monte = 0) => tuyau(caler(notes.reduce((x, hz, i) => ajouter(x, choeur(al, hz * (1 + 0.006 * i), duree, forme, { n: 4, ouvert: 0.9 }), 0, 1), couches(duree, [souffle(al, { duree, hz: courbe([0, 900], [duree, 900 + monte]), q: 2, forme }), 0, 0.5]))), 5.1, 0.35, 0.3);
+const embrase = (al, duree, clair = 5200) => couches(duree, [caler(gagner(filtrer(bruit(al, duree, 'rose'), 'bas', courbe([0, 600], [0.06, clair], [duree, 380])), courbe([0, 0], [0.03, 1], [duree * 0.35, 0.5], [duree, 0]))), 0, 1], [brasier(al, duree, chute(0.03, duree * 0.3), 30 * duree), 0, 0.6]);
+const frisson = [392, 415.3, 587.3, 622.3];      // deux paires de notes voisines : elles frottent
+
+const mangeur = {
+  mangeur_eveil: s(BO, 1, al => couches(4, [glas(al, 196), 0, 0.8], [eclats(al, 1.6, 34, 1900, k => Math.sqrt(k)), 0, 0.35], [plainte(al, 2.6, frisson, courbe([0, 0], [1.1, 0.9], [1.7, 1], [2.6, 0]), 1600), 0.7, 0.9], [seisme(al, 2, courbe([0, 0], [1, 1], [2, 0])), 0.9, 0.5], [impact(al, 1), 2.5, 0.9]), FORT),
+  // Ses planètes : posées, frappées, fendues, brisées
+  astre_pose: s(BO, 3, (al, i) => couches(1.3, [cristal(al, [523.3, 622.3, 466.2][i % 3], 0.5), 0, 1], [souffle(al, { duree: 0.5, hz: courbe([0, 1900], [0.5, 500]), q: 1.5, forme: chute(0.05, 0.16) }), 0, 0.5], [coup(al, { de: 190, a: 74, tenue: 0.08, claque: 0.3 }), 0.02, 0.6])),
+  astre_touche: s(EN, 4, al => couches(0.3, [resonne(al, { hz: entre(al, 620, 900), tenue: 0.05, dur: 0.6, modes: 7, frappe: 0.7 }), 0, 1], [coup(al, { de: 240, a: 120, tenue: 0.03, claque: 0.8, clair: 2200 }), 0, 0.7])),
+  astre_fele: s(BO, 1, al => couches(0.9, [coup(al, { de: 210, a: 74, tenue: 0.08, claque: 1, clair: 1900 }), 0, 1], [grince(al, { duree: 0.5, rythme: courbe([0, 120], [0.5, 30]), caisse: [820, 1900, 3600], q: 9 }), 0.04, 0.6], [eclats(al, 0.7, 14, 1700), 0.04, 0.5])),
+  astre_brise: s(BO, 2, al => couches(2.1, [impact(al, 1), 0, 1], [eclats(al, 1.4, 60, 2100), 0.01, 0.8], [gravats(al, 1.1, 26), 0.08, 0.4], [embrase(al, 0.9), 0, 0.6]), FORT),
+  mangeur_decouvert: s(BO, 1, al => couches(2, [eclats(al, 1.5, 80, 2700, k => k ** 1.5), 0, 1], [cristal(al, 311.1, 0.5), 0, 0.6], [plainte(al, 1.1, [466.2, 493.9], chute(0.05, 0.4)), 0.12, 0.7], [impact(al, 0.7), 0, 0.5]), FORT),
+  // Le lancer : elle gronde dans sa main, puis elle part, et cogne les bords
+  astre_empoigne: s(BO, 1, al => couches(1.05, [happe(al, 1, 300, 1500), 0, 1], [grince(al, { duree: 0.9, rythme: courbe([0, 40], [0.9, 170]), caisse: [500, 1200, 2600], q: 8 }), 0.05, 0.5])),
+  astre_lance: s(BO, 2, al => couches(1.1, [souffle(al, { duree: 0.7, hz: courbe([0, 420], [0.1, 1700], [0.7, 260]), q: 0.9, forme: chute(0.03, 0.2) }), 0, 1], [embrase(al, 0.9), 0.02, 0.8], [coup(al, { de: 220, a: 60, tenue: 0.1, claque: 0.9 }), 0, 0.9])),
+  astre_rebond: s(BO, 2, al => couches(1.3, [ecrasement(al, 0.9, 0.8), 0, 1], [epee(al, 293.7, 0.35), 0, 0.5], [gravats(al, 0.9, 18), 0.06, 0.4], [embrase(al, 0.6), 0, 0.5])),
+  // La constellation : chaque étoile tinte, puis tout s'embrase
+  etoile_piquee: s(BO, 6, (al, i) => couches(0.9, [cristal(al, [784, 932.3, 1046.5, 1174.7, 1396.9, 1568][i % 6], 0.22), 0, 1], [coup(al, { de: 260, a: 130, tenue: 0.02, claque: 0.9, clair: 3000 }), 0, 0.4])),
+  figure_brule: s(BO, 1, al => couches(1.4, [embrase(al, 1.2, 7000), 0, 1.2], [impact(al, 0.8), 0, 0.8], [cristal(al, 1174.7, 0.25), 0, 0.3]), FORT),
+  // La marée : des vagues de verre ; le temps s'arrête ; tout revient
+  maree_vague: s(BO, 2, al => couches(0.9, [souffle(al, { duree: 0.8, hz: courbe([0, 2400], [0.8, 420]), q: 1, forme: chute(0.03, 0.2) }), 0, 1], [cristal(al, 349.2, 0.16), 0, 0.6], [coup(al, { de: 190, a: 70, tenue: 0.08, claque: 0.4 }), 0, 0.7])),
+  temps_gele: s(BO, 1, al => couches(1.2, [cristal(al, 1318.5, 0.35), 0, 1], [cristal(al, 1396.9, 0.35), 0.01, 0.9], [filtrer(souffle(al, { duree: 0.25, hz: courbe([0, 3000], [0.25, 300]), q: 1, forme: chute(0.005, 0.06) }), 'haut', 200), 0, 0.9])),
+  temps_reflue: s(BO, 1, al => couches(1.6, [happe(al, 1.4, 240, 2300), 0, 1.1], [impact(al, 0.7), 0, 0.5], [plainte(al, 1.2, [415.3, 440], courbe([0, 0], [1, 1], [1.2, 0])), 0.1, 0.5])),
+  // Quatre mains, pluie d'étoiles, ceinture
+  mangeur_arme: s(BO, 2, al => couches(0.8, [happe(al, 0.7, 500, 2100), 0, 1], [eclats(al, 0.6, 12, 2600, k => k), 0.05, 0.5])),
+  mains_tirent: s(BO, 1, al => boucler(couches(2.4, [semer(vide(2.4), 9, () => 2.1 * al(), () => couches(0.3, [souffle(al, { duree: 0.14, hz: courbe([0, 2600], [0.14, 700]), q: 1.5, forme: chute(0.004, 0.04) }), 0, 1], [cristal(al, entre(al, 700, 1100), 0.04), 0, 0.4]), () => entre(al, 0.5, 1)), 0, 1]), 0.2), BOUCLE),
+  mangeur_appelle: s(BO, 1, al => couches(1.9, [plainte(al, 1.5, [523.3, 554.4, 784], courbe([0, 0], [0.4, 1], [1.5, 0]), 1200), 0, 1], [eclats(al, 1.5, 22, 3000, k => k), 0.1, 0.4])),
+  etoile_tombe: s(BO, 3, al => couches(0.8, [coup(al, { de: 250, a: 72, tenue: 0.07, claque: 1, clair: 2600 }), 0, 1], [eclats(al, 0.5, 14, 2600), 0, 0.6], [embrase(al, 0.4), 0, 0.4])),
+  rochers_levent: s(BO, 1, al => couches(1.8, [seisme(al, 1.6, courbe([0, 0], [0.5, 1], [1.6, 0])), 0, 0.9], [gravats(al, 1.6, 50, 1.3), 0, 0.9], [glisse(al, 1.3, cloche(1.3, 0.5, 1)), 0.05, 0.6])),
+  roc_brise: s(EN, 3, al => couches(0.7, [coup(al, { de: 230, a: 90, tenue: 0.05, claque: 1, clair: 1900 }), 0, 1], [gravats(al, 0.6, 16), 0, 0.8])),
+  // La gueule du ventre : il aspire, les côtes se referment, il mord
+  mangeur_baille: s(BO, 1, al => couches(1.1, [grince(al, { duree: 0.9, rythme: courbe([0, 24], [0.9, 90]), caisse: [420, 1000, 2100], q: 8 }), 0, 0.9], [happe(al, 1, 200, 1100), 0.05, 1])),
+  mangeur_aspire: s(BO, 1, al => { const v = ondule(al, 5); return boucler(couches(4, [caler(gagner(filtrer(bruit(al, 4, 'rose'), 'bande', t => 820 + 320 * v(), 1.1), t => 0.8 + 0.2 * Math.sin(t * 3.1))), 0, 1], [eclats(al, 3.9, 26, 2400, k => k), 0, 0.18]), 0.5); }, BOUCLE),
+  mangeur_mord: s(BO, 1, al => couches(1.7, [impact(al, 1.2), 0, 1.1], [resonne(al, { hz: 520, tenue: 0.05, dur: 0.6, modes: 8, frappe: 0.9 }), 0, 0.8], [resonne(al, { hz: 430, tenue: 0.05, dur: 0.6, modes: 8, frappe: 0.9 }), 0.035, 0.7], [embrase(al, 1), 0.02, 0.7], [ecrasement(al, 0.9, 0.9), 0.01, 0.7]), FORT),
+  // L'alignement
+  rayon_charge: s(BO, 1, al => couches(1.95, [happe(al, 1.9, 260, 3100), 0, 1], [cristal(al, 587.3, 0.6), 0, 0.35], [cristal(al, 784, 0.5), 0.6, 0.35], [cristal(al, 1174.7, 0.5), 1.2, 0.4]), FORT),
+  rayon_part: s(BO, 1, al => couches(1.6, [impact(al, 1.2), 0, 1.1], [embrase(al, 1.4, 8000), 0, 1.2], [epee(al, 392, 0.3), 0, 0.4]), FORT),
+  rayon_brule: s(BO, 1, al => { const v = ondule(al, 21); return boucler(couches(3, [caler(gagner(filtrer(bruit(al, 3, 'rose'), 'bande', t => 1500 + 400 * v(), 0.7), t => 0.75 + 0.2 * v())), 0, 1], [brasier(al, 3, () => 1, 110), 0, 0.6]), 0.4); }, BOUCLE),
+  // La supernova, puis il s'éteint
+  mangeur_avale: s(BO, 1, al => couches(2.2, [happe(al, 2, 180, 3600), 0, 1.3], [roulement(al, 1.9, [7, 30], courbe([0, 0.1], [1.9, 1])), 0, 0.9], [plainte(al, 1.9, frisson, courbe([0, 0], [1.7, 1], [1.9, 0]), 2600), 0.05, 0.9]), FORT),
+  supernova: s(BO, 1, al => {
+    const x = vide(4.6), sec = d => courbe([0, 0], [0.007, 1], [d * 0.6, 0.8], [d, 0]);
+    for (const [t, g] of [[0, 1.2], [0.16, 0.9], [0.34, 1.1]]) ajouter(x, impact(al, g), t, g);
+    ajouter(x, embrase(al, 3.4, 9000), 0, 1.3); ajouter(x, ecrasement(al, 1.4, 1.3), 0, 0.9); ajouter(x, fanfare(al, [98, 146.8, 196, 293.7, 392], 2.6, sec(2.6), { rage: 4, clair: 5600 }), 0.34, 1.5); ajouter(x, eclats(al, 2.6, 70, 2500), 0.1, 0.5);
+    return saturer(caler(x), 2.6);
+  }, FORT),
+  nova_pulse: s(BO, 2, al => couches(1, [tambour(al, 66, 0.14), 0, 1], [embrase(al, 0.7), 0, 0.7], [peau(al), 0, 0.5])),
+  mangeur_eteint: s(BO, 1, al => couches(3, [ecrasement(al, 1.3, 1.1), 0.5, 1], [plainte(al, 1.6, [587.3, 554.4, 415.3], courbe([0, 1], [0.5, 0.8], [1.6, 0])), 0, 0.9], [caler(gagner(filtrer(bruit(al, 2.4), 'haut', courbe([0, 2400], [2.4, 5600])), chute(0.1, 0.7))), 0.5, 0.45], [gravats(al, 1.2, 24), 0.7, 0.4]), FORT),
+  mangeur_touche: s(BO, 4, al => couches(0.3, [cristal(al, entre(al, 380, 560), 0.06), 0, 1], [coup(al, { de: 220, a: 95, tenue: 0.04, claque: 0.9, clair: 1700 }), 0, 0.9])),
+  coque_touche: s(BO, 3, al => couches(0.25, [cristal(al, entre(al, 1500, 1900), 0.05), 0, 1])),      // ses planètes le protègent : un tintement, rien de plus
+  tir_rendu: s(BO, 2, al => couches(0.8, [cristal(al, 880, 0.16), 0, 1], [coup(al, { de: 260, a: 84, tenue: 0.07, claque: 1, clair: 2800 }), 0, 1], [embrase(al, 0.4), 0, 0.5])),
+  // Phase 2 : la Lune noire. Cuivres et gros tambours, et le verre qui éclate par-dessus
+  mangeur_furie: s(BO, 1, al => {
+    const x = vide(4.4), sec = d => courbe([0, 0], [0.007, 1], [d * 0.72, 0.85], [d, 0]), Sol = [98, 146.8, 196, 233.1, 293.7], Lab = [103.8, 155.6, 207.7, 261.6, 311.1], Fa = [87.3, 130.8, 174.6, 207.7, 261.6];
+    ajouter(x, roulement(al, 0.75, [12, 30], courbe([0, 0.2], [0.75, 1])), 0, 0.9); ajouter(x, happe(al, 0.8, 300, 2600), 0, 0.7);
+    for (const [notes, t, d, g] of [[Sol, 0.8, 0.34, 1], [Lab, 1.24, 0.34, 1], [Sol, 1.68, 0.14, 0.85], [Fa, 1.9, 0.3, 0.95], [[...Sol, 392, 587.3], 2.36, 1.6, 1.25]]) { ajouter(x, fanfare(al, notes, d + 0.05, sec(d), { rage: 3.9, clair: 5600 }), t, 1.5 * g); ajouter(x, impact(al, g), t, 0.85 * g); ajouter(x, eclats(al, 0.6, 16, 2400), t, 0.35 * g); }
+    for (const hz of [392, 466.2, 587.3]) ajouter(x, choeur(al, hz, 1.7, sec(1.7), { ouvert: 0.9 }), 2.36, 0.5);
+    return saturer(caler(x), 2.8);
+  }, FORT),
+  mangeur_mort: s(BO, 1, al => { const tient = d => courbe([0, 0], [0.25, 1], [d * 0.45, 0.75], [d, 0]); return couches(5.4, [impact(al, 1.1), 0, 1], [plainte(al, 1.6, frisson, courbe([0, 1], [0.8, 0.8], [1.6, 0]), -500), 0, 0.9], [eclats(al, 2.6, 130, 2200, k => k ** 1.3), 0.5, 0.9], [ecrasement(al, 1.4, 1.1), 1.3, 0.8], [glas(al, 196), 1.6, 0.8], ...[293.7, 392, 466.2, 587.3].map(hz => [choeur(al, hz, 3.1, tient(3.1), { ouvert: 0.8 }), 1.7, 0.3])); }, FORT),
+
+  comete_sort: s(EN, 2, al => couches(1, [souffle(al, { duree: 0.9, hz: courbe([0, 500], [0.45, 2300], [0.9, 800]), q: 1.6, forme: cloche(0.9, 0.5, 1.3) }), 0, 1], [eclats(al, 0.8, 10, 2900, k => k), 0.1, 0.4])),
+  comete_tir: s(EN, 3, al => couches(0.4, [cristal(al, entre(al, 820, 980), 0.05), 0, 0.8], [souffle(al, { duree: 0.25, hz: courbe([0, 2900], [0.25, 700]), q: 1.7, forme: chute(0.005, 0.07) }), 0, 1])),
+  comete_touche: s(EN, 4, al => couches(0.28, [cristal(al, entre(al, 1100, 1500), 0.05), 0, 1], [coup(al, { de: 250, a: 130, tenue: 0.025, claque: 0.9, clair: 2600 }), 0, 0.7])),
+  comete_mort: s(EN, 3, al => couches(1.1, [eclats(al, 0.9, 30, 2500), 0, 1], [embrase(al, 0.6), 0, 0.6], [coup(al, { de: 210, a: 80, tenue: 0.07, claque: 0.8 }), 0, 0.8])),
+  renvoi: s('joueurs', 2, al => couches(0.7, [epee(al, 740, 0.14), 0, 0.8], [cristal(al, 1318.5, 0.18), 0, 0.7], [souffle(al, { duree: 0.4, hz: courbe([0, 900], [0.4, 3600]), q: 1.5, forme: chute(0.01, 0.12) }), 0, 0.9])),
+
+  // Le lieu : le vide. Un souffle très haut, quelques étoiles qui tintent, un métal qui travaille au loin
+  ambiance_mangeur: s(AM, 1, al => [0, 1].map(() => boucler(couches(14, [vent(al, 14, entre(al, 900, 1100), 2.2, 0.25), 0, 0.5], [semer(vide(14), 9, () => 13 * al(), () => cristal(al, entre(al, 900, 2400), 0.35), () => entre(al, 0.15, 0.7)), 0, 0.16], [semer(vide(14), 2, () => 11 * al(), () => filtrer(epee(al, 196, 0.6), 'bas', 900)), 0, 0.14]), 1.5)), BOUCLE),
+};
+export const BRUITAGES_BOSS = { gardien, matriarche, pieuvre, centaure, archiviste, jumeaux, rampant, mangeur };

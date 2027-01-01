@@ -6,8 +6,8 @@
 // Rien ici n'est indispensable au jeu : sans audio, ou tant que le joueur n'a ni cliqué ni appuyé sur une touche, il se joue en silence.
 
 /** Arène annoncée par le serveur → groupe de recettes. Une arène ajoutée au jeu s'inscrit ici */
-export const ARENES = { arene_ep1: 'gardien', nid: 'matriarche', crypte: 'pieuvre', amphitheatre: 'centaure', bibliotheque: 'archiviste', echafaud: 'jumeaux', puits: 'rampant' };
-const MONSTRES = { gardien: 'squelette', matriarche: 'araignee', pieuvre: 'noye', centaure: 'gladiateur', archiviste: 'grimoire', jumeaux: 'condamne', rampant: 'rejeton' };
+export const ARENES = { arene_ep1: 'gardien', nid: 'matriarche', crypte: 'pieuvre', amphitheatre: 'centaure', bibliotheque: 'archiviste', echafaud: 'jumeaux', puits: 'rampant', observatoire: 'mangeur' };
+const MONSTRES = { gardien: 'squelette', matriarche: 'araignee', pieuvre: 'noye', centaure: 'gladiateur', archiviste: 'grimoire', jumeaux: 'condamne', rampant: 'rejeton', mangeur: 'comete' };
 const CLE = 'deeper-son';
 const hyp = Math.hypot, cl = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -21,18 +21,19 @@ export const ETATS = {
   archiviste: { vise: 'archiviste_vise', biffe: 'archiviste_vise', chut: 'archiviste_chut' },
   jumeaux: { arme: 'couperet_arme', leve: 'couperet_arme', vise: 'croc_vise', amorce: 'croc_vise', epuise: 'jumeaux_essouffle' },      // états de chaque frère, voir suivreJumeaux
   rampant: { arme: 'rampant_arme' },      // le reste : par ses événements
+  mangeur: {},      // tout passe par ses événements
 };
 // Tentacules de l'Engloutisseuse
 export const TENTACULES = { abat: 'tentacule_abat' };
 // Boucles tenues tant que le boss reste dans un état
 export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_bouillonne' }, centaure: { moulinet: 'lasso_tourne', poussiere: 'sable_souleve' }, archiviste: { lecture: 'archiviste_murmure' },
-  jumeaux: { moulinet: 'chaine_tourne', hisse: 'chaine_file', tourne: 'chaine_tourne', toupie: 'chaine_tourne', coud: 'fil_recoud', recoud: 'fil_recoud', tire: 'treuil' }, rampant: {} };      // les deux premiers : un frère seul ; les autres : ce qu'ils font à deux
+  jumeaux: { moulinet: 'chaine_tourne', hisse: 'chaine_file', tourne: 'chaine_tourne', toupie: 'chaine_tourne', coud: 'fil_recoud', recoud: 'fil_recoud', tire: 'treuil' }, rampant: {}, mangeur: { mains: 'mains_tirent', gueule: 'mangeur_aspire', rayon: 'rayon_brule' } };      // les deux premiers : un frère seul ; les autres : ce qu'ils font à deux
 
 // Événements volontairement muets. Niveau 4 : Eymeric a retiré ces sons, l'arène était trop bruyante
 // (« hache » : la double hache s'entend déjà à chaque passage de la lame)
 // (« shoot », « coup », « roll », « tp » : les gestes du joueur local s'entendent sans attendre le serveur, voir geste ; ceux des autres sont muets)
 // (« chut » : l'Archiviste le dit en entrant dans cet état, voir ETATS ; « efface » : une illusion s'en va avec lui, ou avec la page qu'on lui arrache)
-export const SILENCES = ['hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp', 'chut', 'efface'];
+export const SILENCES = ['gueule', 'hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp', 'chut', 'efface'];
 
 /**
  * Événements d'un personnage : on n'entend que ceux du sien, à la demande d'Eymeric. Valeur : les champs qui disent à qui il est.
@@ -42,7 +43,7 @@ export const PERSONNAGES = {
   spark: ['de'], pouvoir: ['id'], fracas: ['de'], nova: ['me'], foudre: ['id'], rate: ['de'], boum: ['de'], parfait: ['id'], phit: ['id'], ami: ['a'], pdown: ['id'], pdie: ['id'], releve: ['id'],
   soin: ['id'], conso: ['id'], protege: ['id', 'de'], pare: ['id'], absorbe: ['id'], brise: ['id'], hit: ['de', 'me'], degage: ['id'], muet: ['id'], rendu: ['id'],
   croche: ['id'], echappe: ['id'], enchaine: ['id'], brisee: ['id'], fosse: ['id'],
-  torche: ['id'], chute: ['id'], empale: ['id'], mains: ['id'], projete: ['id'], happe: ['id'], renverse: ['id'],
+  torche: ['id'], chute: ['id'], empale: ['id'], mains: ['id'], projete: ['id'], happe: ['id'], renverse: ['id'], renvoi: ['id'],
 };
 export const estMien = (e, moi) => { const l = (PERSONNAGES[e.k] || []).map(c => e[c]).filter(v => v !== undefined); return !l.length || l.includes(moi); };
 // Ceux-là gardent une part de niveau (monstre touché, foule, corde) : leur ligne regarde elle-même S.mien
@@ -84,15 +85,15 @@ export const EVENEMENTS = {
   brise: (e, S) => S.la('bouclier_brise'),
   // monstres
   spawn: (e, S) => {
-    if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort', archiviste: 'grimoire_sort', jumeaux: 'condamne_sort', rampant: 'rejeton_sort' }[S.lieu]);
-    if (S.lieu === 'centaure') S.jouer('foule_acclame', { retard: 0.5 }); else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit', archiviste: 'archiviste_eveil', jumeaux: 'jumeaux_eveil', rampant: 'rampant_eveil' }[S.lieu]);
+    if (!e.big) return S.la({ gardien: 'squelette_sort', matriarche: 'araignee_sort', pieuvre: 'noye_sort', archiviste: 'grimoire_sort', jumeaux: 'condamne_sort', rampant: 'rejeton_sort', mangeur: 'comete_sort' }[S.lieu]);
+    if (S.lieu === 'centaure') S.jouer('foule_acclame', { retard: 0.5 }); else if (S.lieu !== 'pieuvre') S.la({ gardien: 'gardien_eveil', matriarche: 'matriarche_atterrit', archiviste: 'archiviste_eveil', jumeaux: 'jumeaux_eveil', rampant: 'rampant_eveil', mangeur: 'mangeur_eveil' }[S.lieu]);
   },
   hit: (e, S) => { S.la(S.monstre + '_touche'); if (e.id !== undefined && (e.de || e.me) && S.mien) S.la('coup_porte'); },      // sans auteur : l'explosion d'un squelette
   mobdie: (e, S) => { S.la(e.m === 'illusion' ? 'illusion_dechiree' : S.monstre + '_mort'); if (S.lieu === 'centaure') S.jouer('foule_acclame', { vol: 0.45, ecart: 4 }); },
   amorce: (e, S) => S.la('meche'),
   explose: (e, S) => S.la('explosion'),
   // tous les boss
-  bhit: (e, S) => S.la(e.fl && S.lieu === 'jumeaux' ? 'flanc_touche' : e.pr && S.lieu === 'rampant' ? 'dans_le_noir' : S.lieu + '_touche', { ecart: 0.07 }),      // jumeaux : le son dit si on touche la plaie
+  bhit: (e, S) => S.la(e.rd ? 'tir_rendu' : e.pr && S.lieu === 'mangeur' ? 'coque_touche' : e.fl && S.lieu === 'jumeaux' ? 'flanc_touche' : e.pr && S.lieu === 'rampant' ? 'dans_le_noir' : S.lieu + '_touche', { ecart: 0.07 }),      // jumeaux : le son dit si on touche la plaie
   furie: (e, S) => { S.la(S.lieu + '_furie', { varie: 0 }); if (S.lieu === 'centaure') S.jouer('foule_rugit', { retard: 0.8 }); },
   bossdie: (e, S) => { S.la(S.lieu + '_mort', { varie: 0 }); if (S.lieu === 'centaure') S.jouer('foule_rugit', { retard: 1.4 }); },
   // Gardien
@@ -118,7 +119,7 @@ export const EVENEMENTS = {
   jaillit: (e, S) => S.la('tentacule_jaillit'),
   claque: (e, S) => S.jouer('tentacule_claque', { x: (e.x + e.x2) / 2, y: (e.y + e.y2) / 2 }),
   tranche: (e, S) => S.la('tentacule_tranchee'),
-  entaille: (e, S) => S.la(e.q === 'maillon' ? '' : e.q === 'main' ? 'rampant_touche' : e.q === 'corde' ? 'corde_coup' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'tentacule_touche', { ecart: 0.07 }),
+  entaille: (e, S) => S.la(e.q === 'maillon' ? '' : e.q === 'astre' || e.q === 'roc' ? 'astre_touche' : e.q === 'main' ? 'rampant_touche' : e.q === 'corde' ? 'corde_coup' : S.lieu === 'jumeaux' ? 'chaine_coup' : 'tentacule_touche', { ecart: 0.07 }),
   encre: (e, S) => S.la('pieuvre_crache'),
   tache: (e, S) => S.la('encre_tache'),
   maree: (e, S) => { if (e.st === 'monte') S.jouer('maree_monte'); if (e.st === 'descend') S.jouer('maree_descend'); },
@@ -234,6 +235,36 @@ export const EVENEMENTS = {
   crachebraise: (e, S) => S.la('rampant_crache'),
   retourne: (e, S) => S.la('rampant_retourne'),
   percute: (e, S) => S.la('rampant_percute'),
+  // Le Mangeur d'astres. Ses planètes tirent en silence : avec des centaines de tirs, on n'entendrait plus rien d'autre
+  pose: (e, S) => S.la('astre_pose'),
+  astrebrise: (e, S) => S.la('astre_brise'),
+  decouvert: (e, S) => S.la(e.n ? '' : 'mangeur_decouvert', { retard: 0.1, varie: 0 }),
+  empoigne: (e, S) => S.la('astre_empoigne'),
+  jette: (e, S) => S.la('astre_lance'),
+  rebond: (e, S) => S.la('astre_rebond'),
+  felee: (e, S) => S.la('astre_fele'),
+  piquee: (e, S) => S.la('etoile_piquee', { varie: 0 }),
+  embrase: (e, S) => S.la('figure_brule'),
+  vague: (e, S) => S.la('maree_vague'),
+  gele: (e, S) => S.la('temps_gele', { varie: 0 }),
+  reflue: (e, S) => S.la('temps_reflue'),
+  leve: (e, S) => S.la('mangeur_arme'),
+  appelle: (e, S) => S.la('mangeur_appelle'),
+  etoile: (e, S) => S.la('etoile_tombe'),
+  souleve: (e, S) => S.la('rochers_levent'),
+  disperse: (e, S) => S.la('roc_brise'),
+  eclate: (e, S) => S.la('roc_brise'),
+  baille: (e, S) => S.la('mangeur_baille'),
+  referme: (e, S) => S.la('mangeur_arme'),
+  mord: (e, S) => S.la('mangeur_mord'),
+  aligne: (e, S) => S.la('rayon_charge', { varie: 0 }),
+  rayon: (e, S) => S.la('rayon_part'),
+  avaletout: (e, S) => S.la('mangeur_avale', { varie: 0 }),
+  supernova: (e, S) => S.la('supernova', { varie: 0 }),
+  pulse: (e, S) => S.la('nova_pulse'),
+  seteint: (e, S) => S.la('mangeur_eteint', { varie: 0 }),
+  cometetir: (e, S) => S.la('comete_tir'),
+  renvoi: (e, S) => S.la('renvoi'),
   // déroulé de la partie
   episode: (e, S) => S.jouer('debut', { varie: 0 }),
   phase: (e, S) => { if (e.phase === 'niveau') S.jouer('niveau_sup', { varie: 0 }); if (e.phase === 'victoire') S.jouer('victoire', { retard: 2.2, varie: 0 }); if (e.phase === 'echec') S.jouer('echec', { retard: 0.5, varie: 0 }); },

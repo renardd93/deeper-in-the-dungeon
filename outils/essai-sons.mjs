@@ -1,6 +1,6 @@
 // Écoute automatique d'une partie dans Chrome headless : pour chaque niveau, un joueur et trois bots affrontent le boss (phase 1, phase 2,
 // puis sa mort), le son du jeu est enregistré et mesuré, et la liste des bruitages joués ou jamais entendus est affichée.
-// Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique), NIVEAUX (« 1234567 » par défaut), DUREE (secondes par phase, 35),
+// Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique), NIVEAUX (« 12345678 » par défaut), DUREE (secondes par phase, 35),
 // PERSO (archer), CAPTURES (dossier où écrire niveau1.wav, …), SEUL=1 (sans bots, et le joueur est tenu loin du boss : le Gardien saute et charge au lieu de tourbillonner),
 // PRESSE=1 (niveau 4 : le centaure enchaîne ses attaques sans souffler, rue au début de chaque phase, et un bot tombe).
 import puppeteer from 'puppeteer-core';
@@ -18,7 +18,7 @@ const nav = await puppeteer.launch({ executablePath: process.env.CHROME || '/usr
 const pause = ms => new Promise(r => setTimeout(r, ms));
 let erreurs = 0;
 
-for (const n of [...(process.env.NIVEAUX || '1234567')].map(Number)) {
+for (const n of [...(process.env.NIVEAUX || '12345678')].map(Number)) {
   const ctxNav = await nav.createBrowserContext(), p = await ctxNav.newPage(); await p.setViewport({ width: 1280, height: 720 });
   p.on('pageerror', e => { erreurs++; console.log('ERREUR PAGE', e.message); });
   p.on('console', m => { if (['error', 'warn'].includes(m.type()) && !m.text().includes('ScriptProcessorNode')) { erreurs++; console.log(m.type(), m.text()); } });

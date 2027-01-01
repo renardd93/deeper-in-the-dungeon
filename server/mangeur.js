@@ -109,7 +109,7 @@ function briser(P, b, g, q) {
   eventail(P, q.x, q.y, P.alea() * TOUR, c.eclats, 90, { braise: 0, givre: 1, or: 2, lune: 3 }[q.k]);
   const reste = b.planetes.length; b.nu = Math.max(b.nu, reste ? c.decouvert : c.faim);
   P.ev.push({ k: 'decouvert', x: r1(b.x), y: r1(b.y), n: reste });
-  if (!reste && !LIBRE.has(b.st)) { b.mains = null; b.bouche = 0; b.calme = false; etat(b, 'affame', c.faim); }
+  if (!reste && !LIBRE.has(b.st)) { b.mains = null; b.bouche = 0; b.rayon = null; b.jet = null; b.calme = false; etat(b, 'affame', c.faim); }
 }
 const LIBRE = new Set(['cri', 'avaleTout', 'nova', 'effondre', 'epuise', 'pose', 'gueule', 'mord']);      // ce que la perte de sa dernière planète n'interrompt pas
 
@@ -184,7 +184,7 @@ function ceindre(P, b, g) {
     const trous = Array.from({ length: q.trous }, (_, i) => Math.floor(q.nombre * (i + P.rnd(0, 0.6)) / q.trous));
     for (let i = 0; i < q.nombre; i++) if (!trous.some(t => (i - t + q.nombre) % q.nombre < q.trou)) l.push({ i: n * 32 + i, n, a: i / q.nombre * TOUR, x: 0, y: 0, r: c.rayon, hp, max: hp });
   }
-  b.ceinture = { l, t: c.monte, reste: c.duree, a: c.anneaux.map(() => P.alea() * TOUR) };
+  b.ceinture = { l, t: c.monte, reste: c.duree, a: c.anneaux.map(() => P.alea() * TOUR), anneaux: c.anneaux.map(q => [q.rayon, q.nombre]) };
 }
 function stepCeinture(P, b, g, dt) {
   const B = b.ceinture, c = g.ceinture, C = P.arene.centre; if (!B) return;
@@ -401,11 +401,11 @@ export function avantLeBord(P, q, a) {
   const o = P.arene.ovale, R = o.a - q.r, x = q.x - o.x, y = q.y - o.y, B = x * Math.cos(a) + y * Math.sin(a), D = B * B - (x * x + y * y - R * R);
   return D > 0 ? Math.max(0, Math.sqrt(D) - B) : 0;
 }
-/** Champs ajoutés au boss : pr (protégé), nx (temps pendant lequel il reste découvert), pl (planètes : id, sorte, x, y, solidité, état), ce (rochers : hauteur, angle des anneaux, [numéro] de
+/** Champs ajoutés au boss : pr (protégé), nx (temps pendant lequel il reste découvert), pl (planètes : id, sorte, x, y, solidité, état), ce (rochers : [rayon, nombre de places] des anneaux, hauteur, angle des anneaux, [numéro] de
  *  ceux qui restent), ry (rayon de l'alignement : angle, allumé), fg (constellation : étoiles, traits, étoiles plantées, état), bo (gueule ouverte), mn (nombre de mains qui tirent), nv (supernova : temps restant, de 1 à 0) */
 export const mangeurVu = b => (b.k === 'mangeur' ? {
   pr: protege(b) ? 1 : undefined, nx: b.nu > 0 && !b.nova ? r2(b.nu) : undefined, bo: b.bouche || undefined, mn: b.mains ? 1 : undefined, nv: b.nova ? r2(cl(b.nova.t / b.td, 0, 1)) : undefined,
   pl: b.planetes.length ? b.planetes.map(q => [q.id, q.k, r1(q.x), r1(q.y), r2(cl(q.hp / q.max, 0, 1)), q.st, q.hurt > 0 ? 1 : 0]) : undefined,
-  ce: b.ceinture ? { h: r2(1 - cl(b.ceinture.t / 1, 0, 1)), a: b.ceinture.a.map(r2), l: b.ceinture.l.map(o => o.i) } : undefined,
+  ce: b.ceinture ? { n: b.ceinture.anneaux, h: r2(1 - cl(b.ceinture.t / 1, 0, 1)), a: b.ceinture.a.map(r2), l: b.ceinture.l.map(o => o.i) } : undefined,
   ry: b.rayon ? [r2(b.rayon.a), b.rayon.allume ? 1 : 0] : undefined,
   fg: b.figure ? { p: b.figure.pts.map(p => p.map(Math.round)), l: b.figure.l, n: b.figure.st === 'tombe' ? b.figure.n : b.figure.pts.length, s: b.figure.st } : undefined } : undefined);

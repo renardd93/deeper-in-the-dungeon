@@ -5,10 +5,12 @@ import { DT, bougerJoueur, demarrerCharge, areneDe, ARENES } from '/shared/arene
 import { creerRendu, COULEURS } from './rendu.js';
 import { creerCompteur } from './fps.js';
 import { creerSons, reglageSon } from './sons.js';
+import { Tirs } from './tirs.js';
 import { solY, eauY } from './crypte.js';
 
 const $ = id => document.getElementById(id);
 const DELAI_INTERP = 0.1; // on affiche les autres entités avec 100 ms de retard pour interpoler
+const tirs = new Tirs(); let avance = 0;      // niveau 8 : tirs du boss, et avance de l'affichage sur l'horloge du serveur
 
 // ---------- données de jeu (JSON partagé avec le serveur) ----------
 const [levelup, pouvoirsJ, episodesJ, PERSOS] = await Promise.all(['levelup', 'pouvoirs', 'episodes', 'personnages'].map(f => fetch(`/data/${f}.json`).then(r => r.json())));
@@ -368,6 +370,7 @@ function instantane(s) {
   etat.dernier = s;
   etat.perso = s.moi;
   etat.snaps.push(s);
+  if (ARENES[s.ar] === ARENES.observatoire && s.ph !== 'niveau') tirs.recevoir(s.ax, s.h); else tirs.vider();
   if (etat.snaps.length > 40) etat.snaps.shift();
   if (etat.horloge === null || Math.abs(etat.horloge - s.h) > 0.5) etat.horloge = s.h;
   for (const e of s.ev) {
@@ -436,6 +439,10 @@ function etatAffiche(rt) {
   if (b && b.vi !== undefined && s0.b && s0.b.vi !== undefined) { b.vi = lerpA(s0.b.vi, b.vi, k); if (s0.b.st === b.st) b.ha = lerpA(s0.b.ha, b.ha, k); }
   // Niveau 7 : la torche posée glisse d'un état à l'autre ; portée, elle suit son porteur (rendu.js)
   const pu = s1.pu && s0.pu ? { ...s1.pu, t: [lerp(s0.pu.t[0], s1.pu.t[0], k), lerp(s0.pu.t[1], s1.pu.t[1], k), ...s1.pu.t.slice(2, 4), lerp(s0.pu.t[4], s1.pu.t[4], k)], b: s1.pu.b.map((v, i) => lerp(s0.pu.b[i], v, k)) } : s1.pu;
+  // Niveau 8 : planètes, ceinture de rochers et rayon de l'alignement
+  if (b && s0.b?.pl && b.pl) { const a0 = new Map(s0.b.pl.map(q => [q[0], q])); b.pl = b.pl.map(q => { const a = a0.get(q[0]); return a ? [q[0], q[1], lerp(a[2], q[2], k), lerp(a[3], q[3], k), ...q.slice(4)] : q; }); }
+  if (b && s0.b?.ce && b.ce) b.ce = { ...b.ce, h: lerp(s0.b.ce.h, b.ce.h, k), a: b.ce.a.map((v, i) => lerpA(s0.b.ce.a[i], v, k)) };
+  if (b && s0.b?.ry && b.ry) b.ry = [lerpA(s0.b.ry[0], b.ry[0], k), b.ry[1]];
   return { pu, ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu, pg: s1.pg };
 }
 
@@ -526,6 +533,21 @@ function aidePuits(s, me, autres) {
   if (!par && s.ph === 'boss' && s.pt < 25 && loin < 45) return `${F} : prendre la torche`;
   return '';
 }
+/** Niveau 8 : ce que le boss prépare, et où le frapper */
+function aideAstres(s, me) {
+  const b = s.b, melee = PERSOS[me.p]?.attaque.type === 'melee', violet = 'Une parade parfaite renvoie les tirs violets sur lui.';
+  if (b.st === 'effondre' || b.st === 'epuise') return '';
+  if (b.st === 'aligne' || b.st === 'rayon') return 'Un rayon va balayer la salle ! Cache-toi dans l\'ombre bleue d\'une planète.';
+  if (b.st === 'inspire' || b.st === 'gueule') return 'L\'étoile de son ventre est à nu ! Frappe-la, mais éloigne-toi avant qu\'il morde.';
+  if (b.st === 'mord') return 'Il va mordre ! Sors du cercle.';
+  if (b.nv !== undefined) return b.nv > 0.6 ? 'Survis ! Chaque tir violet renvoyé abrège la supernova.' : '';
+  if (b.fg?.s === 'trace') return 'La constellation va s\'embraser ! Écarte-toi des traits.';
+  if (b.ce && b.ce.h < 1) return 'Des rochers se lèvent ! Passe par les trous, ou brise-les.';
+  if (b.nx) return 'Ses planètes sont détruites : il est à découvert !';
+  if (b.pr && b.pl?.some(p => p[5] === 'felee')) return 'La planète est fêlée ! Brise-la avant qu\'il la reprenne.';
+  if (b.pr && s.pt < 22) return `Tant que ses planètes tournent, il ne craint presque rien. ${melee ? 'Frappe' : 'Tire sur'} les planètes !`;
+  return s.pt > 24 && s.pt < 34 ? violet : '';
+}
 /** Niveau 7 : la seule leçon du couloir, jusqu'à la grille. Les braseros et la salle, c'est aux joueurs de les comprendre. @returns [titre, texte] ; {X} s'affiche comme une touche */
 function lecon(s, me) {
   const { pu } = s; if (!pu || s.ph !== 'entree' || s.ca > 0 || !me || me.e !== 'ok') return null;
@@ -612,6 +634,8 @@ function majHud(E, s) {
   if (s.ph === 'boss' && s.b?.st === 'dechire') { txt = 'Dernier chapitre !'; cls = 'grand rouge'; }
   if (s.ph === 'boss' && s.b?.k === 'jumeaux' && !(s.b.d > 0)) {
     if (s.b.su > (s.b.ma || 4) - 1.1) { txt = ep.boss.genoux || ''; cls = 'grand'; }
+    else if (s.b.st === 'avaleTout') { txt = ep.boss.nova || ''; cls = 'grand rouge'; }
+    else if (s.b.st === 'effondre') { txt = ep.boss.epuise || ''; cls = 'grand'; }
     else if (s.b.st === 'execution' && s.b.sc === 'place') { txt = (ep.boss.furie || '') + (s.b.ci && s.j.length > 1 ? '\n' + nomDe(s.b.ci) : ''); cls = 'grand rouge'; }
     else if (s.b.sc === 'recoud') { txt = ep.boss.survivant || ''; cls = 'grand rouge'; }
   }
@@ -656,7 +680,8 @@ function majHud(E, s) {
     else if (s.b?.lu === etat.moi && s.b.lu) aide = s.b.fu ? 'Il va te voler un pouvoir ! Passe derrière un rayonnage pour casser le fil.' : 'L\'Archiviste te lit ! Passe derrière un rayonnage pour casser le fil.';
     else if (me.si > 0) aide = 'Réduit au silence ! Plus de pouvoirs, mais tu peux attaquer et esquiver.';
     else if (me.vo && me.vo[2] - me.vo[1] < 5) aide = `${POUVOIRS[me.vo[0]].nom} : pouvoir volé ! Une parade parfaite quand il le lance te le rend.`;
-    else if (s.b?.st === 'epuise') aide = 'Il est épuisé ! C\'est le moment de l\'achever.';
+    else if (s.b?.k === 'mangeur' && !(s.b.d > 0) && aideAstres(s, me)) aide = aideAstres(s, me);
+    else if (s.b?.st === 'epuise' && !(s.b.d > 0)) aide = 'Il est épuisé ! C\'est le moment de l\'achever.';
     else if (s.b?.rf && !(s.b.d > 0)) aide = 'Il lance toutes ses pages ! Tiens bon : au bout, il sera épuisé.';
     else if (s.m.some(m => m.k === 'illusion')) aide = 'Lequel est le vrai Vélin ? Lui seul a une ombre.';
     else if (s.b?.bo && !(s.b.d > 0)) aide = 'Brise son bouclier avant qu\'il n\'éclate !';
@@ -733,6 +758,9 @@ function boucle(now) {
     if (me && srvMe && etat.pred && srvMe.e === 'ok') {
       Object.assign(me, srvMe, { x: etat.pred.x + etat.decal.x, y: etat.pred.y + etat.decal.y, a: etat.pred.aim, ro: etat.pred.roll, rx: etat.pred.rx, ry: etat.pred.ry, ch: Math.max(0, etat.pred.charge), mv: etat.pred.mv });
     } else if (me && srvMe) Object.assign(me, srvMe);
+    // Les tirs du niveau 8 sont montrés à l'instant que vit le joueur local : celui où le serveur recevra ses dernières touches
+    avance += (Math.min(0.25, etat.enAttente.length * DT) - avance) * Math.min(1, dt * 3);
+    E.tirs = tirs.avancer(etat.horloge + avance, dt); E.perdus = tirs.perdus.splice(0);
     rendu.image(now / 1000, dt, E, etat.moi, etat.ordre);
     sons?.image(dt, E, etat.moi);
     majHud(E, etat.dernier);
