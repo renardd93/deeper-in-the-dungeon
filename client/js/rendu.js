@@ -1199,7 +1199,7 @@ export function creerRendu(scene3d) {
       }
       // Pluie de tirs : il faut en voir venir le plus possible. Vue large, entre le joueur et le boss, et encore plus large pendant la supernova
       if (areneId === 'observatoire') {
-        large = E.b && E.b.nv !== undefined ? 3.1 : 2.4; visee = Math.min(pz * 0.75, 8);
+        large = E.b && E.b.nv !== undefined ? 3.6 : 2.9; visee = Math.min(pz * 0.75, 8);
         if (E.b && !(E.b.d > 0)) { const zb = tz(E.b.y); visee = Math.max(pz - 9, Math.min(pz + 5, pz * 0.5 + (zb - 4.6) * 0.5)); vers = Math.max(-3, Math.min(3, (tx(E.b.x) - px) * 0.2)); }
       }
       recul += (large - recul) * Math.min(1, dt * 1.5);

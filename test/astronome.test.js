@@ -207,7 +207,7 @@ test('les comètes tournent hors de la salle, tirent des violets, et se tuent', 
   j.inv = 1e9; jusqua(P, () => evs(P, 'cometetir').length, {}, 600); assert.ok(Math.abs(hyp(m.x - C.x, m.y - C.y) - AR.ovale.a - COMETE.orbite) < 5); assert.ok(tirs(P).some(s => s.k === TIR.violet));
   const a = Math.atan2(m.y - C.y, m.x - C.x); agir(P, 60); assert.ok(Math.abs(Math.atan2(m.y - C.y, m.x - C.x) - a) > 0.1);
   // Une flèche la touche par-dessus le vide
-  const A = combat({ perso: 'archer' }); A.P.mobs = [m]; m.orb = null; m.fige = 0; Object.assign(m, { x: C.x, y: C.y + AR.ovale.a + COMETE.orbite, hp: 1, cd: 99 }); Object.assign(A.j, { x: C.x, y: C.y + 200 }); A.b.x = C.x;
+  const A = combat({ perso: 'archer' }); A.P.mobs = [m]; m.orb = null; m.fige = 0; Object.assign(m, { x: C.x, y: C.y + AR.ovale.a + COMETE.orbite, hp: 1, cd: 99 }); Object.assign(A.j, { x: C.x, y: C.y + AR.ovale.a - 130 }); A.b.x = C.x;
   for (let i = 0; i < 60 && A.P.mobs.length; i++) agir(A.P, 1, { fire: true, aim: Math.atan2(m.y - A.j.y, m.x - A.j.x) }); assert.equal(A.P.mobs.length, 0);
 });
 

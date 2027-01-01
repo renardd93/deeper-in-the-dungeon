@@ -19,7 +19,7 @@ export function creerObservatoire() {
   const pierre = new Corps(81, 0.06), laiton = new Corps(82, 0.08), roc = new Corps(83, 0.12);
 
   // ---------- la plateforme ----------
-  const anneaux = [0.0001, 1.6, 3.6, 5.9, 7.5, 9.2, 10.9, 12.5, 14.2, R - 0.5, R + 0.35], parts = [8, 16, 24, 32, 32, 48, 48, 64, 64, 64];
+  const anneaux = [0.0001, 1.6, 3.6, 5.9, 7.5, 9.2, 10.9, 12.5, 14.2, 16, 17.6, R - 0.5, R + 0.35], parts = [8, 16, 24, 32, 32, 48, 48, 64, 64, 72, 72, 72];
   for (let i = 0; i < anneaux.length - 1; i++) for (let k = 0; k < parts[i]; k++) {
     const a0 = (k + (i % 2) * 0.5) / parts[i] * TOUR, a1 = a0 + TOUR / parts[i], j = i ? 0.035 / anneaux[i + 1] * 1.4 : 0, r0 = anneaux[i] + (i ? 0.03 : 0), r1 = anneaux[i + 1] - 0.03, y = -0.02 - al() * 0.025, v = al();
     pierre.nappe([[au(a0 + j, r0, y), au((a0 + a1) / 2, r0, y), au(a1 - j, r0, y)], [au(a0 + j, r1, y), au((a0 + a1) / 2, r1, y), au(a1 - j, r1, y)]], i === anneaux.length - 2 ? C.bord : v < 0.3 ? C.dalle2 : v < 0.55 ? C.dalle3 : C.dalle);
@@ -30,7 +30,7 @@ export function creerObservatoire() {
   roc.nappe([-1.3, -3, -6, -10, -14].map((y, i) => Array.from({ length: 41 }, (_, k) => { const a = (k % 40) / 40 * TOUR, b = 1 + 0.12 * Math.sin(k * 2.7 + i * 1.9) + 0.08 * Math.sin(k * 5.1); return au(a, (R - 0.3) * [1, 0.86, 0.6, 0.32, 0.04][i] * (i ? b : 1), y); })), (x, y) => (y < -6 ? C.roc2 : C.roc));
   // Constellations gravées, à peine visibles
   const traits = new Corps(84, 0);
-  for (const [a, r, n] of [[0.5, 7.5, 5], [2.2, 10.8, 6], [3.6, 7.4, 5], [5.1, 11, 6], [1.3, 13.6, 4], [4.3, 14, 4]]) {
+  for (const [a, r, n] of [[0.5, 7.5, 5], [2.2, 10.8, 6], [3.6, 7.4, 5], [5.1, 11, 6], [1.3, 13.6, 4], [4.3, 14, 4], [0.2, 16.6, 5], [2.75, 16.4, 4], [5.5, 16.8, 5]]) {
     const p = Array.from({ length: n }, (_, i) => au(a + (i - n / 2) * 0.16 + al.entre(-0.03, 0.03), r + al.entre(-1, 1), 0.005));
     p.forEach((q, i) => { traits.boule(q, i % 3 ? 0.09 : 0.14, [1, 0.1, 1], 0x6a7ac0, { detail: 1 }); if (i) traits.tige(p[i - 1], q, 0.018, 0.018, 0x3c4a86, { cotes: 3 }); });
   }

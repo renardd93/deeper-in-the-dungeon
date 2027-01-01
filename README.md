@@ -281,7 +281,7 @@ Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `
 
 ### Niveau 8 : l'observatoire englouti
 
-Un niveau de projectiles, des centaines à la fois. La salle est une plateforme ronde dans le vide ; trois rails cerclent le sol, et des planètes y tournent.
+Un niveau de projectiles, des centaines à la fois. La salle est une plateforme ronde dans le vide ; trois rails cerclent le sol, et des planètes y tournent. Sa taille est dans `shared/arene.js` (`Z`, 390 de rayon).
 
 - **Le cœur** : seul un petit point au milieu du personnage craint les tirs. Il s'affiche, en blanc, quand un tir approche ; on ne voit pas celui des alliés. Une petite ligne le rappelle au début du combat. Frôler un projectile ne coûte rien.
 - **Les tirs violets** : une parade parfaite les renvoie au boss. Ils traversent sa protection et abrègent sa supernova. Les autres couleurs s'évitent, ou se passent en roulant.

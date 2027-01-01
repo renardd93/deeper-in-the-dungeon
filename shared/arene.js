@@ -20,8 +20,8 @@ const N = { x0: A.x0, y0: -44, x1: A.x1, y1: 600 };
 const C = { x0: A.x0, y0: 0, x1: A.x1, y1: 560 };
 // Le niveau 4 est ovale : « ovale » (centre et demi-axes) remplace alors les murs droits, qui n'en sont plus que le cadre.
 const O = { x: 480, y: 280, a: 432, b: 330 };
-// Niveau 8 : la plateforme de l'observatoire, toute ronde
-const Z = { x: 480, y: 280, a: 330, b: 330 };
+// Niveau 8 : la plateforme de l'observatoire, toute ronde. Entre le dernier rail des planètes et le bord, il faut de la place pour esquiver
+const Z = { x: 480, y: 280, a: 390, b: 390 };
 const surOvale = (deg, marge) => { const t = deg * Math.PI / 180; return { x: Math.round(O.x + Math.cos(t) * (O.a - marge)), y: Math.round(O.y + Math.sin(t) * (O.b - marge)), t }; };
 // Niveau 5 : les rayonnages de la bibliothèque glissent d'un plan au suivant pendant le combat. Un rayonnage = [x, y, direction en
 // degrés] ; pour les collisions, c'est une rangée de ronds serrés, sur laquelle on glisse comme sur un mur.
@@ -109,7 +109,7 @@ export const ARENES = {
   // rails : rayons des cercles de laiton où roulent les planètes du boss
   observatoire: {
     id: 'observatoire', murs: { x0: Z.x - Z.a, y0: Z.y - Z.b, x1: Z.x + Z.a, y1: Z.y + Z.b }, ovale: Z, centre: { x: Z.x, y: Z.y }, ciel: 42, rails: [118, 184, 250], piliers: [],
-    departs: [{ x: 455, y: 500 }, { x: 505, y: 500 }, { x: 405, y: 485 }, { x: 555, y: 485 }],
+    departs: [{ x: 455, y: 540 }, { x: 505, y: 540 }, { x: 405, y: 525 }, { x: 555, y: 525 }],
     portes: [-90, -30, 30, 90, 150, 210].map(deg => { const t = deg * Math.PI / 180; return { x: Math.round(Z.x + Math.cos(t) * (Z.a + 190)), y: Math.round(Z.y + Math.sin(t) * (Z.b + 190)) }; }),      // d'où arrivent les comètes
   },
   puits: {
