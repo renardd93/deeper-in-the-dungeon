@@ -20,6 +20,8 @@ const N = { x0: A.x0, y0: -44, x1: A.x1, y1: 600 };
 const C = { x0: A.x0, y0: 0, x1: A.x1, y1: 560 };
 // Le niveau 4 est ovale : « ovale » (centre et demi-axes) remplace alors les murs droits, qui n'en sont plus que le cadre.
 const O = { x: 480, y: 280, a: 432, b: 330 };
+// Niveau 8 : la plateforme de l'observatoire, toute ronde
+const Z = { x: 480, y: 280, a: 330, b: 330 };
 const surOvale = (deg, marge) => { const t = deg * Math.PI / 180; return { x: Math.round(O.x + Math.cos(t) * (O.a - marge)), y: Math.round(O.y + Math.sin(t) * (O.b - marge)), t }; };
 // Niveau 5 : les rayonnages de la bibliothèque glissent d'un plan au suivant pendant le combat. Un rayonnage = [x, y, direction en
 // degrés] ; pour les collisions, c'est une rangée de ronds serrés, sur laquelle on glisse comme sur un mur.
@@ -103,6 +105,13 @@ export const ARENES = {
     trappes: [{ x: 265, y: 125, l: 34 }, { x: 695, y: 435, l: 34 }],
     rigoles: [[480, E.y0], [695, 125], [E.x1, 280], [480, E.y1], [265, 435], [E.x0, 280]].map(([x, y]) => ({ x, y, a: Math.atan2(280 - y, 480 - x), l: Math.hypot(480 - x, 280 - y) - 105 })),
   },
+  // Une plateforme ronde qui flotte dans le vide étoilé. ciel : ce qui dépasse du bord sans se perdre (les comètes y tournent, les tirs s'y éteignent) ;
+  // rails : rayons des cercles de laiton où roulent les planètes du boss
+  observatoire: {
+    id: 'observatoire', murs: { x0: Z.x - Z.a, y0: Z.y - Z.b, x1: Z.x + Z.a, y1: Z.y + Z.b }, ovale: Z, centre: { x: Z.x, y: Z.y }, ciel: 42, rails: [118, 184, 250], piliers: [],
+    departs: [{ x: 455, y: 500 }, { x: 505, y: 500 }, { x: 405, y: 485 }, { x: 555, y: 485 }],
+    portes: [-90, -30, 30, 90, 150, 210].map(deg => { const t = deg * Math.PI / 180; return { x: Math.round(Z.x + Math.cos(t) * (Z.a + 190)), y: Math.round(Z.y + Math.sin(t) * (Z.b + 190)) }; }),      // d'où arrivent les comètes
+  },
   puits: {
     id: 'puits', centre: { x: S7.x, y: S7.y }, salle: S7, couloir: K, etapes: ETAPES, etape: 0, ...ETAPES[0],
     departs: [{ x: 460, y: 1505 }, { x: 500, y: 1505 }, { x: 430, y: 1525 }, { x: 530, y: 1525 }],
@@ -117,6 +126,8 @@ export const ARENES = {
 };
 ARENES.nid.piliers = [...ARENES.nid.colonnes, ...ARENES.nid.amas];
 const entamees = new Map();
+// Niveau 8 : les tirs de l'observatoire. Rayon de chaque couleur, et petit cœur du joueur, seul à être touché par eux (server/astres.js, client/js/astres.js)
+export const TIRS = { rayon: [6, 6, 5, 6.5, 6, 7], coeur: 5 };
 /**
  * L'arène de cet identifiant. brisees : colonnes renversées pendant la partie, un bit chacune (-1 : toutes) ; elles ne gênent plus
  * personne. Dans la bibliothèque, c'est le numéro du plan des rayonnages ; dans le puits, celui de l'étape (deux premiers bits), puis les colonnes renversées.

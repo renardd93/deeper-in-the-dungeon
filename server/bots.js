@@ -13,7 +13,7 @@
 //
 // Pour un nouveau danger : l'ajouter dans dangers(). Pour un nouveau pouvoir : une entrée dans POUVOIRS (sinon les bots ne s'en servent pas).
 
-import { cl, hyp, borner, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, longer, RAYONNAGE } from '../shared/arene.js';
+import { cl, hyp, borner, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, longer, RAYONNAGE, TIRS } from '../shared/arene.js';
 import { touchable, pointProche } from './pieuvre.js';
 import { passeBouclier, gardeDevant } from './gladiateurs.js';
 import { pointCorde } from './centaure.js';
@@ -22,6 +22,8 @@ import { futurs, reste } from './archiviste.js';
 import { flanc } from './jumeaux.js';
 import { eclaire, aPortee, solSur, sousPied } from './puits.js';
 import { secteurRevers } from './rampant.js';
+import { TIR } from './astres.js';
+import { traitFigure, aLombre } from './mangeur.js';
 
 const TOUR = Math.PI * 2;
 const JOUEUR = 12;      // rayon d'un joueur
@@ -31,6 +33,7 @@ const DIRECTIONS = Array.from({ length: 16 }, (_, i) => [Math.cos(i * TOUR / 16)
 const ecart = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 const vers = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const dist = (a, b) => hyp(a.x - b.x, a.y - b.y);
+const ecartDroite = (x, y, a, demi) => (px, py) => { const C = Math.cos(a), S = Math.sin(a), dx = px - x, dy = py - y; return dx * C + dy * S < -demi ? -99 : demi + JOUEUR - Math.abs(dx * S - dy * C); };
 const attaqueDe = (P, j) => P.d.personnages[j.profil.perso || 'archer'].attaque;
 const auCorps = (P, j) => attaqueDe(P, j).type === 'melee';
 
@@ -195,7 +198,44 @@ function dangers(P) {
     // L'onde : on la fuit de loin, ou on roule quand elle passe
     if (b.st === 'dresse' || b.onde) { const o = b.onde || { x: b.x, y: b.y, r: b.r }, t = b.onde ? 0 : b.tm; l.push({ cle: 'b onde', poids: g.paumes.degats * b.mult + 14, attendu: true, fond: cercle(o.x, o.y, g.paumes.rayon), quand: (x, y) => { const d = hyp(x - o.x, y - o.y) - o.r; return d < -20 ? 1e9 : t + Math.max(0, d) / g.paumes.vitesse; } }); }
   }
+  else if (b.k === 'mangeur') astres(P, b, g, zone, tir);
   return l;
+}
+// Niveau 8 : les planètes et les rochers que l'on heurte, et tout ce que le Mangeur d'astres annonce. Ses tirs sont ajoutés pour chaque bot (gerbes)
+function astres(P, b, g, zone, tir) {
+  const m = b.mult;
+  for (const q of b.planetes) {
+    if (q.st === 'lance') tir('astre' + q.id, q, q.r, g.lancer.degats * m, HORIZON);
+    else if (q.st !== 'vole') { const C = P.arene.centre, w = q.st === 'tourne' && b.st !== 'aligne' && b.st !== 'rayon' ? q.w * b.presse : 0, a = Math.atan2(q.y - C.y, q.x - C.x); zone('astre' + q.id, 0, HORIZON, g.planetes.contact * m, (x, y, t) => q.r + JOUEUR - hyp(x - (w ? C.x + Math.cos(a + w * t) * q.R : q.x), y - (w ? C.y + Math.sin(a + w * t) * q.R : q.y)), { su: true }); }
+  }
+  if (b.st === 'vise' && b.jet && b.ja !== undefined) zone('b lancer', b.tm, b.tm + 0.7, g.lancer.degats * m, ecartDroite(b.jet.x, b.jet.y, b.ja, b.jet.r));
+  for (const q of b.chutes) zone('e' + q.id, q.t, q.t, g.pluie.degats * m + 6, cercle(q.x, q.y, g.pluie.rayon + 8));
+  const F = b.figure;
+  if (F && F.st !== 'tombe') for (const [i, q] of F.l.entries()) { const t = traitFigure(F, q), f = couloir(t.x, t.y, t.a, t.l, g.figure.largeur / 2); zone('trait' + i, F.st === 'trace' ? F.t : 0, F.st === 'trace' ? F.t + g.figure.brule : F.t, g.figure.degats * m, f, { attendu: true }); }
+  if (b.ceinture) for (const o of b.ceinture.l) { const c = g.ceinture.anneaux[o.n], w = (o.n % 2 ? -1 : 1) * c.vitesse, a = o.a + b.ceinture.a[o.n], C = P.arene.centre; zone('roc' + o.i, b.ceinture.t, HORIZON, g.ceinture.degats * m, (x, y, t) => o.r + JOUEUR - hyp(x - C.x - Math.cos(a + w * t) * c.rayon, y - C.y - Math.sin(a + w * t) * c.rayon), { su: true }); }
+  if (b.st === 'mord') zone('b mord', b.tm, b.tm, g.gueule.degats * m, cercle(b.x, b.y, g.gueule.rayon), { attendu: true });
+  else if (b.st === 'gueule' && b.tm < 0.9) zone('b mord', b.tm + g.gueule.mord, b.tm + g.gueule.mord, g.gueule.degats * m, cercle(b.x, b.y, g.gueule.rayon), { attendu: true });
+  else if (b.nova) zone('b feu', 0, HORIZON, g.nova.brule * m, cercle(b.x, b.y, g.nova.rayon + 14), { su: true });
+  if (b.rayon) {
+    const c = g.aligne, r = b.rayon, v = r.sens * r.tour / c.duree, t0 = b.st === 'aligne' ? b.tm : 0;
+    zone('b rayon', t0, HORIZON, 30, (x, y, t) => (hyp(x - b.x, y - b.y) < b.r || ecart(Math.atan2(y - b.y, x - b.x), r.a + v * Math.max(0, t - t0)) < c.angle / 2 + 0.1 && !aLombre(b, x, y) ? 20 : -20), { su: true });
+  }
+}
+/** Les tirs de l'observatoire assez proches de ce bot pour le menacer. Il n'en voit pas un sur douze */
+function gerbes(P, j) {
+  const A = P.astres, l = []; if (!A) return l;
+  const D = P.d.episodes.monstres.mangeur.tirs.degats, portee = 190;
+  for (const s of A.l) {
+    if (s.k === TIR.rendu || s.id % 12 === j.ia.sort) continue;
+    const dx = j.x - s.x, dy = j.y - s.y, d = hyp(dx, dy);
+    if (d > portee || d > 60 && dx * s.vx + dy * s.vy < 0) continue;
+    l.push({ cle: 'a', tir: s, r: s.r + TIRS.coeur, poids: D[s.k] * 1.4, t1: HORIZON });
+  }
+  return l;
+}
+/** L'ombre de planète la plus proche, quand le rayon de l'alignement arrive */
+function ombreProche(P, j, b) {
+  return b.planetes.filter(q => q.st === 'tourne' || q.st === 'felee').map(q => { const a = vers(b, q), d = dist(b, q) + q.r + JOUEUR + 6; return borner(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, P.arene, JOUEUR); }).sort((p, q) => dist(p, j) - dist(q, j))[0];
 }
 // Niveau 7 : les pieux blessent, le gouffre et les dalles effondrées tuent ; une dalle qui tremble va céder ; la cage à feu s'abat
 function vides(P, zone) {
@@ -231,7 +271,7 @@ function percus(P, j, ia, l) {
     return P.temps >= ia.vus.get(d.cle);
   });
   for (const c of ia.vus.keys()) if (!cles.has(c)) ia.vus.delete(c);
-  return vus;
+  return vus.concat(gerbes(P, j));
 }
 
 // ---------- déplacement ----------
@@ -411,7 +451,7 @@ function choisirCible(P, j, ia) {
     if (o) ajouter('u' + a.id, o, bonus, { urgent: true });
   }
   // Jumeaux : la chaîne du billot, le fil de leur couture
-  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle === 'cage') { if (ia.chaine) ajouter(o.cle, o, -600, { urgent: true, lien: true }); } else if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
+  for (const o of P.liens(j.x, j.y, j.id)) if (o.cle === 'cage') { if (ia.chaine) ajouter(o.cle, o, -600, { urgent: true, lien: true }); } else if (o.q === 'astre') { if (!(P.boss.nu > 0 || P.boss.bouche) || o.felee) ajouter(o.cle, o, o.felee ? -160 : corps ? -30 : -50, { lien: true, astre: true }); } else if (o.q === 'roc') { if (dist(j, o) < 90 && P.boss && dist(j, o) + dist(o, P.boss) < dist(j, P.boss) + 30) ajouter(o.cle, o, -20, { lien: true, astre: true }); } else if (o.cle !== 'corde') ajouter(o.cle, o, o.cle === 'fil' ? -260 : o.cle === 'chaine' + j.id ? -900 : -350, { urgent: true, lien: true });
   // Illusions de l'Archiviste : le temps de repérer l'ombre du vrai, il s'en prend au plus proche. Ensuite, au corps à corps, il préfère
   // le vrai à une illusion qui lui éclaterait dessus ; de loin, il efface celles qui sont à sa portée, l'encre ne l'atteint pas
   const mirage = P.boss?.mirages && P.mobs.some(m => m.illusion);
@@ -516,7 +556,7 @@ function consommable(P, j) {
 // ---------- décision ----------
 // Distances de combat au corps à corps. Contre un boss, il reste au bord de sa portée, et recule encore quand il n'a plus de quoi
 // esquiver, sauf si le boss récupère
-const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise', 'fauche', 'plante', 'coince', 'hisse', 'tient', 'coud', 'cousu', 'recoud', 'vide', 'avale']);
+const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuise', 'fauche', 'plante', 'coince', 'hisse', 'tient', 'coud', 'cousu', 'recoud', 'vide', 'avale', 'affame', 'gueule', 'effondre']);
 function auContact(P, j, c) {
   const s = j.st, bout = c.r + s.portee;
   if (!c.boss) return [c.r + 14, c.r + s.portee * 0.72];
@@ -524,7 +564,7 @@ function auContact(P, j, c) {
   return pret ? [Math.min(c.r + 27, bout - 26), bout - 14] : [bout + 14, bout + 50];
 }
 
-const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0, mirage: 0, repere: 0, hisse: null, sursaut: 0 });      // mirage, repere : quand il aura trouvé le vrai Archiviste parmi ses illusions ; hisse, sursaut : harpon qui le tient, et quand il s'en arrachera
+const nouvelleIa = P => ({ vus: new Map(), cible: null, sens: P.alea() < 0.5 ? 1 : -1, dx: 0, dy: 0, erreur: 0, erreurT: 0, souffle: false, gene: false, pw: 1, blesse: null, seq: 0, mirage: 0, repere: 0, hisse: null, sursaut: 0, sort: Math.floor(P.alea() * 12) });      // mirage, repere : quand il aura trouvé le vrai Archiviste parmi ses illusions ; hisse, sursaut : harpon qui le tient, et quand il s'en arrachera
 
 // ---------- torche du puits ----------
 /** Qui s'occupe de la torche, et pour quoi faire : 'porter' (couloir), 'rallumer', 'sauver' ou 'suivre' (un allié traîné dans le noir). Les joueurs passent d'abord */
@@ -632,9 +672,11 @@ function jouer(P, j, l, dt) {
   if (ia.blesse && ia.blesse.etat === 'aterre') but = { x: ia.blesse.x, y: ia.blesse.y, min: 0, max: 38, poids: 0.35, cible: c };
   else if (ia.torche) { mene = menerTorche(P, j); but = { x: mene.x, y: mene.y, min: 0, max: mene.max, poids: 0.4, cible: null }; }
   else if (c) {
-    const allonge = corps ? auContact(P, j, c) : c.lien && c.cle !== 'fil' ? [50, 130] : j.profil.perso === 'mage' ? [150, 260] : [190, 340];
+    const allonge = corps ? auContact(P, j, c) : c.lien && !c.astre && c.cle !== 'fil' ? [50, 130] : j.profil.perso === 'mage' ? [150, 260] : [190, 340];
     but = { x: c.x, y: c.y, min: allonge[0], max: allonge[1], poids: c.urgent ? 0.3 : 0.16, cible: c };
     if (c.boss && c.o.frere !== undefined && !c.o.grand && P.boss.scene?.ph !== 'toupie') Object.assign(but, devantFlanc(P, j, c.o, (allonge[0] + allonge[1]) / 2), { min: 0, max: corps ? 12 : 50 });
+    if (P.boss?.rayon) { const q = ombreProche(P, j, P.boss); if (q) Object.assign(but, { ...q, min: 0, max: 5, poids: 0.6 }); }
+    else if (P.boss?.nova) Object.assign(but, { x: P.boss.x, y: P.boss.y, min: 170, max: 290, poids: 0.1 });
     const m = corps && typeof c.cle === 'number' && P.mobs.find(m => m.id === c.cle);
     if (m && passeBouclier(P, m, j.x, j.y) < 1) Object.assign(but, { x: m.x - Math.cos(m.face) * 36, y: m.y - Math.sin(m.face) * 36, min: 0, max: 14 });      // dans le dos du bouclier
   } else {
