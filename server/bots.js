@@ -221,15 +221,15 @@ function astres(P, b, g, zone, tir) {
     zone('b rayon', t0, HORIZON, 30, (x, y, t) => (hyp(x - b.x, y - b.y) < b.r || ecart(Math.atan2(y - b.y, x - b.x), r.a + v * Math.max(0, t - t0)) < c.angle / 2 + 0.1 && !aLombre(b, x, y) ? 20 : -20), { su: true });
   }
 }
-/** Les tirs de l'observatoire assez proches de ce bot pour le menacer. Il n'en voit pas un sur douze */
+/** Les tirs de l'observatoire assez proches de ce bot pour le menacer. Il n'en voit pas un sur seize */
 function gerbes(P, j) {
   const A = P.astres, l = []; if (!A) return l;
-  const D = P.d.episodes.monstres.mangeur.tirs.degats, portee = 190;
+  const D = P.d.episodes.monstres.mangeur.tirs.degats, portee = 190, peur = auCorps(P, j) ? 110 / Math.max(80, j.st.pvMax) : 190 / j.st.pvMax;      // au corps à corps, il faut accepter d'en prendre
   for (const s of A.l) {
-    if (s.k === TIR.rendu || s.id % 12 === j.ia.sort) continue;
+    if (s.k === TIR.rendu || s.id % 16 === j.ia.sort) continue;
     const dx = j.x - s.x, dy = j.y - s.y, d = hyp(dx, dy);
     if (d > portee || d > 60 && dx * s.vx + dy * s.vy < 0) continue;
-    l.push({ cle: 'a', tir: s, r: s.r + TIRS.coeur, poids: D[s.k] * 1.4, t1: HORIZON });
+    l.push({ cle: 'a', tir: s, r: s.r + TIRS.coeur, poids: D[s.k] * peur, t1: HORIZON });
   }
   return l;
 }
@@ -560,7 +560,7 @@ const OUVERT = new Set(['rec', 'sonne', 'trot', 'cri', 'rate', 'dechire', 'epuis
 function auContact(P, j, c) {
   const s = j.st, bout = c.r + s.portee;
   if (!c.boss) return [c.r + 14, c.r + s.portee * 0.72];
-  const pret = OUVERT.has(c.o.st) || j.rollCd < 0.25 && j.res >= s.rouladeCout;
+  const pret = OUVERT.has(c.o.st) || c.o.nu > 0 || j.rollCd < 0.25 && j.res >= s.rouladeCout;
   return pret ? [Math.min(c.r + 27, bout - 26), bout - 14] : [bout + 14, bout + 50];
 }
 

@@ -574,7 +574,7 @@ test('mage : la téléportation franchit les piliers et arrive toujours sur un s
         if (ar.piliers.some(q => Math.hypot((x + p.x) / 2 - q.x, (y + p.y) / 2 - q.y) < q.r)) traverses++;
       }
     }
-    assert.ok(n > 5000 && traverses > 20, ar.id + ' ' + n + ' ' + traverses);
+    assert.ok(n > 5000 && (traverses > 20 || !ar.piliers.length), ar.id + ' ' + n + ' ' + traverses);
   }
 });
 

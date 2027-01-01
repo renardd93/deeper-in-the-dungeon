@@ -53,18 +53,16 @@ test('un bot rattrape le nombre de récompenses de l\'hôte, avec des pouvoirs d
 });
 
 // ---------- combat ----------
-test('quatre bots gagnent des parties entières à chaque niveau, sans rester bloqués', () => {
-  for (const { numero } of d.episodes.episodes) {
-    let gagnes = 0;
-    for (let s = 1; s <= 3; s++) {
-      const P = new Partie(d, { episode: numero, alea: hasard(s * 101) });
-      PERSOS.forEach((p, i) => rattraper(P, P.ajouterJoueur('b' + i, 'Bot', profil(p), true), numero - 1));
-      assert.ok(jusqua(P, () => P.phase === 'victoire' || P.phase === 'echec', 420), `épisode ${numero} : partie sans fin`);
-      if (P.phase === 'victoire') gagnes++;
-      P.ev.length = 0;
-    }
-    assert.ok(gagnes >= 1, `épisode ${numero} : ${gagnes}/3`);
+for (const { numero } of d.episodes.episodes) test(`quatre bots gagnent des parties entières au niveau ${numero}, sans rester bloqués`, () => {
+  let gagnes = 0;
+  for (let s = 1; s <= 3; s++) {
+    const P = new Partie(d, { episode: numero, alea: hasard(s * 101) });
+    PERSOS.forEach((p, i) => rattraper(P, P.ajouterJoueur('b' + i, 'Bot', profil(p), true), numero - 1));
+    assert.ok(jusqua(P, () => P.phase === 'victoire' || P.phase === 'echec', 420), `partie ${s} sans fin`);
+    if (P.phase === 'victoire') gagnes++;
+    P.ev.length = 0;
   }
+  assert.ok(gagnes >= 1, `${gagnes}/3`);
 });
 
 test('chaque personnage bat seul quelques squelettes et esquive leurs coups', () => {

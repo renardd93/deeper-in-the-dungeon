@@ -107,6 +107,7 @@ function briser(P, b, g, q) {
   P.ev.push({ k: 'astrebrise', x: r1(q.x), y: r1(q.y), m: q.k });
   if (b.nova || b.novaFaite) return;
   eventail(P, q.x, q.y, P.alea() * TOUR, c.eclats, 90, { braise: 0, givre: 1, or: 2, lune: 3 }[q.k]);
+  if (P.astres.gel && !b.planetes.length) { rappeler(P, b, g.maree.retour, g.maree.mini); P.ev.push({ k: 'reflue', x: r1(b.x), y: r1(b.y) }); }      // la faim lui fait lâcher la marée qu'il retenait
   const reste = b.planetes.length; b.nu = Math.max(b.nu, reste ? c.decouvert : c.faim);
   P.ev.push({ k: 'decouvert', x: r1(b.x), y: r1(b.y), n: reste });
   if (!reste && !LIBRE.has(b.st)) { b.mains = null; b.bouche = 0; b.rayon = null; b.jet = null; b.calme = false; etat(b, 'affame', c.faim); }
