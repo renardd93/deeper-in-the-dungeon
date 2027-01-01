@@ -131,7 +131,7 @@ export function creerRendu(scene3d) {
     echafaud: { creer: creerEchafaud, lueurs: LUEURS_ECHAFAUD, fond: 0x07070a, prechauffer: chaufferEchafaud, jour: { ciel: 0xa8b8d0, force: 0.6, ambiance: 0x45404c, douce: 0.6 } },
     puits: { creer: creerPuits, lueurs: LUEURS_PUITS, fond: 0x000000, prechauffer: chaufferPuits, jour: { ciel: 0x8a7a70, force: 0.12, ambiance: 0x50463e, douce: 0.42 }, brume: [60, 120] },
     observatoire: { creer: creerObservatoire, lueurs: LUEURS_OBSERVATOIRE, fond: 0x04050e, prechauffer: chaufferObservatoire, jour: { ciel: 0x9ab0ff, force: 0.7, ambiance: 0x4a4a78, douce: 0.62 }, brume: [60, 120] } };
-  let areneId = 'arene_ep1';
+  let areneId = 'arene_ep1', froid = null;      // froid : préchauffage en attente des lanternes des joueurs (voir image)
   const decors = {};
   function choisirArene(id) {
     if (id === areneId) return;
@@ -142,7 +142,7 @@ export function creerRendu(scene3d) {
     sc.background.setHex(D ? D.fond : 0x07060b); sc.fog.color.copy(sc.background); [sc.fog.near, sc.fog.far] = D?.brume || [30, 58];
     jour = D?.jour || NUIT; lune.color.setHex(jour.ciel); ambiante.color.setHex(jour.ambiance);
     eclairer();
-    if (neuf) prechauffer(D.prechauffer); else chauffe = 3;
+    if (neuf) froid = D.prechauffer; else chauffe = 3;
   }
   // Hauteur du sol sous un point du jeu : la crypte a des îlots, les autres arènes sont plates
   const hautSol = (x, y) => (areneId === 'crypte' ? solY(x, y) : 0);
@@ -153,7 +153,8 @@ export function creerRendu(scene3d) {
     remplir(g);
     g.traverse(q => { q.frustumCulled = false; });      // dessinés une fois pour de vrai, même hors champ
     r.compile(sc, cam); r.render(sc, cam); g.visible = false;
-    // La lanterne d'un joueur qui arrive change le nombre de lumières, et tout est à recompiler : ces modèles sont alors redessinés (voir chauffe)
+    // La lanterne d'un joueur qui arrive change le nombre de lumières, et tout est à recompiler : on attend donc ceux du début avant de préchauffer,
+    // et ces modèles sont redessinés quand un autre arrive (voir chauffe)
     chauds[areneId] = g; chauffe = 3;
   }
   function chaufferNid(g) {
@@ -1302,6 +1303,7 @@ export function creerRendu(scene3d) {
       if (j.po && Math.random() < dt * 14) part('poison', px + rnd(-0.4, 0.4), 1.2, pz + rnd(-0.4, 0.4), 0, rnd(0.8, 1.6), 0, 0.6, 0.6, 0.5);
     }
     for (const [id, a] of archers) if (!vus.has(id)) { sc.remove(a.gp); sc.remove(a.L); archers.delete(id); }
+    if (froid) { const f = froid; froid = null; prechauffer(f); }
 
     // Squelettes
     const vm = new Set();
@@ -1902,7 +1904,7 @@ export function creerRendu(scene3d) {
   }
 
   // Coût de la dernière image : appels de dessin, triangles, géométries/textures en mémoire GPU
-  const infos = () => ({ appels: r.info.render.calls, triangles: r.info.render.triangles, geometries: r.info.memory.geometries, textures: r.info.memory.textures });
+  const infos = () => ({ appels: r.info.render.calls, triangles: r.info.render.triangles, geometries: r.info.memory.geometries, textures: r.info.memory.textures, programmes: r.info.programs.length });
 
   // Animation locale immédiate du tir (le joueur local n'attend pas le serveur pour voir son geste)
   function tirLocal(id, melee) { const a = archers.get(id); if (melee) coupDeHache(a, melee.portee, melee.angle); else gesteTir(a); }

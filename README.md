@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), sept épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, l'arène du centaure, la bibliothèque maudite de l'Archiviste, la place d'exécution des jumeaux du bourreau, puis le puits sans lumière du Rampant.
+Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), huit épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, l'arène du centaure, la bibliothèque maudite de l'Archiviste, la place d'exécution des jumeaux du bourreau, le puits sans lumière du Rampant, puis l'observatoire englouti du Mangeur d'astres.
 
 ## Lancer en local
 
@@ -11,7 +11,7 @@ npm start            # http://localhost:3000
 ```
 
 Ouvre la page, choisis un nom et un personnage (modifiable dans le salon), **Créer un salon**, puis envoie le lien (ou le code à 5 caractères) à tes amis.
-En local, `http://localhost:3000/?episode=7` démarre directement à l'épisode 7 (ou 2, 3, 4, 5, 6 ; la partie n'est alors pas enregistrée).
+En local, `http://localhost:3000/?episode=8` démarre directement à l'épisode 8 (ou 2, 3, 4, 5, 6, 7 ; la partie n'est alors pas enregistrée).
 Pour tester seul à plusieurs, ouvre un 2e onglet (ou une fenêtre privée) sur le lien du salon.
 
 ## Commandes
@@ -279,6 +279,38 @@ L'épisode commence par un **couloir**, sans combat contre le boss, avec une le�
 
 Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `rampant.puits` pour la torche (`rayon`, `prend` et `pose` : durée des gestes, `devant` : distance où elle est posée), les braseros (`duree` : temps avant qu'ils s'éteignent), les trous (`degats`, `duree` : temps passé au fond), les dalles (`tient` : secondes avant qu'elles cèdent), la cage (`part` : part de ses PV qu'elle enlève au Rampant) et les mains ; `rampant.pend` pour sa chute dans le gouffre (`duree` : temps qu'il tient, `frappes` : solidité de ses mains, `part` : PV perdus, `recharge` : secondes avant qu'il puisse glisser à nouveau) ; `rampant.puits.tient` : secondes de souffle qu'une flamme supporte. Attaques du Rampant : `revers`, `souffle`, `couvre`, `traine`, `retombe`, `paumes`, `braises`, `envers` et `gobe` ; `attaques` (et `furie.attaques` en phase 2) dit combien de fois chacune revient. Lieux : `ARENES.puits`, `GOUFFRE`, `TROUS_SALLE` et `DALLE` dans `shared/arene.js`. Portée des lueurs à l'écran : `imagePuits` dans `client/js/rendu.js`. Pour ajouter une attaque, suivre l'en-tête de `server/rampant.js`.
 
+### Niveau 8 : l'observatoire englouti
+
+Un niveau de projectiles, des centaines à la fois. La salle est une plateforme ronde dans le vide ; trois rails cerclent le sol, et des planètes y tournent.
+
+- **Le cœur** : seul le petit point lumineux au milieu du personnage craint les tirs. Frôler un projectile ne coûte rien.
+- **Les tirs violets** : une parade parfaite les renvoie au boss. Ils traversent sa protection et abrègent sa supernova. Les autres couleurs s'évitent, ou se passent en roulant.
+- **Le bouclier du paladin** : sa charge efface tous les tirs qui se trouvent devant elle.
+- **Les comètes** tournent autour de la salle, hors du sol, et tirent des violets vers les joueurs. On les atteint de loin, ou au corps à corps depuis le bord.
+
+**Le Mangeur d'astres** : l'Astronome déchu, une étoile dans le ventre. Il recrache des planètes, et tant qu'il en reste une, il ne craint presque rien. En briser une le découvre quelques secondes, mais les autres accélèrent ; quand il n'en a plus, il a faim et reste découvert plus longtemps.
+
+| Planète | Ce qu'elle tire |
+| --- | --- |
+| La Braise | des éventails rapides vers le joueur le plus proche |
+| La Givrée | des anneaux lents, avec un trou à trouver |
+| L'Annelée | une spirale qui ne s'arrête jamais |
+| La Lune noire (phase 2) | rien : elle dévie les tirs qui passent près d'elle et les rend violets |
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Le lancer d'astre | il jette une planète, qui rebondit sur le bord en semant des tirs | s'écarter du trait ; à la fin elle est fêlée, c'est le moment de la briser |
+| La constellation | des étoiles se plantent au sol, puis les traits qui les relient s'embrasent | se tenir entre les traits |
+| La marée | tous les tirs s'arrêtent en plein vol, puis reviennent vers lui | se retourner : le danger arrive par derrière |
+| Les quatre mains | chaque main crache un jet de tirs qui suit un joueur, avec un temps de retard | courir toujours dans le même sens |
+| La pluie d'étoiles | des étoiles tombent sur les cercles et éclatent | sortir du cercle, puis se glisser entre les éclats |
+| La gueule | son ventre s'ouvre et aspire joueurs et tirs, puis il mord | frapper l'étoile, et s'éloigner avant la morsure |
+| La ceinture | deux anneaux de rochers tournent autour de lui | passer par les trous, ou casser un rocher |
+| L'alignement (phase 2) | un rayon balaie toute la salle | se cacher dans l'ombre bleue d'une planète |
+| La supernova | à bout de forces, il avale tout et devient un soleil | survivre ; il s'effondre ensuite, et il faut l'achever avant qu'il se rallume |
+
+Réglages dans `data/episodes.json` : `comete` et `mangeur` dans `monstres`. `mangeur.tirs` : dégâts de chaque couleur et `repit` (temps sans pouvoir être touché à nouveau) ; `renvoi` : valeur d'un violet renvoyé ; `planetes`, `braise`, `givre`, `or`, `lune` : planètes et leurs tirs ; puis une entrée par attaque. La taille des tirs et du cœur est dans `shared/arene.js` (`TIRS`), commune au serveur et au navigateur.
+
 ## Sons
 
 Tous les bruitages sont calculés par le code au chargement de la page : aucun fichier audio, aucune musique. Chaque boss a sa voix, ses préparations d'attaque, ses impacts, sa seconde phase et sa mort ; ses monstres, l'ambiance et l'écho de son arène vont avec.
@@ -289,6 +321,7 @@ Au niveau 4, les gestes des gladiateurs, les filets, le lasso (sauf quand il tou
 Au niveau 5, un pouvoir copié garde le son du joueur, en plus grave (`COPIES` dans `client/js/sons.js`).
 Au niveau 6, un coup sur la plaie ne sonne pas comme un coup sur le cuir, deux coups d'enclume annoncent chaque attaque commune, et un tambour bat les secondes qui restent pour achever le second frère.
 Au niveau 7, ses mains sur la pierre disent où est le Rampant quand on ne le voit pas, et un coup donné dans le noir sonne mat.
+Au niveau 8, les planètes tirent en silence : avec des centaines de projectiles, on n'entendrait plus le reste. Un coup sur le boss protégé ne fait qu'un tintement.
 
 - Les écouter un par un : `http://localhost:3000/?sons` (lien en bas de l'accueil).
 - Volumes : `data/sons.json` (`general`, `groupes`, `portee` en pixels, `echo` par arène, et `volumes` de chaque son : 1 normal, 0 coupé, 2 double). Recharger la page suffit.
@@ -313,6 +346,8 @@ server/pieges.js    pièges de l'épisode 6 : trappes et rigoles en feu
 server/jumeaux.js   boss de l'épisode 6 : deux corps, attaques de chacun et à deux, couture, exécution, survivant
 server/puits.js     épisode 7 : torche, braseros, lumière et noir, trous, gouffre, dalles fragiles, cage à feu, leçons du couloir
 server/rampant.js   boss de l'épisode 7 : ses neuf attaques
+server/astres.js    épisode 8 : vol des projectiles, renvoi, bouclier, comètes
+server/mangeur.js   boss de l'épisode 8 : planètes, attaques, supernova
 shared/arene.js     géométrie des arènes + déplacement du joueur (même code serveur et client)
 shared/stats.js     calcul des stats et pouvoirs à partir du JSON et des choix de level up
 data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de level up, volumes des sons
@@ -325,6 +360,8 @@ client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaur
 client/js/bibliotheque.js, archiviste.js, grimoire.js  salle et rayonnages, Archiviste et grimoires de l'épisode 5, construits et animés en code
 client/js/echafaud.js, pieges.js, jumeaux.js, condamne.js  place d'exécution, ses pièges, jumeaux et condamnés de l'épisode 6, construits et animés en code
 client/js/noir.js, puits.js, rampant.js, bete.js  obscurité de l'épisode 7, torche, braseros et couloir, Rampant et rejetons, construits et animés en code
+client/js/observatoire.js, astral.js, mangeur.js, astres.js  salle de l'épisode 8, outils communs, Mangeur d'astres, puis projectiles, planètes et comètes
+client/js/tirs.js   projectiles de l'épisode 8 vus du navigateur : chacun calcule les trajets entre deux nouvelles du serveur
 client/js/sons.js   moteur de sons : ce qui déclenche chaque bruitage, position, volume, écho
 client/js/bruitages.js, bruitages-boss.js, synthese.js  recettes des bruitages et outils de synthèse, calculés en tâche de fond par atelier-sons.js
 ```
@@ -344,6 +381,7 @@ node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés,
 node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiateurs, une capture par attaque du centaure
 node outils/essai-niveau5.mjs         # visite de l'épisode 5 : salle, grimoires, attaques de l'Archiviste, les seize pouvoirs copiés
 node outils/essai-niveau7.mjs         # visite de l'épisode 7 : couloir, lumière et noir, grande salle, une capture par attaque du Rampant
+node outils/essai-niveau8.mjs         # visite de l'épisode 8 : planètes, comètes, une capture par attaque du Mangeur d'astres (PARTIES=abcdef)
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2

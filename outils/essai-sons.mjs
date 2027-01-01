@@ -63,7 +63,8 @@ for (const n of [...(process.env.NIVEAUX || '12345678')].map(Number)) {
   };
   fond = 0.8; await jouer(DUREE);
   fond = 0; P.boss.hp = P.boss.max * 0.5; fond = 0.4; await jouer(DUREE);
-  fond = 0; P.boss.hp = 1; const fin = Date.now() + 15000; while (P.phase === 'boss' && Date.now() < fin) await jouer(500);
+  fond = 0; P.boss.hp = 1; const fin = Date.now() + 15000;
+  while (P.phase === 'boss' && Date.now() < fin) { if (P.boss.nova) P.boss.nova.t = Math.min(P.boss.nova.t, 4); else if (P.boss.novaFaite) P.boss.hp = 1; await jouer(500); }      // niveau 8 : sa supernova, écourtée
   await pause(5500); await p.mouse.up(); clearInterval(tenir); clearInterval(presse);
 
   const r = await p.evaluate(() => {
