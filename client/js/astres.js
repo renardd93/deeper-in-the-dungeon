@@ -1,6 +1,7 @@
 // Tout ce qui vole au niveau 8, sauf le boss : les tirs, ses planètes, la ceinture de rochers, les constellations, le rayon de l'alignement, et les comètes qui tournent autour de la salle.
 // Un tir se lit en un coup d'œil : cœur blanc, disque de couleur vive, bord sombre. Seuls les violets, qu'une parade parfaite renvoie, sont des losanges.
-// Les tirs et la zone de collision du joueur (le petit cœur) sont dessinés par-dessus tout le reste, à la même hauteur : si les deux dessins se touchent, le joueur est touché.
+// Les tirs et la zone de collision du joueur (son cœur) sont dessinés par-dessus tout le reste, à la même hauteur : si les deux dessins se touchent, le joueur est touché.
+// Le cœur ne doit jamais ressembler à un tir : un petit point blanc cerné de noir (le bord du noir est la limite exacte), sans lueur, montré au seul joueur concerné et seulement quand un tir approche.
 import { T3, Corps, astre, halo, graine, couleur, bruit, matieres, RIEN, TOUR } from './astral.js';
 import { W, H, ARENES, TIRS } from '/shared/arene.js';
 
@@ -9,9 +10,11 @@ const O = ARENES.observatoire.ovale, OX = tx(O.x), OZ = tz(O.y), R = O.a / U;
 // Même ordre que TIR dans server/astres.js : braise, givre, or, violet, étoile, rendu au boss
 const TEINTES = [0xff5418, 0x3fa4ff, 0xffc21e, 0x9a48ff, 0xff4a78, 0x5cffa0].map(h => new T3.Color(h)), BLANC = new T3.Color(0xffffff);
 export const MATIERE_TIR = ['feu', 'givre', 'gold', 'magic', 'red', 'heal'];      // éclats d'un tir qui disparaît (rendu.js)
+/** Un tir s tout près de q, ou qui file vers lui et l'atteint bientôt : c'est alors que le joueur voit son cœur */
+const menace = (s, q) => { const dx = q.x - s.px, dy = q.y - s.py, d = Math.hypot(dx, dy), v = Math.hypot(s.vx, s.vy); return s.k !== 5 && (d < 38 || d < 45 + v * 0.35 && dx * s.vx + dy * s.vy > 0.9 * d * v); };
 const NOMS = { braise: 'braise', givre: 'givre', or: 'annelee', lune: 'lune' };
 
-/** Disques tournés vers la caméra, tous dessinés en un seul appel. Forme : 0 rond, 1 losange, 2 cœur du joueur */
+/** Disques tournés vers la caméra, tous dessinés en un seul appel. Forme : 0 rond, 1 losange, 2 cœur du joueur, dont la teinte donne l'opacité (rouge) */
 function creerDisques() {
   const m = new T3.ShaderMaterial({
     transparent: true, depthTest: false, depthWrite: false, blending: T3.CustomBlending, blendSrc: T3.OneFactor, blendDst: T3.OneMinusSrcAlphaFactor,
@@ -23,7 +26,7 @@ function creerDisques() {
         float plein = 1.0 - smoothstep(0.94, 1.06, d), coeur = 1.0 - smoothstep(0.42, 0.6, d), bord = smoothstep(0.78, 0.92, d);
         float lueur = pow(max(0.0, 1.0 - rond / 2.5), 2.2) * 0.75;
         vec3 c = mix(mix(vC, vec3(1.0), coeur), vC * 0.28, bord);
-        if (vF > 1.5) { c = mix(vec3(1.0), vC, smoothstep(0.5, 0.64, d)); c = mix(c, vec3(0.02, 0.02, 0.06), bord); lueur *= 0.55; }
+        if (vF > 1.5) { plein *= vC.r; c = mix(vec3(1.0), vec3(0.02, 0.02, 0.06), smoothstep(0.52, 0.66, d)); lueur = 0.0; }
         gl_FragColor = vec4(c * plein + vC * lueur * (1.0 - plein), plein);
       }` });
   const o = new T3.InstancedMesh(new T3.PlaneGeometry(2, 2), m, MAX); o.setColorAt(0, BLANC); o.frustumCulled = false; o.renderOrder = 30; o.count = 0;
@@ -56,7 +59,7 @@ function creerRayon() {
 }
 
 export function creerAstres() {
-  const gp = new T3.Group(), disques = creerDisques(), rayon = creerRayon(); gp.add(disques.o, sol(rayon.o, 0.07)); rayon.o.visible = false;
+  const gp = new T3.Group(), disques = creerDisques(), rayon = creerRayon(), coeur = new T3.Color(0, 0, 0); gp.add(disques.o, sol(rayon.o, 0.07)); rayon.o.visible = false;
   // Repère de la pesanteur d'une lune noire : là où les tirs dévient
   const cercleG = new T3.RingGeometry(0.985, 1, 72), planetes = new Map();
   const jaugeG = new T3.RingGeometry(1.35, 1.52, 40), fondJ = lumineux(0x8090c0, 0.22);
@@ -85,12 +88,13 @@ export function creerAstres() {
     vider() { for (const p of [...planetes.values()]) oter(p); disques.o.count = 0; rochers.count = 0; rayon.o.visible = fils.visible = brasier.visible = couronne.visible = false; for (const o of [...pas, ...feux]) o.visible = false; },
     /** Hauteur et place d'une planète (pour la main qui la vise, les éclats) */
     planete: id => planetes.get(id),
-    /** tirs : sortie de Tirs.avancer. joueurs : [x, y, couleur, moi] pour dessiner leur cœur */
-    maj(t, dt, b, tirs, joueurs, part) {
-      // ---------- tirs et cœurs ----------
+    /** tirs : sortie de Tirs.avancer. moi : { x, y } du joueur de cette page s'il est debout, sinon rien */
+    maj(t, dt, b, tirs, moi, part) {
+      // ---------- tirs, et cœur du joueur à leur approche ----------
       disques.debut();
       for (const s of tirs) { const n = Math.min(1, s.age * 9), bat = s.k === 3 ? 1.12 + 0.1 * Math.sin(t * 9 + s.px * 0.05) : 1; disques.mettre(tx(s.px), HAUT, tz(s.py), s.r / U * bat * (1.5 - 0.5 * n) * (0.4 + 0.6 * n), s.k === 3 || s.k === 5 ? 1 : 0, TEINTES[s.k]); }
-      for (const [x, y, c, moi] of joueurs) disques.mettre(tx(x), HAUT, tz(y), TIRS.coeur / U * (moi ? 1.15 : 0.9), 2, c);
+      const pres = moi && tirs.some(s => menace(s, moi));
+      coeur.r += ((pres ? 1 : 0) - coeur.r) * (1 - Math.exp(-dt * (pres ? 16 : 5))); if (moi && coeur.r > 0.02) disques.mettre(tx(moi.x), HAUT, tz(moi.y), TIRS.coeur / U, 2, coeur);
       disques.fin();
       const vif = b && !(b.d > 0), lisse = k => 1 - Math.exp(-dt * k);
       // ---------- planètes ----------

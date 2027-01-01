@@ -1437,7 +1437,7 @@ export function creerRendu(scene3d) {
     if (rampant) rampant.gp.visible = false;
     if (estR) imageRampant(t, dt, E.b, E);
     if (mangeur) { mangeur.gp.visible = false; astres.gp.visible = areneId === 'observatoire'; }
-    if (areneId === 'observatoire') imageMangeur(t, dt, estD ? E.b : null, E, moi, ordre);
+    if (areneId === 'observatoire') imageMangeur(t, dt, estD ? E.b : null, E, moi);
     if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.pieges(dt, t, E.pg, (x, z, f) => { part('feu', x + rnd(-0.5, 0.5), rnd(0.3, 0.9), z + rnd(-0.5, 0.5), rnd(-0.4, 0.4), rnd(1.2, 3), rnd(-0.4, 0.4), rnd(0.4, 0.9), rnd(0.35, 0.8) * f, 0.6); });
     if (areneId === 'echafaud' && decors.echafaud) decors.echafaud.executer(estJ && E.b.st === 'execution' && E.b.sc === 'tire' ? Math.min(1, 1 - E.b.tm / (E.b.td || 1)) : null);
     nuage(E.nu || [], t);
@@ -1751,12 +1751,11 @@ export function creerRendu(scene3d) {
     if ((b.st === 'sonne' || b.st === 'vide' || b.st === 'etourdi') && Math.random() < dt * 40) { const q = t * 7 + (Math.random() * 3 | 0) * 2.094; part('gold', x + c * 2.4 + Math.cos(q) * 1.1, 3.2, z + s * 2.4 + Math.sin(q) * 1.1, 0, 0, 0, 0.35, 0.95, 0); }
     if (b.st === 'vide' && Math.random() < dt * 30) part('fumee', x + c * 2.8 + rnd(-0.3, 0.3), 1.6, z + s * 2.8 + rnd(-0.3, 0.3), c * 0.6, rnd(0.8, 2), s * 0.6, rnd(0.6, 1.2), rnd(0.8, 1.6), 0.3);
   }
-  // Niveau 8 : le Mangeur d'astres, tout ce qui vole, et le petit cœur de chaque joueur
-  const coeurs = new Map(), mainV = new T3.Vector3(); let mordait = false;
-  function imageMangeur(t, dt, b, E, moi, ordre) {
+  // Niveau 8 : le Mangeur d'astres et tout ce qui vole
+  const mainV = new T3.Vector3(); let mordait = false;
+  function imageMangeur(t, dt, b, E, moi) {
     if (!mangeur) { mangeur = creerMangeur(); astres = creerAstres(); sc.add(mangeur.gp, astres.gp); }
-    const joueurs = []; for (const j of E.j) { if (j.e !== 'ok') continue; let c = coeurs.get(j.id); if (!c) coeurs.set(j.id, c = new T3.Color()); c.setHex(j.id === moi ? 0xff3060 : COULEURS[Math.max(0, ordre.indexOf(j.id)) % COULEURS.length]); joueurs[j.id === moi ? 'push' : 'unshift']([j.x, j.y, c, j.id === moi]); }
-    astres.maj(t, dt, b, E.tirs || [], joueurs, part);
+    astres.maj(t, dt, b, E.tirs || [], E.j.find(j => j.id === moi && j.e === 'ok'), part);
     for (const s of E.perdus || []) { const X = tx(s.x), Z = tz(s.y); for (let i = 0; i < 2; i++) part(MATIERE_TIR[s.k], X, 0.6, Z, rnd(-1.5, 1.5), rnd(0.5, 2), rnd(-1.5, 1.5), 0.25, 0.7, -3); }
     if (!b) return;
     const x = tx(b.x), z = tz(b.y), mort = b.d > 0, nova = b.nv !== undefined; mangeur.gp.visible = true; mangeur.maj(dt * (mort ? 1 : b.ra || 1), b, x, z, t);
