@@ -283,7 +283,7 @@ Réglages dans `data/episodes.json` : `rejeton` et `rampant` dans `monstres` ; `
 
 Un niveau de projectiles, des centaines à la fois. La salle est une plateforme ronde dans le vide ; trois rails cerclent le sol, et des planètes y tournent.
 
-- **Le cœur** : seul un petit point au milieu du personnage craint les tirs. Il s'affiche, en blanc, quand un tir approche ; on ne voit pas celui des alliés. Frôler un projectile ne coûte rien.
+- **Le cœur** : seul un petit point au milieu du personnage craint les tirs. Il s'affiche, en blanc, quand un tir approche ; on ne voit pas celui des alliés. Une petite ligne le rappelle au début du combat. Frôler un projectile ne coûte rien.
 - **Les tirs violets** : une parade parfaite les renvoie au boss. Ils traversent sa protection et abrègent sa supernova. Les autres couleurs s'évitent, ou se passent en roulant.
 - **Le bouclier du paladin** : sa charge efface tous les tirs qui se trouvent devant elle.
 - **Les comètes** tournent autour de la salle, hors du sol, et tirent des violets vers les joueurs. On les atteint de loin, ou au corps à corps depuis le bord.

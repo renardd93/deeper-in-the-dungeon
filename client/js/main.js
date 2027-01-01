@@ -692,6 +692,8 @@ function majHud(E, s) {
   $('encre').style.opacity = encre;
   if (encre > 0) { const q = etat.pred || me, p = rendu.versEcran(q.x, q.y, 1.1); $('encre').style.setProperty('--x', p.x + 'px'); $('encre').style.setProperty('--y', p.y + 'px'); }
   $('aide-jeu').textContent = aide;
+  // Au début du niveau 8, en petit : où les tirs touchent vraiment (TIRS.coeur)
+  $('note-jeu').textContent = me && me.e === 'ok' && s.b?.k === 'mangeur' && !(s.b.d > 0) && s.pt < 30 ? 'Les tirs ne te touchent qu\'au point central de ton personnage.' : '';
   // Noms au-dessus des têtes
   const vus = new Set();
   for (const j of E.j) {
