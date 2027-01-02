@@ -1,4 +1,4 @@
-// L'Engloutisseuse, boss du niveau 3 : une pieuvre géante et ses tentacules, construites et animées en code.
+// L'Engloutisseuse, boss du niveau 2 : une pieuvre géante et ses tentacules, construites et animées en code.
 //
 // Une tentacule est un tube dont la forme est recalculée à chaque image : on décrit son angle le long de sa longueur
 // (dressée, à plat, enroulée), chaque angle rejoint sa cible en douceur, puis on déroule la courbe depuis la base.

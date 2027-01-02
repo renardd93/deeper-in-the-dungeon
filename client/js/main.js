@@ -416,19 +416,19 @@ function etatAffiche(rt) {
   const j = s1.j.map(b => { const a = m0.get(b.id); return a && !saute(a, b) ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });
   const m = s1.m.map(b => { const a = mm0.get(b.id); return a && a.st !== 'absent' ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), f: lerpA(a.f, b.f, k) } : b; });
   const f = s1.f.map(b => { const a = f0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
-  // Niveau 2 : jets de toile, œufs et nappes (seul le temps de vol restant est interpolé)
+  // Niveau 4 : jets de toile, œufs et nappes (seul le temps de vol restant est interpolé)
   const p = (s1.p || []).map(b => { const a = p0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   const vol = av => b => { const a = av.get(b.id); return a ? { ...b, v: lerp(a.v, b.v, k) } : b; };
   const o = (s1.o || []).map(vol(o0)), n = (s1.n || []).map(vol(n0));
   let b = s1.b;
   // En quittant le plafond, la Matriarche change de place d'un coup, comme l'Archiviste qui réapparaît : on n'interpole pas ce passage
   if (b && s0.b && !['plafond', 'absent', 'abime'].includes(s0.b.st)) b = { ...b, x: lerp(s0.b.x, b.x, k), y: lerp(s0.b.y, b.y, k), z: lerp(s0.b.z, b.z, k), f: lerpA(s0.b.f, b.f, k) };
-  // Niveau 3 : niveau de l'eau, tentacules et boules d'encre
+  // Niveau 2 : niveau de l'eau, tentacules et boules d'encre
   const te0 = parId(s0.te || []), en0 = parId(s0.en || []);
   const te = (s1.te || []).map(b => { const a = te0.get(b.id); return a && a.st === b.st ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), t: lerp(a.t, b.t, k) } : b; });
   const en = (s1.en || []).map(b => { const a = en0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   const ea = s1.ea && s0.ea ? { ...s1.ea, n: lerp(s0.ea.n, s1.ea.n, k) } : s1.ea;
-  // Niveau 4 : projectiles et zones annoncées ; le centaure vise et fait tourner sa hache dans une autre direction que sa course
+  // Niveau 3 : projectiles et zones annoncées ; le centaure vise et fait tourner sa hache dans une autre direction que sa course
   const tr0 = parId(s0.tr || []), an0 = parId(s0.an || []);
   const tr = (s1.tr || []).map(b => { const a = tr0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   const an = (s1.an || []).map(b => { const a = an0.get(b.id); return a && a.f === b.f && a.k <= b.k ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k), k: lerp(a.k, b.k, k) } : b; });

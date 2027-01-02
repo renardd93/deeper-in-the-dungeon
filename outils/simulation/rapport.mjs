@@ -43,7 +43,7 @@ addEventListener('pointermove',e=>{const c=e.target.closest?.('[data-t]');c?voir
 
 /** Écrit le rapport. R : resumer(lot) ; C : lot auquel on compare { nom, date, parties, resume, reglages, code }, ou null */
 export function ecrireRapport(lot, R, C) {
-  const avant = (k, ep) => C?.resume.episodes.find(q => q.numero === ep.numero)?.mesures[k];
+  const avant = (k, ep) => C?.resume.episodes.find(q => q.id === ep.id)?.mesures[k];
   const marge = (m, f) => (m.n > 1 ? `En général entre ${f(Math.max(0, m.m - 2 * m.e))} et ${f(m.m + 2 * m.e)}, d'après ${m.n} parties` : '');
   const delta = (k, ep, f) => {
     if (!C) return '';

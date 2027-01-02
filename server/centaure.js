@@ -1,4 +1,4 @@
-// Boss du niveau 4 : Nessos, un centaure qui ne s'arrête jamais. Toutes les valeurs sont dans data/episodes.json.
+// Boss du niveau 3 : Nessos, un centaure qui ne s'arrête jamais. Toutes les valeurs sont dans data/episodes.json.
 //
 // Quoi qu'il fasse, il avance : chaque état donne une allure (vitesse) et une conduite (où aller), et « avancer » le fait
 // tourner avant les murs et les colonnes. Une parade parfaite ou le givre le ralentissent sans jamais l'immobiliser.

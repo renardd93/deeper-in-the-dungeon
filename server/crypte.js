@@ -1,4 +1,4 @@
-// Niveau 3 : la crypte inondée. Marée, noyés et prises (joueur agrippé). Toutes les valeurs sont dans data/episodes.json.
+// Niveau 2 : la crypte inondée. Marée, noyés et prises (joueur agrippé). Toutes les valeurs sont dans data/episodes.json.
 // Le boss, l'Engloutisseuse, est dans pieuvre.js ; la hauteur du sol et l'effet de l'eau sur la marche sont dans shared/arene.js.
 //
 // Marée : bas (à sec) → monte → haut → descend → bas… L'eau ralentit les joueurs, pas les noyés, qui y nagent.

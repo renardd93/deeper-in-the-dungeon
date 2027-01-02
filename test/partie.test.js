@@ -6,7 +6,7 @@ import { Partie } from '../server/partie.js';
 import { emballer } from '../server/matriarche.js';
 import { A, DT, CENTRE, ARENES, PILIERS, bougerJoueur, distanceLibre, horsMurs } from '../shared/arene.js';
 
-const d = chargerDonnees();
+const d = chargerDonnees(), NID = d.episodes.episodes.find(e => e.arene === 'nid').numero;
 const profil = () => ({ perso: 'archer', niveau: 1, choix: [] });
 
 function partieA(n, opts = {}) {
@@ -129,9 +129,9 @@ test('pouvoirs : la volée tire plusieurs flèches et part en recharge', () => {
   assert.ok(j.cds[0] > 0);
 });
 
-// ---------- niveau 2 : le nid de la Matriarche ----------
+// ---------- niveau 4 : le nid de la Matriarche ----------
 function nid(n = 1) {
-  const P = partieA(n, { episode: 2 });
+  const P = partieA(n, { episode: NID });
   P.aSpawner = 99; P.attenteBoss = 1e9; P.spawnT = 1e9;
   return P;
 }
@@ -161,8 +161,8 @@ test('à chaque niveau, le boss entre dès le début ; la vague arrive peu à pe
   }
 });
 
-test('niveau 2 : l\'arène du nid et ses petites araignées rapides', () => {
-  const P = partieA(1, { episode: 2 });
+test('niveau 4 : l\'arène du nid et ses petites araignées rapides', () => {
+  const P = partieA(1, { episode: NID });
   assert.equal(P.instantane().ar, 'nid');
   for (let i = 0; i < 150; i++) P.step(DT);
   assert.ok(P.mobs.length > 0 && P.mobs.every(m => ['araignee', 'venimeuse'].includes(m.k)));
@@ -294,7 +294,7 @@ test('victoire sur la Matriarche : œufs, toiles, poison et araignées disparais
   P.tuerBoss(); P.step(DT);
   assert.equal(P.phase, 'victoire');
   assert.deepEqual([P.mobs.length, P.oeufs.length, P.jets.length, P.nappes.length], [0, 0, 0, 0]);
-  assert.equal(P.joueurs.get('j0').profil.episode, 3);
+  assert.equal(P.joueurs.get('j0').profil.episode, NID + 1);
 });
 
 test('nid : les trois toiles au sol ralentissent les joueurs, pas les araignées, dès la vague', () => {
@@ -309,11 +309,11 @@ test('nid : les trois toiles au sol ralentissent les joueurs, pas les araignées
   const lent = Math.round(175 * d.episodes.monstres.matriarche.toile.ralenti);
   assert.equal(ARENES.nid.toiles.length, 3);
   for (const z of ARENES.nid.toiles) {
-    assert.ok(Math.abs(vitesse(2, z.x, z.y) - lent) <= 1, `ralenti en ${z.x},${z.y}`);
-    assert.ok(vitesse(2, z.x, z.y, true) > 300, 'la roulade en sort à pleine vitesse');
+    assert.ok(Math.abs(vitesse(NID, z.x, z.y) - lent) <= 1, `ralenti en ${z.x},${z.y}`);
+    assert.ok(vitesse(NID, z.x, z.y, true) > 300, 'la roulade en sort à pleine vitesse');
     for (const p of ARENES.nid.departs) assert.ok(Math.hypot(p.x - z.x, p.y - z.y) > z.r, 'personne ne démarre dans une toile');
   }
-  assert.equal(vitesse(2, 480, 450), 175, 'sol nu');
+  assert.equal(vitesse(NID, 480, 450), 175, 'sol nu');
   assert.equal(vitesse(1, 480, 280), 175, 'niveau 1 inchangé');
   const P = nid(1), z = ARENES.nid.toiles[0], m = P.ajouterMob('araignee', z.x, z.y);
   Object.assign(P.joueurs.get('j0'), { x: 200, y: 280, inv: 1e9 });
@@ -419,7 +419,7 @@ test('cocon : protège du poison, amortit les coups, cède au bout d\'un moment 
 test('araignée venimeuse : variante rare du nid, laisse un nuage à sa mort, mais pas à la victoire', () => {
   let n = 0; const P = nid(1), P1 = partieA(1);
   for (let i = 0; i < 4000; i++) n += P.variante('araignee') === 'venimeuse' ? 1 : 0;
-  assert.ok(Math.abs(n / 4000 - d.episodes.episodes[1].variante.chance) < 0.04);
+  assert.ok(Math.abs(n / 4000 - d.episodes.episodes[NID - 1].variante.chance) < 0.04);
   assert.ok(P1.variante('squelette') !== 'venimeuse', 'pas de venimeuse au niveau 1');
   const j = P.joueurs.get('j0'), g = d.episodes.monstres.venimeuse.nuage; j.st.armure = 0; j.st.regenPV = 0;
   const m = P.ajouterMob('venimeuse', j.x + 30, j.y); m.hp = 0; P.step(DT);
@@ -500,7 +500,7 @@ test('barbare : tourbillon tout autour, charge invincible, fracas qui ralentit, 
 });
 
 test('barbare au nid : la hache casse les œufs et ouvre les cocons sans blesser ; tir ami sinon', () => {
-  const { P, j } = barbares(2, [], { episode: 2 }), a = P.joueurs.get('j1');
+  const { P, j } = barbares(2, [], { episode: NID }), a = P.joueurs.get('j1');
   Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 470, y: 460 });
   P.creerBoss(P.confEpisode(), 2); Object.assign(P.boss, { x: 800, y: 200, z: 0, st: 'rec', tm: 1e9 });
   P.oeufs = [440, 480].map((x, i) => ({ id: 900 + i, x, y: 430, sx: 0, sy: 0, r: 13, hp: 10, vol: 0, volT: 1, t: 99, mult: 1 }));
@@ -555,7 +555,7 @@ test('mage : téléportation instantanée, payée en mana, avec un court instant
   Object.assign(j, { x: 480, y: 300, kx: 0, ky: 0, res: 100 }); agir(P, 1, { roll: true, aim: Math.PI / 2 }); assert.ok(j.y > 300 + c.distance - 1 && Math.abs(j.x - 480) < 0.01);
   for (const o of [{ res: c.cout - 1, imm: 0 }, { res: 100, imm: 9 }]) { Object.assign(j, { x: 480, y: 300, roll: 0, ...o }); agir(P, 1, { roll: true, aim: 0 }); assert.equal(j.x, 480); assert.ok(j.roll <= 0); }
   // Dans une toile, elle garde toute sa portée
-  const N = mages(1, { episode: 2 }), z = ARENES.nid.toiles[0]; Object.assign(N.j, { x: z.x, y: z.y }); agir(N.P, 1); const y = N.j.y; agir(N.P, 1, { roll: true, my: 1 }); assert.ok(N.j.y - y > c.distance - 1);
+  const N = mages(1, { episode: NID }), z = ARENES.nid.toiles[0]; Object.assign(N.j, { x: z.x, y: z.y }); agir(N.P, 1); const y = N.j.y; agir(N.P, 1, { roll: true, my: 1 }); assert.ok(N.j.y - y > c.distance - 1);
 });
 
 test('mage : la téléportation franchit les piliers et arrive toujours sur un sol libre, dans la salle', () => {
@@ -613,7 +613,7 @@ test('mage : la chaîne d\'éclairs saute de cible en cible, s\'arrête aux pili
 
 test('mage au nid : chaque attaque casse les œufs et ouvre les cocons sans blesser celui qui est dedans', () => {
   for (const i of [-1, 0, 1, 2, 3]) {
-    const { P, j } = mages(2, { episode: 2 }, TOUS), a = P.joueurs.get('j1');
+    const { P, j } = mages(2, { episode: NID }, TOUS), a = P.joueurs.get('j1');
     P.creerBoss(P.confEpisode(), 2); Object.assign(P.boss, { x: 800, y: 200, z: 0, st: 'rec', tm: 1e9 });
     const viser = { aim: 0, ax: 520, ay: 460 }, tirer = i < 0 ? { ...viser, fire: true } : { ...viser, pw: pouvoir(i) };
     Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 850, y: 420 });
@@ -762,7 +762,7 @@ test('paladin : marteau de lumière qui soigne au passage, défi qui attire les 
 
 test('paladin au nid : attaque, sol consacré et marteau de lumière cassent les œufs et ouvrent les cocons', () => {
   for (const i of [-1, 0, 2]) {
-    const { P, j, a } = paladins(2, { episode: 2 });
+    const { P, j, a } = paladins(2, { episode: NID });
     P.creerBoss(P.confEpisode(), 2); Object.assign(P.boss, { x: 800, y: 200, z: 0, st: 'rec', tm: 1e9 });
     const e = i < 0 ? { fire: true } : { pw: pouvoir(i) };
     Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 850, y: 420 });
@@ -851,7 +851,7 @@ test('parade parfaite : le temps passe au ralenti pour l\'ennemi seul, puis repr
 test('parade parfaite : saut, tourbillon et contact du Gardien, chute de la Matriarche ; le boss est ralenti', () => {
   for (const perso of PERSOS) {
     for (const st of ['leap', 'swind', 'contact', 'chute']) {
-      const ep = st === 'chute' ? 2 : 1, { P, j } = duel(perso, { episode: ep }), hp = j.hp;
+      const ep = st === 'chute' ? NID : 1, { P, j } = duel(perso, { episode: ep }), hp = j.hp;
       P.creerBoss(P.confEpisode(), 1); P.spawnT = 1e9; j.inv = 0; const b = P.boss;
       if (st === 'contact') Object.assign(b, { x: 400 - b.r - j.r - 10, y: 300, st: 'walk', tm: 9, face: 0 });
       else Object.assign(b, { x: 380, y: 300, z: 0, st, tm: 0.1, td: 0.3, sx: 380, sy: 300, tx: 380, ty: 300, ar: 95 });
@@ -866,8 +866,8 @@ test('parade parfaite : saut, tourbillon et contact du Gardien, chute de la Matr
 // ---------- squelette explosif ----------
 const EX = d.episodes.monstres.explosif, BOUM = EX.explosion;
 
-test('squelette explosif : un sur dix au niveau 1, jamais au niveau 2', () => {
-  let n = 0; const P = partieA(1), Q = partieA(1, { episode: 2 });
+test('squelette explosif : un sur dix au niveau 1, jamais au niveau 4', () => {
+  let n = 0; const P = partieA(1), Q = partieA(1, { episode: NID });
   for (let i = 0; i < 6000; i++) { n += P.variante('squelette') === 'explosif' ? 1 : 0; assert.notEqual(Q.variante('araignee'), 'explosif'); }
   assert.ok(Math.abs(n / 6000 - d.episodes.episodes[0].variante.chance) < 0.025, `${n} sur 6000`);
 });
@@ -962,14 +962,14 @@ test('distance libre : murs et piliers', () => {
 
 test('parade parfaite : jets de toile, de face comme de dos ; toile et nuage si l\'esquive en fait sortir', () => {
   for (const perso of PERSOS) for (const sens of [1, -1]) {
-    const { P, j } = duel(perso, { episode: 2 }), hp = j.hp; Object.assign(j, { x: 440, y: 470 });
+    const { P, j } = duel(perso, { episode: NID }), hp = j.hp; Object.assign(j, { x: 440, y: 470 });
     P.creerBoss(P.confEpisode(), 1); Object.assign(P.boss, { x: 800, y: 100, z: 0, st: 'rec', tm: 9 });
     P.jets.push({ id: 1, x: 440 - 70, y: 470, vx: 580, vy: 0, ang: 0, mult: 1, salve: 1 });
     agir(P, 1, { roll: true, mx: sens }); agir(P, 20);
     assert.equal(parfaites(P).length, 1, `${perso} ${sens}`); assert.equal(j.hp, hp); assert.ok(j.imm <= 0); assert.ok(P.boss.fige > 0); assert.equal(P.jets.length, 0, 'le jet est défait');
   }
   for (const k of ['toile', 'poison']) for (const [dx, n] of [[-60, 1], [0, 0]]) {      // parti du bord : dehors ; parti du milieu : encore dedans
-    const { P, j } = duel('archer', { episode: 2 }); Object.assign(j, { x: 440, y: 470 });
+    const { P, j } = duel('archer', { episode: NID }); Object.assign(j, { x: 440, y: 470 });
     P.creerBoss(P.confEpisode(), 1); Object.assign(P.boss, { x: 800, y: 100, z: 0, st: 'rec', tm: 9 });
     P.nappes.push({ id: 1, k, x: 440 + dx, y: 470, sx: 0, sy: 0, r: 130, vol: 0.1, volT: 0.5, t: 7, duree: 7, ralenti: 0, dps: 0 });
     agir(P, 1, { roll: true, mx: 1 }); agir(P, 5); assert.equal(parfaites(P).length, n, k + dx);

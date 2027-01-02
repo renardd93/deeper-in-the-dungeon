@@ -43,7 +43,7 @@ for (const perso of PERSOS) {
   const m = P.ajouterMob('squelette', 452, 300); m.hp = m.max = 1e4; m.cd = 0.5; P.ajouterMob('squelette', 600, 420).hp = 1e4; await pause(370); await parer('squelette', () => m);
   placer(); await pause(300); P.creerBoss(P.confEpisode(), 1); P.spawnT = 1e9; j.inv = 0;
   Object.assign(P.boss, { x: 300, y: 300, sx: 300, sy: 300, tx: 470, ty: 300, ar: 95, st: 'wind', tm: 0.3, td: 0.65 }); await pause(510); await parer('gardien', () => P.boss);
-  P.episode = 2; P.boss = null; placer(); Object.assign(j, { x: 440, y: 470 }); await pause(1200); P.creerBoss(P.confEpisode(), 1);
+  P.episode = 4; P.boss = null; placer(); Object.assign(j, { x: 440, y: 470 }); await pause(1200); P.creerBoss(P.confEpisode(), 1);
   Object.assign(P.boss, { x: 250, y: 330, z: 0, st: 'rec', tm: 9, td: 9 }); j.inv = 0; await pause(500);
   P.jets.push({ id: P.nid++, x: 440 - 200, y: 470, vx: 580, vy: 0, ang: 0, mult: 1, salve: 1 }); await pause(170); await parer('jet', () => P.boss);
   await ctx.close();

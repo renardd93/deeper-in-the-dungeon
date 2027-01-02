@@ -84,7 +84,7 @@ placer(); await pause(400); j.inv = 0; P.blesserJoueur(j, 1e4, 500, 300); await 
 j.etat = 'ok';
 
 // ---------- le nid ----------
-P.tuerBoss = () => {}; P.episode = 2; P.boss = null; placer(); Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 480, y: 465 }); await pause(1800);
+P.tuerBoss = () => {}; P.episode = 4; P.boss = null; placer(); Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 480, y: 465 }); await pause(1800);
 P.oeufs.push({ id: P.nid++, x: 450, y: 420, sx: 480, sy: 280, r: 13, hp: 10, vol: 0, volT: 1, t: 99, mult: 1 });
 emballer(P, a); await pause(300); await viser(480, 465); await p.keyboard.press('KeyQ'); await pause(400); await photo('14_nid');
 await p.mouse.down(); await pause(1800); await p.mouse.up(); verifier(!a.cocon && !P.oeufs.length, 'il casse l\'œuf et ouvre le cocon');

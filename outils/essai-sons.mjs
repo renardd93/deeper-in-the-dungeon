@@ -2,7 +2,7 @@
 // puis sa mort), le son du jeu est enregistré et mesuré, et la liste des bruitages joués ou jamais entendus est affichée.
 // Variables : CHROME (chemin du navigateur), GPU=1 (carte graphique), NIVEAUX (« 12345678 » par défaut), DUREE (secondes par phase, 35),
 // PERSO (archer), CAPTURES (dossier où écrire niveau1.wav, …), SEUL=1 (sans bots, et le joueur est tenu loin du boss : le Gardien saute et charge au lieu de tourbillonner),
-// PRESSE=1 (niveau 4 : le centaure enchaîne ses attaques sans souffler, rue au début de chaque phase, et un bot tombe).
+// PRESSE=1 (niveau 3 : le centaure enchaîne ses attaques sans souffler, rue au début de chaque phase, et un bot tombe).
 import puppeteer from 'puppeteer-core';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { demarrer } from '../server/index.js';

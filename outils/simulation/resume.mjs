@@ -60,7 +60,7 @@ export function resumer(lot) {
       degats: moyenne(l.map(e => e.joueurs[p].degats / (somme(e, 'degats') + e.autres || 1) * 100)),
     }]));
     const echecs = l.flatMap(e => e.combats.filter(c => c[0] !== 'gagné'));
-    episodes.push({ numero, nom, boss: boss.nom, n: l.length, niveau: l[0].niveau, mesures, causes, joueurs, maxCombats: Math.max(...l.map(e => e.combats.length)), reste: moyenne(echecs.map(c => c[2])), bloques: echecs.filter(c => c[0] === 'bloqué').length });
+    episodes.push({ numero, nom, id: boss.id, boss: boss.nom, n: l.length, niveau: l[0].niveau, mesures, causes, joueurs, maxCombats: Math.max(...l.map(e => e.combats.length)), reste: moyenne(echecs.map(c => c[2])), bloques: echecs.filter(c => c[0] === 'bloqué').length });
   }
   const finies = lot.parties.filter(p => p.fini), entiere = f => moyenne(finies.map(p => p.episodes.reduce((n, e) => n + f(e), 0)));
   return { parties: lot.parties.length, finies: finies.length, erreurs: lot.parties.filter(p => p.erreur), persos, episodes,
@@ -78,6 +78,9 @@ export function ecart(a, b) {
 export function changements(avant, apres, chemin = '') {
   if (JSON.stringify(avant) === JSON.stringify(apres)) return [];
   const objet = o => o && typeof o === 'object';
+  // Une liste se compare par nom, pas par rang : déplacer un épisode ne change pas tous les autres
+  const nommee = l => Array.isArray(l) && l.length && l.every(o => o?.id || o?.nom) && new Set(l.map(o => o.id || o.nom)).size === l.length;
+  if (nommee(avant) && nommee(apres)) [avant, apres] = [avant, apres].map(l => Object.fromEntries(l.map(o => [o.id || o.nom, o])));
   if (!objet(avant) || !objet(apres) || Array.isArray(avant) && avant.every(v => !objet(v))) return [[chemin, avant, apres]];
   const nom = (o, k) => (Array.isArray(o) ? o[k]?.id || o[k]?.nom || k : k);
   return [...new Set([...Object.keys(avant), ...Object.keys(apres)])].flatMap(k => changements(avant[k], apres[k], chemin + (chemin && ' › ') + nom(Array.isArray(avant) && avant[k] ? avant : apres, k)));

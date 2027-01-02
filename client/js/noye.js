@@ -1,4 +1,4 @@
-// Noyé du niveau 3 : cadavre gonflé d'eau, couvert d'algues, qui avance les bras tendus. Construit et animé en code :
+// Noyé du niveau 2 : cadavre gonflé d'eau, couvert d'algues, qui avance les bras tendus. Construit et animé en code :
 // os rigides, posture calculée à chaque image d'après l'état envoyé par le serveur.
 // Repère du modèle : il regarde +X, sa droite est +Z, Y vers le haut, le sol est à y = 0.
 

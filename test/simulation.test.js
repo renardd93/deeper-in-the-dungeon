@@ -37,6 +37,9 @@ test('un lot comparé à lui-même ne montre aucun écart ; un réglage changé 
   assert.ok(ecart({ m: 10, e: 1 }, { m: 2, e: 1 }).net); assert.ok(!ecart({ m: 10, e: 3 }, { m: 8, e: 3 }).net);
   const apres = structuredClone(reglages); apres.episodes.monstres.gardien.charge.degats = 1;
   assert.deepEqual(changements(reglages, apres), [['episodes › monstres › gardien › charge › degats', reglages.episodes.monstres.gardien.charge.degats, 1]]);
+  // Deux épisodes échangés : seuls leurs numéros changent, et chacun se compare toujours au même boss
+  const ordre = structuredClone(reglages), E = ordre.episodes.episodes; [E[1], E[2]] = [E[2], E[1]]; E[1].numero = 2; E[2].numero = 3;
+  assert.deepEqual(changements(reglages, ordre).map(([k, a, b]) => [k.split(' › ').at(-1), a, b]).sort((a, b) => a[1] - b[1]), [['numero', 2, 3], ['numero', 3, 2]]);
   const html = ecrireRapport(lot, R, { nom: 'avant', date: lot.date, parties: 2, resume: R, reglages: changements(reglages, apres), code: true });
   assert.ok(html.includes('a &#60;b&#62;') && !html.includes('NaN') && !html.includes('undefined'));
 });

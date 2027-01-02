@@ -10,7 +10,7 @@ import { saisir } from '../server/crypte.js';
 import { demarrer } from '../server/index.js';
 import { DT } from '../shared/arene.js';
 
-const d = chargerDonnees(), PERSOS = Object.keys(d.personnages), R = d.episodes.regles;
+const d = chargerDonnees(), PERSOS = Object.keys(d.personnages), R = d.episodes.regles, numeroDe = arene => d.episodes.episodes.find(e => e.arene === arene).numero;
 const hasard = s => () => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const profil = perso => ({ perso, niveau: 1, choix: [] });
 const jusqua = (P, cond, secondes) => { for (let i = 0; i < secondes * 30 && !cond(); i++) P.step(DT); return cond(); };
@@ -119,17 +119,17 @@ test('un seul bot s\'occupe de chaque blessé, la joueuse d\'abord', () => {
 
 test('un bot libère une alliée : cocon, noyé qui l\'agrippe, corde du centaure', () => {
   for (const perso of PERSOS) {
-    const nid = groupe([perso], { episode: 2 });
+    const nid = groupe([perso], { episode: numeroDe('nid') });
     Object.assign(nid.j, { x: 480, y: 440 }); Object.assign(nid.b[0], { x: 380, y: 440 }); emballer(nid.P, nid.j);
     const seul = d.episodes.monstres.matriarche.cocon.dureeMax;
     assert.ok(jusqua(nid.P, () => !nid.j.cocon, seul * 0.7), `${perso} : cocon`); assert.equal(nid.j.etat, 'ok');
 
-    const cr = groupe([perso], { episode: 3 }), N = d.episodes.monstres.noye;
+    const cr = groupe([perso], { episode: numeroDe('crypte') }), N = d.episodes.monstres.noye;
     Object.assign(cr.j, { x: 480, y: 340 }); Object.assign(cr.b[0], { x: 380, y: 340 });
     const m = cr.P.ajouterMob('noye', 505, 340); saisir(cr.P, cr.j, 'noye', m, { ...N.prise, duree: 60 }, 1); m.tient = cr.j.id;
     assert.ok(jusqua(cr.P, () => !cr.j.prise, 15), `${perso} : noyé`);
 
-    const ar = groupe([perso], { episode: 4, boss: true }), G = d.episodes.monstres.centaure;
+    const ar = groupe([perso], { episode: numeroDe('amphitheatre'), boss: true }), G = d.episodes.monstres.centaure;
     Object.assign(ar.j, { x: 480, y: 420 }); Object.assign(ar.b[0], { x: 380, y: 330 });
     Object.assign(ar.P.boss, { x: 480, y: 180, sac: ['lasso'], derniere: '', st: 'galop', tm: 0.001, td: 1, cible: 'j' });
     ar.P.step(DT); assert.equal(ar.P.boss.st, 'moulinet');

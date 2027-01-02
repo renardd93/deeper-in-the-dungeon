@@ -92,7 +92,7 @@ await p.bringToFront(); placer(); await pause(300); soin = false; j.inv = 0; P.b
 j.etat = 'ok'; soin = true;
 
 // ---------- le nid ----------
-P.tuerBoss = () => {}; P.episode = 2; P.boss = null; placer(); Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 560, y: 470 }); await pause(1800);
+P.tuerBoss = () => {}; P.episode = 4; P.boss = null; placer(); Object.assign(j, { x: 420, y: 460 }); Object.assign(a, { x: 560, y: 470 }); await pause(1800);
 for (const [x, y] of [[520, 430], [645, 465], [500, 380]]) P.oeufs.push({ id: P.nid++, x, y, sx: 480, sy: 280, r: 13, hp: 10, vol: 0, volT: 1, t: 99, mult: 1 });
 emballer(P, a); await pause(400); await viser(520, 430); await photo('15_nid');
 await p.keyboard.press('KeyR'); await pause(60); await photo('15_nid_eclairs'); await pause(400); verifier(P.oeufs.length === 0, 'les éclairs cassent les œufs');

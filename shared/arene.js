@@ -18,7 +18,7 @@ export const DEPARTS = [{ x: 200, y: 250 }, { x: 200, y: 310 }, { x: 150, y: 220
 const rond = ([x, y, r]) => ({ x, y, r });
 const N = { x0: A.x0, y0: -44, x1: A.x1, y1: 600 };
 const C = { x0: A.x0, y0: 0, x1: A.x1, y1: 560 };
-// Le niveau 4 est ovale : « ovale » (centre et demi-axes) remplace alors les murs droits, qui n'en sont plus que le cadre.
+// Le niveau 3 est ovale : « ovale » (centre et demi-axes) remplace alors les murs droits, qui n'en sont plus que le cadre.
 const O = { x: 480, y: 280, a: 432, b: 330 };
 // Niveau 8 : la plateforme de l'observatoire, toute ronde. Entre le dernier rail des planètes et le bord, il faut de la place pour esquiver
 const Z = { x: 480, y: 280, a: 390, b: 390 };

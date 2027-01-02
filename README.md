@@ -1,7 +1,7 @@
 # Deeper in the dungeon
 
 Hack'n'slash coopératif (1 à 4 joueurs), difficile, médiéval fantastique, 3D low-poly vue du dessus.
-Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), huit épisodes : la salle du Gardien, le nid de la Matriarche, la crypte inondée de l'Engloutisseuse, l'arène du centaure, la bibliothèque maudite de l'Archiviste, la place d'exécution des jumeaux du bourreau, le puits sans lumière du Rampant, puis l'observatoire englouti du Mangeur d'astres.
+Serveur Node.js autoritaire + client Three.js. Quatre personnages (archer, barbare, mage et paladin), huit épisodes : la salle du Gardien, la crypte inondée de l'Engloutisseuse, l'arène du centaure, le nid de la Matriarche, la bibliothèque maudite de l'Archiviste, la place d'exécution des jumeaux du bourreau, le puits sans lumière du Rampant, puis l'observatoire englouti du Mangeur d'astres.
 
 ## Lancer en local
 
@@ -77,7 +77,7 @@ Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; 
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
-2. **Combat** : le boss entre dès le début, deux secondes après le titre (`delaiBoss`). Pendant qu'on le combat, sa vague arrive peu à peu (`vague` : `nombre`, `intervalle`, `maxEnVie`) : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), de petites araignées rapides sortent des terriers (épisode 2), des noyés remontent des fosses et des égouts (épisode 3), des gladiateurs entrent par les grilles de l'arène (épisode 4), des grimoires volants sortent des murs (épisode 5).
+2. **Combat** : le boss entre dès le début, deux secondes après le titre (`delaiBoss`). Pendant qu'on le combat, sa vague arrive peu à peu (`vague` : `nombre`, `intervalle`, `maxEnVie`) : des squelettes surgissent des herses (épisode 1, un sur dix est explosif), des noyés remontent des fosses et des égouts (épisode 2), des gladiateurs entrent par les grilles de l'arène (épisode 3), de petites araignées rapides sortent des terriers (épisode 4), des grimoires volants sortent des murs (épisode 5).
 3. **Renforts** : une fois la vague épuisée, les renforts du boss prennent le relais (`renforts` ; la Matriarche n'a que ses œufs). Il suffit de vaincre le boss pour gagner. Ses PV s'adaptent au nombre de joueurs.
 4. **Victoire** → épisode suivant (nouveau level up). **Tout le groupe à terre** → on recommence l'épisode.
 
@@ -100,27 +100,7 @@ Réglages : `gardien.charge` dans `data/episodes.json` (`chance` d'être choisie
 Le cercle orange au sol montre la zone. L'explosion blesse les joueurs, mais aussi les autres squelettes et le Gardien : à faire sauter au bon endroit.
 Réglages dans `data/episodes.json` : `variante.chance` de l'épisode, et `explosif` dans `monstres` (`explosion` : `rayon`, `degats` aux joueurs, `degatsMonstres`, `meche`, `delaiMort`).
 
-### Épisode 2 : la Matriarche
-
-Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'une revienne, jamais deux fois la même de suite.
-
-| Attaque | Effet | Parade |
-| --- | --- | --- |
-| Ponte | des œufs partout ; 2 s après leur chute, chacun libère une petite araignée | une flèche ou un coup de hache détruit un œuf |
-| Jets de toile | salve de projectiles rapides qui immobilisent (on peut encore viser et tirer) | roulade, ou se cacher derrière une colonne |
-| Saut au plafond | elle disparaît, puis tombe sur un joueur, sans zone annoncée | ne pas rester immobile |
-| Grande toile | zone au sol qui ralentit | en sortir en roulade |
-| Nuage de poison | grande zone, dégâts continus | en sortir |
-
-Le nid est 1,5 fois plus haut que la salle du Gardien (murs, colonnes, toiles et terriers : `ARENES.nid` dans `shared/arene.js`).
-
-Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pendant tout le niveau, autant que la grande toile.
-
-- **Furie** : à 50 % de vie, elle crie, le nid s'assombrit et rougeoie. Ensuite ses pauses sont plus courtes et ses attaques s'enchaînent deux par deux.
-- **Cocon** : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent en tirant ou en frappant dessus (sans le blesser). En solo, ou s'il ne reste aucun allié valide, il se débat en martelant la roulade. Le cocon arrête le poison et les jets et réduit les coups de moitié.
-- **Araignée venimeuse** (verte) : variante rare des petites araignées, laisse un nuage de poison en mourant. À tuer de loin.
-
-### Épisode 3 : la crypte inondée
+### Épisode 2 : la crypte inondée
 
 **Marée** : l'eau reste basse 11 s, monte en 3 s, reste haute 9 s, puis se retire. Elle ralentit la marche (à 60 % de la vitesse), pas l'esquive ni les charges. À marée haute, seul le haut des trois îlots éclairés aux bougies est au sec : un trait d'écume marque la limite.
 Les fosses sont trop profondes pour y marcher ; on tire et on frappe par-dessus.
@@ -143,7 +123,7 @@ Les fosses sont trop profondes pour y marcher ; on tire et on frappe par-dessus.
 
 Réglages dans `data/episodes.json` : `maree` de l'épisode, `noye` et `pieuvre` dans `monstres`. Murs, fosses, îlots et colonnes : `ARENES.crypte` dans `shared/arene.js`.
 
-### Épisode 4 : l'arène du centaure
+### Épisode 3 : l'arène du centaure
 
 Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui arrêtent les flèches du centaure (et les tiennes). Elles ne durent pas : sa ruée et sa hache lancée les brisent, jusqu'à la fin de l'épisode.
 
@@ -174,6 +154,26 @@ Amphithéâtre gallo-romain : une piste de sable ovale et quatre colonnes, qui a
 La **parade parfaite** marche contre tous ces coups.
 
 Réglages dans `data/episodes.json` : `retiaire`, `hoplomaque`, `mirmillon` et `centaure` dans `monstres`. Piste, colonnes et portes : `ARENES.amphitheatre` dans `shared/arene.js`. Difficulté du centaure : `attaques` (avant de souffler), `entre` (pause entre deux attaques), `souffle`, `surpris` (souffle après une parade parfaite), `signal` (filet avant une ruée), `mirmillon.garde`, `jet.ruee` et `jet.lasso` (préparation de la seconde attaque), et `renforts` dans l'épisode. Pour ajouter une attaque au centaure, suivre l'en-tête de `server/centaure.js`.
+
+### Épisode 4 : la Matriarche
+
+Araignée géante qui descend du plafond. Ses attaques passent toutes avant qu'une revienne, jamais deux fois la même de suite.
+
+| Attaque | Effet | Parade |
+| --- | --- | --- |
+| Ponte | des œufs partout ; 2 s après leur chute, chacun libère une petite araignée | une flèche ou un coup de hache détruit un œuf |
+| Jets de toile | salve de projectiles rapides qui immobilisent (on peut encore viser et tirer) | roulade, ou se cacher derrière une colonne |
+| Saut au plafond | elle disparaît, puis tombe sur un joueur, sans zone annoncée | ne pas rester immobile |
+| Grande toile | zone au sol qui ralentit | en sortir en roulade |
+| Nuage de poison | grande zone, dégâts continus | en sortir |
+
+Le nid est 1,5 fois plus haut que la salle du Gardien (murs, colonnes, toiles et terriers : `ARENES.nid` dans `shared/arene.js`).
+
+Les trois toiles tendues au sol du nid (le milieu et deux coins) ralentissent pendant tout le niveau, autant que la grande toile.
+
+- **Furie** : à 50 % de vie, elle crie, le nid s'assombrit et rougeoie. Ensuite ses pauses sont plus courtes et ses attaques s'enchaînent deux par deux.
+- **Cocon** : un joueur touché par deux salves de jets de suite est emballé. Ses alliés l'ouvrent en tirant ou en frappant dessus (sans le blesser). En solo, ou s'il ne reste aucun allié valide, il se débat en martelant la roulade. Le cocon arrête le poison et les jets et réduit les coups de moitié.
+- **Araignée venimeuse** (verte) : variante rare des petites araignées, laisse un nuage de poison en mourant. À tuer de loin.
 
 ### Épisode 5 : la bibliothèque maudite
 
@@ -318,7 +318,7 @@ Tous les bruitages sont calculés par le code au chargement de la page : aucun f
 Un son vient de la gauche ou de la droite selon sa place à l'écran, et faiblit avec la distance. Un grand coup du boss fait baisser le reste un instant. À terre, aveuglé par l'encre ou réduit au silence, tout s'étouffe. Un boss ralenti par une parade parfaite a la voix plus grave.
 Deux attaques restent volontairement sans avertissement sonore : la Matriarche qui retombe du plafond, et le rétiaire qui arme son filet.
 On n'entend que les bruits de son propre personnage (pas, attaques, pouvoirs, coups reçus, chute) : ceux des alliés et des bots sont muets. Les boss, les monstres et le décor s'entendent toujours (`PERSONNAGES` dans `client/js/sons.js`).
-Au niveau 4, les gestes des gladiateurs, les filets, le lasso (sauf quand il tourne) et le début des attaques du centaure sont muets, pour ne pas couvrir le reste (`SILENCES` dans `client/js/sons.js`).
+Au niveau 3, les gestes des gladiateurs, les filets, le lasso (sauf quand il tourne) et le début des attaques du centaure sont muets, pour ne pas couvrir le reste (`SILENCES` dans `client/js/sons.js`).
 Au niveau 5, un pouvoir copié garde le son du joueur, en plus grave (`COPIES` dans `client/js/sons.js`).
 Au niveau 6, un coup sur la plaie ne sonne pas comme un coup sur le cuir, deux coups d'enclume annoncent chaque attaque commune, et un tambour bat les secondes qui restent pour achever le second frère.
 Au niveau 7, ses mains sur la pierre disent où est le Rampant quand on ne le voit pas, et un coup donné dans le noir sonne mat.
@@ -335,11 +335,11 @@ server/index.js     HTTP (fichiers statiques, /sante) + WebSocket /ws
 server/salons.js    salons, codes d'invitation, reconnexion, boucle à 30 ticks/s, diffusion de l'état
 server/partie.js    simulation autoritaire : joueurs, projectiles, coups de hache, pouvoirs, monstres, Gardien, phases
 server/bots.js      bots alliés : dangers, esquive, cibles, entraide, pouvoirs et récompenses
-server/matriarche.js  boss de l'épisode 2 : attaques, furie, œufs, jets de toile, cocon, nappes de toile et de poison
-server/crypte.js    épisode 3 : marée, noyés, joueurs agrippés
-server/pieuvre.js   boss de l'épisode 3 : attaques, tentacules, encre, furie
-server/gladiateurs.js  épisode 4 : gladiateurs, bouclier, filets et flèches, zones annoncées au sol
-server/centaure.js  boss de l'épisode 4 : attaques, états et conduite (il court sans jamais s'arrêter)
+server/crypte.js    épisode 2 : marée, noyés, joueurs agrippés
+server/pieuvre.js   boss de l'épisode 2 : attaques, tentacules, encre, furie
+server/gladiateurs.js  épisode 3 : gladiateurs, bouclier, filets et flèches, zones annoncées au sol
+server/centaure.js  boss de l'épisode 3 : attaques, états et conduite (il court sans jamais s'arrêter)
+server/matriarche.js  boss de l'épisode 4 : attaques, furie, œufs, jets de toile, cocon, nappes de toile et de poison
 server/archiviste.js  boss de l'épisode 5 : lecture, livre, attaques, repli, rangement des rayonnages
 server/copies.js    épisode 5 : les seize pouvoirs copiés, sorts au sol, silence
 server/grimoires.js  épisode 5 : grimoires volants
@@ -355,9 +355,9 @@ data/*.json         stats des persos, pouvoirs, épisodes et monstres, objets de
 client/             page, rendu Three.js (r128), prédiction + interpolation, HUD
 client/modeles/     modèles GLB (archer, squelette, gardien, arène 1) générés avec Blender
 client/js/barbare.js, mage.js, paladin.js, ossature.js  modèles et animations du barbare, du mage et du paladin, construits en code (ossature.js : outils communs)
-client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 2, construits et animés en code
-client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'épisode 3, construits et animés en code
-client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaure et gladiateurs de l'épisode 4, construits et animés en code
+client/js/crypte.js, pieuvre.js, noye.js  décor, eau, pieuvre et noyés de l'épisode 2, construits et animés en code
+client/js/amphitheatre.js, centaure.js, gladiateur.js  arène et public, centaure et gladiateurs de l'épisode 3, construits et animés en code
+client/js/nid.js, araignee.js, formes.js  décor et araignées de l'épisode 4, construits et animés en code
 client/js/bibliotheque.js, archiviste.js, grimoire.js  salle et rayonnages, Archiviste et grimoires de l'épisode 5, construits et animés en code
 client/js/echafaud.js, pieges.js, jumeaux.js, condamne.js  place d'exécution, ses pièges, jumeaux et condamnés de l'épisode 6, construits et animés en code
 client/js/noir.js, puits.js, rampant.js, bete.js  obscurité de l'épisode 7, torche, braseros et couloir, Rampant et rejetons, construits et animés en code
@@ -377,15 +377,15 @@ client/js/bruitages.js, bruitages-boss.js, synthese.js  recettes des bruitages e
 ```bash
 npm test                              # simulation + partie réseau à 2 joueurs
 node outils/essai-navigateur.mjs      # 2 navigateurs headless (Chrome requis), captures dans /tmp/shots
-node outils/essai-niveau2.mjs         # visite de l'épisode 2 : une capture par attaque de la Matriarche
-node outils/essai-niveau3.mjs         # visite de l'épisode 3 : marée, noyés, une capture par attaque de l'Engloutisseuse
-node outils/essai-niveau4.mjs         # visite de l'épisode 4 : arène, gladiateurs, une capture par attaque du centaure
+node outils/essai-niveau2.mjs         # visite de l'épisode 2 : marée, noyés, une capture par attaque de l'Engloutisseuse
+node outils/essai-niveau3.mjs         # visite de l'épisode 3 : arène, gladiateurs, une capture par attaque du centaure
+node outils/essai-niveau4.mjs         # visite de l'épisode 4 : une capture par attaque de la Matriarche
 node outils/essai-niveau5.mjs         # visite de l'épisode 5 : salle, grimoires, attaques de l'Archiviste, les seize pouvoirs copiés
 node outils/essai-niveau7.mjs         # visite de l'épisode 7 : couloir, lumière et noir, grande salle, une capture par attaque du Rampant
 node outils/essai-niveau8.mjs         # visite de l'épisode 8 : planètes, comètes, une capture par attaque du Mangeur d'astres (PARTIES=abcdefg)
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
-node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 2
-node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 2
+node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 4
+node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 4
 node outils/essai-bots.mjs            # bots alliés : salon, relève, un combat à chaque niveau
 node outils/essai-charge.mjs          # charge du Gardien : une capture par étape
 node outils/essai-parade.mjs          # parade parfaite : les quatre personnages, les deux boss

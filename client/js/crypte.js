@@ -1,4 +1,4 @@
-// Arène du niveau 3 : la crypte inondée. Construite en code (mêmes murs, colonnes, fosses et îlots que shared/arene.js) :
+// Arène du niveau 2 : la crypte inondée. Construite en code (mêmes murs, colonnes, fosses et îlots que shared/arene.js) :
 // dalles usées, niches funéraires, puits d'eau noire, îlots éclairés aux bougies, et l'eau qui monte et descend.
 //
 // Le haut des îlots est à y = 0, comme le sol des autres niveaux : les zones annoncées au sol restent ainsi toujours visibles,

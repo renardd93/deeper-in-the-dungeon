@@ -8,25 +8,25 @@
       "variante": { "monstre": "explosif", "chance": 0.1 }
     },
     {
-      "numero": 2, "nom": "Le nid de la Matriarche", "arene": "nid",
-      "vague": { "monstre": "araignee", "nombre": 14, "parJoueurEnPlus": 5, "maxEnVie": 4, "intervalle": 1 },
-      "boss": { "id": "matriarche", "nom": "La Matriarche", "annonce": "Quelque chose descend du plafond…", "victoire": "Matriarche vaincue !",
-        "pv": 1200, "pvParJoueurEnPlus": 0.7, "furie": "La Matriarche est furieuse !" },
-      "variante": { "monstre": "venimeuse", "chance": 0.15 }
-    },
-    {
-      "numero": 3, "nom": "La crypte inondée", "arene": "crypte",
+      "numero": 2, "nom": "La crypte inondée", "arene": "crypte",
       "vague": { "monstre": "noye", "nombre": 12, "parJoueurEnPlus": 5, "maxEnVie": 4, "intervalle": 1.4 },
       "boss": { "id": "pieuvre", "nom": "L'Engloutisseuse", "annonce": "L'eau se met à bouillonner…", "victoire": "Engloutisseuse vaincue !",
         "pv": 1400, "pvParJoueurEnPlus": 0.7, "furie": "L'Engloutisseuse noie la crypte !", "renforts": { "monstre": "noye", "intervalle": 7, "maxEnVie": 2 } },
       "maree": { "bas": 11, "montee": 3, "haut": 9, "descente": 2.5, "ralenti": 0.6, "furie": { "bas": 6, "haut": 12, "niveau": 1.15 } }
     },
     {
-      "numero": 4, "nom": "L'arène du centaure", "arene": "amphitheatre",
+      "numero": 3, "nom": "L'arène du centaure", "arene": "amphitheatre",
       "vague": { "monstre": ["retiaire", "hoplomaque", "mirmillon"], "nombre": 12, "parJoueurEnPlus": 5, "maxEnVie": 4, "intervalle": 1.5 },
       "boss": { "id": "centaure", "nom": "Nessos le centaure", "annonce": "La grande porte s'ouvre…", "victoire": "Centaure vaincu !",
         "pv": 1500, "pvParJoueurEnPlus": 0.7, "furie": "Les grilles s'ouvrent !",
         "renforts": { "monstre": ["retiaire", "hoplomaque", "mirmillon"], "intervalle": 7, "hateParJoueurEnPlus": 0.4, "maxEnVie": 2, "furie": { "entree": 3, "parJoueurEnPlus": 1, "intervalle": 6, "maxEnVie": 3 } } }
+    },
+    {
+      "numero": 4, "nom": "Le nid de la Matriarche", "arene": "nid",
+      "vague": { "monstre": "araignee", "nombre": 14, "parJoueurEnPlus": 5, "maxEnVie": 4, "intervalle": 1 },
+      "boss": { "id": "matriarche", "nom": "La Matriarche", "annonce": "Quelque chose descend du plafond…", "victoire": "Matriarche vaincue !",
+        "pv": 1200, "pvParJoueurEnPlus": 0.7, "furie": "La Matriarche est furieuse !" },
+      "variante": { "monstre": "venimeuse", "chance": 0.15 }
     },
     {
       "numero": 5, "nom": "La bibliothèque maudite", "arene": "bibliotheque",

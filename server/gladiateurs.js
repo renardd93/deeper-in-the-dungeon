@@ -1,4 +1,4 @@
-// Niveau 4 : les gladiateurs de l'arène et tout ce qui y vole. Toutes les valeurs sont dans data/episodes.json.
+// Niveau 3 : les gladiateurs de l'arène et tout ce qui y vole. Toutes les valeurs sont dans data/episodes.json.
 // Le boss, le centaure, est dans centaure.js.
 //
 //   retiaire    filet et trident : tourne à distance et lance son filet, qui immobilise ; il vient alors au contact

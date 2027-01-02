@@ -269,7 +269,7 @@ function rale(al, duree, hz, ouvert = 0.5) { return tuyau(couches(duree, [voix(a
 // Peu de sons, à la demande d'Eymeric : l'arène est déjà bruyante. Rien pour les gestes, les filets ni le début des attaques qui se voient bien.
 /** Naseaux : souffle qui claque des lèvres */
 const renacler = (al, duree, bat = 26) => { const v = ondule(al, bat * 1.6), c = chute(0.03, duree * 0.3); let p = 0; return caler(gagner(filtrer(filtrer(bruit(al, duree, 'rose'), 'bas', courbe([0, 2600], [duree, 900])), 'haut', 160), t => { p += bat * (1 - 0.4 * t / duree) * (1 + 0.3 * v()) / 44100; return c(t) * Math.pow(0.5 + 0.5 * Math.sin(TOUR * p), 1.6); })); };
-/** Voix de guerrier (personnages seulement : au niveau 4, Eymeric y entendait un moteur). voyelle de 0 (o) à 1 (a) */
+/** Voix de guerrier (personnages seulement : au niveau 3, Eymeric y entendait un moteur). voyelle de 0 (o) à 1 (a) */
 export function crier(al, { duree, hz, force, voyelle = () => 1, rauque = 0.55, k = 1 }) {
   const f = (a, b) => t => (a + (b - a) * voyelle(t)) * k;
   return couches(duree, ...[1, 0.994].map((d, i) => [voix(al, { duree, hz: t => hz(t) * d, force, rauque, grain: 38, sous: 0.3, air: 0.3, tremble: 0.022, sature: 2.1, brut: 0.08, gueule: [[f(480, 760), 6, 1], [f(880, 1230), 8, 0.7], [2600 * k, 9, 0.35], [3500 * k, 9, 0.2]] }), i * 0.006, 1 - i * 0.4]));

@@ -1,4 +1,4 @@
-// Gladiateurs du niveau 4, construits et animés en code : le rétiaire (filet et trident), l'hoplomaque (lance et petit
+// Gladiateurs du niveau 3, construits et animés en code : le rétiaire (filet et trident), l'hoplomaque (lance et petit
 // bouclier rond) et le mirmillon (épée et grand bouclier). Un seul squelette rigide, une tenue et des postures par type.
 // Repère du modèle : il regarde +X, sa droite est +Z, Y vers le haut, le sol est à y = 0.
 

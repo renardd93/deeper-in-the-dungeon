@@ -11,13 +11,13 @@ const NOMS = {
   // Niveau 1
   'partie/impact:swind': 'Gardien : tourbillon', 'partie/impact:leap': 'Gardien : saut', 'partie/percuter:charge': 'Gardien : charge', 'partie/sauter': 'Squelettes explosifs',
   // Niveau 2
-  'matriarche/stepJets': 'Matriarche : jets de toile', 'partie/impact:chute': 'Matriarche : chute du plafond', 'matriarche/stepNappes:poison': 'Matriarche : nappe de poison', 'matriarche/stepNappes:poison mob': 'Nuage des araignées venimeuses',
-  // Niveau 3
   'pieuvre/balaye': 'Engloutisseuse : balayage', 'pieuvre/frappe': 'Engloutisseuse : tentacule abattue', 'pieuvre/stepEncres': 'Engloutisseuse : encre', 'pieuvre/gerbe': 'Engloutisseuse : plongée', 'pieuvre/etreinte': 'Engloutisseuse : étreinte',
   'crypte/stepPrises:tentacule': 'Engloutisseuse : étreinte', 'crypte/stepPrises:noye': 'Noyés : prise',
-  // Niveau 4
+  // Niveau 3
   'gladiateurs/stepTraits:fleche': 'Centaure : flèches', 'gladiateurs/stepTraits:filet': 'Rétiaires : filet', 'gladiateurs/stepTraits:lasso': 'Centaure : lasso', 'crypte/stepPrises:corde': 'Centaure : lasso', 'centaure/moudre': 'Centaure : hache tournoyante',
   'centaure/volerHache': 'Centaure : hache lancée', 'centaure/ruer': 'Centaure : ruade', 'partie/percuter:ruee': 'Centaure : ruée',
+  // Niveau 4
+  'matriarche/stepJets': 'Matriarche : jets de toile', 'partie/impact:chute': 'Matriarche : chute du plafond', 'matriarche/stepNappes:poison': 'Matriarche : nappe de poison', 'matriarche/stepNappes:poison mob': 'Nuage des araignées venimeuses',
   // Niveau 5
   'gladiateurs/stepTraits:plume': 'Archiviste : plumes', 'gladiateurs/stepTraits:mot': 'Grimoires', 'copies/frapper:pages': 'Archiviste : feuilles et repli en pages', 'copies/frapper:rature': 'Archiviste : ratures', 'copies/frapper:silence': 'Archiviste : cercle de silence',
   'copies/frapper:illusion': 'Archiviste : encre des illusions', 'archiviste/ranger': 'Archiviste : rangement des rayonnages', 'archiviste/pas:tourne': 'Pouvoir copié : tourbillon', 'archiviste/pas:charge': 'Pouvoir copié : charge',

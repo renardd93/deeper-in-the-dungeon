@@ -1,4 +1,4 @@
-// Tests du niveau 4 : amphithéâtre, gladiateurs et centaure (sans réseau). Les valeurs viennent de data/episodes.json.
+// Tests du niveau 3 : amphithéâtre, gladiateurs et centaure (sans réseau). Les valeurs viennent de data/episodes.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
@@ -372,7 +372,7 @@ test('colonnes : la ruée et la hache les renversent, on marche alors dessus et 
   P.debutEpisode(); assert.equal(P.arene, AR); assert.equal(P.instantane().ca, undefined);
 });
 
-test('partie complète de l\'épisode 4 à quatre : état toujours transmissible, tout est effacé à la victoire', () => {
+test('partie complète de l\'épisode 3 à quatre : état toujours transmissible, tout est effacé à la victoire', () => {
   const r = hasard(9), P = new Partie(d, { episode: EP.numero, alea: r });
   PERSOS.forEach((perso, i) => P.ajouterJoueur('j' + i, 'J' + i, { perso, niveau: 1, choix: [] })); for (const j of P.joueurs.values()) j.lv.fait = true;
   const vus = new Set(), nombre = v => { if (typeof v === 'number') assert.ok(Number.isFinite(v)); else if (v && typeof v === 'object') Object.values(v).forEach(nombre); };

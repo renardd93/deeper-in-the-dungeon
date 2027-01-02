@@ -1,6 +1,6 @@
 // Rendu Three.js (r128) de l'arène, adapté de la maquette 3D low-poly : caméra inclinée qui suit le joueur,
 // lune + torches + lanterne, modèles GLB animés (archer, squelette, Gardien, arène). Le barbare, le mage et le paladin sont construits en code (barbare.js, mage.js, paladin.js).
-// Les niveaux 2 (nid, Matriarche, petites araignées : nid.js et araignee.js) et 3 (crypte inondée, Engloutisseuse, noyés :
+// Les niveaux 4 (nid, Matriarche, petites araignées : nid.js et araignee.js) et 2 (crypte inondée, Engloutisseuse, noyés :
 // crypte.js, pieuvre.js et noye.js) sont construits en code, comme le 4 (amphithéâtre, centaure, gladiateurs : amphitheatre.js, centaure.js et gladiateur.js)
 // le 5 (bibliothèque, Archiviste, grimoires : bibliotheque.js, archiviste.js et grimoire.js)
 // le 6 (place d'exécution, jumeaux du bourreau, condamnés : echafaud.js, jumeaux.js et condamne.js)
@@ -504,7 +504,7 @@ export function creerRendu(scene3d) {
     sc.add(gp); return gp;
   }
 
-  // ---------- niveau 2 : petites araignées, Matriarche, œufs, jets, nappes ----------
+  // ---------- niveau 4 : petites araignées, Matriarche, œufs, jets, nappes ----------
   const VERT_POISON = 0x4cc814;
   const petites = new Map(), mortes = [];
   const PETITES = { araignee: 0.3, venimeuse: 0.35, noye: 1, comete: 1, ...Object.fromEntries([...GLADIATEURS, ...GRIMOIRES, ...CONDAMNES, ...REJETONS].map(k => [k, 1])) };      // monstres construits en code : type → échelle
@@ -614,7 +614,7 @@ export function creerRendu(scene3d) {
     return a.cocon;
   }
 
-  // ---------- niveau 3 : Engloutisseuse, tentacules, encre ----------
+  // ---------- niveau 2 : Engloutisseuse, tentacules, encre ----------
   let pieuvre = null;
   const tentacules = new Map(), encres = new Map();
   const encreM = new T3.MeshStandardMaterial({ color: 0x120a1e, emissive: 0x140826, roughness: 0.15, flatShading: true });
@@ -629,7 +629,7 @@ export function creerRendu(scene3d) {
   }
   const CORAIL = 0xff3a2a, VIF = 0xff8a10;
 
-  // ---------- niveau 4 : zones annoncées par le serveur, projectiles, filets, hache qui tourne ----------
+  // ---------- niveau 3 : zones annoncées par le serveur, projectiles, filets, hache qui tourne ----------
   // Une zone porte tout ce qu'il faut pour la dessiner (format décrit dans server/gladiateurs.js) : une nouvelle attaque
   // annoncée par un couloir, un secteur ou un cercle n'a donc rien à ajouter ici.
   const annonces = new Map(), parts = new Map();
@@ -932,7 +932,7 @@ export function creerRendu(scene3d) {
       case 'emballe': burst('soie', e.x, e.y, 1.2, 40, 1, 4, 0.5, 4, 0.4, 0.9, 0.7, 1.3, -8); ring(e.x, e.y, 40, 0xe0dcf0); if (e.id === moi) secousse = Math.max(secousse, 9); break;
       case 'cocon': case 'debat': burst('soie', e.x, e.y, 1.3, 7, 1, 3, 0, 3, 0.25, 0.5, 0.5, 0.9, -10); { const a = archers.get(e.id); if (a) a.choc = 1; } break;
       case 'libere': burst('soie', e.x, e.y, 1.2, 50, 2, 7, 1, 6, 0.4, 0.9, 0.7, 1.4, -12); ring(e.x, e.y, 45, 0xffe080); break;
-      // Niveau 3
+      // Niveau 2
       case 'maree': if (e.st === 'monte') secousse = Math.max(secousse, 6); break;
       case 'agrippe': if (areneId === 'echafaud') { burst('blood', e.x, e.y, 1, 18, 1, 4, 0.5, 4, 0.3, 0.7, 0.5, 1, -12); burst('spark', e.x, e.y, 1, 12, 1, 5, 0, 3, 0.2, 0.4, 0.4, 0.8, -9); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
         if (areneId === 'amphitheatre') { burst('corde', e.x, e.y, 1, 16, 1, 3, 0.5, 3, 0.3, 0.6, 0.5, 0.9, -8); sable(tx(e.x), tz(e.y), 18, 1.6); ring(e.x, e.y, 34, 0xff7a50); const a = archers.get(e.id); if (a) a.choc = 1; if (e.id === moi) secousse = Math.max(secousse, 10); break; }
@@ -983,7 +983,7 @@ export function creerRendu(scene3d) {
       case 'encre': burst('encre', e.x, e.y, 1.1, 30, 1, 6, 0, 4, 0.3, 0.7, 0.8, 1.7, -9); break;
       case 'tache': burst('encre', e.x, e.y, 0.8, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.7, 1.4, -12);
         lueur3d(flaqueG, flaqueM, tx(e.x), 0.03, tz(e.y), 2.4, (m, k) => { const q = 0.9 * (1 - Math.pow(k, 8) * 0.7); m.scale.set(q, 1, q * 0.8); }); break;
-      // Niveau 4
+      // Niveau 3
       case 'estoc': { const l = e.l / U, c = Math.cos(e.ang), s = Math.sin(e.ang); burst('spark', e.x + c * e.l * 0.9, e.y + s * e.l * 0.9, 1.3, 3, 0.5, 2, 0, 1, 0.1, 0.2, 0.4, 0.7, -5); for (let i = 0; i < 6; i++) part('sable', tx(e.x) + c * l * i / 6, 0.1, tz(e.y) + s * l * i / 6, c * rnd(0, 2), rnd(0.5, 1.6), s * rnd(0, 2), rnd(0.2, 0.45), rnd(0.5, 1), -7); break; }
       case 'bloque': burst('spark', e.x, e.y, 1.3, 10, 1.5, 4.5, 0, 3, 0.1, 0.3, 0.4, 0.8, -8); break;
       case 'lance': if (areneId === 'bibliotheque') { burst('magic', e.x, e.y, 1.7, 5, 1, 3, 0, 1.5, 0.12, 0.3, 0.4, 0.8, -4); break; }
@@ -1179,7 +1179,7 @@ export function creerRendu(scene3d) {
     if (areneId === 'amphitheatre') decors.amphitheatre.colonnesBrisees(E.ca || 0, premier);
     if (areneId === 'bibliotheque') { decors.bibliotheque.ranger(E.ca || 0, premier); decors.bibliotheque.trembler(E.b && (E.b.st === 'range' || E.b.st === 'cri')); }
     if (arcGarde) arcGarde.visible = false;
-    const D = DECORS[areneId], eau = E.ea ? E.ea.n : 0, surface = eauY(eau);      // surface de l'eau (niveau 3)
+    const D = DECORS[areneId], eau = E.ea ? E.ea.n : 0, surface = eauY(eau);      // surface de l'eau (niveau 2)
     const me = E.j.find(j => j.id === moi) || E.j[0];
     if (me) {
       const px = tx(me.x), pz = tz(me.y);
@@ -1851,7 +1851,7 @@ export function creerRendu(scene3d) {
   /** Peut-on voir ce point du jeu ? Toujours vrai hors du puits */
   const visible = (x, y) => noir.clarte(tx(x), tz(y)) > 0.12;
 
-  // Projectiles du niveau 4 et zones annoncées
+  // Projectiles du niveau 3 et zones annoncées
   function imageTraits(t, dt, E) {
     const vz = new Set(), va = new Set();
     for (const z of E.an || []) { vz.add(z.id); tracerZone(z); }

@@ -3,10 +3,10 @@
 // L'archer tire des flèches et le mage des projectiles de feu (stepFleches) ; le barbare et le paladin frappent au corps à corps (frapper).
 // Les protections du paladin (soins, bouclier sacré, aura, parade de face) sont regroupées dans une section à part.
 // La parade parfaite (esquive au dernier moment : ennemi ralenti, ressource rendue) a aussi sa section ; réglages dans data/pouvoirs.json.
-// Le boss du niveau 2 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
-// Niveau 3 : marée, noyés et joueurs agrippés dans crypte.js, boss (l'Engloutisseuse : tentacules, encre) dans pieuvre.js.
+// Le boss du niveau 4 (la Matriarche : œufs, toiles, poison) est dans matriarche.js.
+// Niveau 2 : marée, noyés et joueurs agrippés dans crypte.js, boss (l'Engloutisseuse : tentacules, encre) dans pieuvre.js.
 // Les bots alliés sont des joueurs comme les autres (j.bot) : bots.js leur fournit leurs entrées à chaque pas.
-// Niveau 4 : gladiateurs, filets et flèches dans gladiateurs.js, boss (le centaure, qui ne s'arrête jamais) dans centaure.js.
+// Niveau 3 : gladiateurs, filets et flèches dans gladiateurs.js, boss (le centaure, qui ne s'arrête jamais) dans centaure.js.
 // Niveau 5 : grimoires volants dans grimoires.js, boss (l'Archiviste, qui copie les pouvoirs des joueurs) dans archiviste.js et copies.js.
 // Niveau 6 : les jumeaux du bourreau dans jumeaux.js, les pièges de leur salle dans pieges.js. Un boss peut avoir plusieurs corps : tout ce qui le frappe passe par corps() et entamer().
 // Niveau 7 : la torche, les braseros, le noir et le couloir d'apprentissage dans puits.js, boss (le Rampant) dans rampant.js.
@@ -62,7 +62,7 @@ export class Partie {
     this.eau = null;    // marée de la crypte : { n (niveau), st, t }
     this.tentacules = [];
     this.encres = [];   // boules d'encre de la pieuvre
-    this.traits = [];   // projectiles du niveau 4 : filets, flèches du centaure
+    this.traits = [];   // projectiles du niveau 3 : filets, flèches du centaure
     this.sacs = {};     // tirages des vagues à plusieurs monstres
     this.nuages = [];   // sable soulevé par le centaure
     this.brisees = 0;   // colonnes que le centaure a renversées (un bit chacune) ; dans la bibliothèque, plan des rayonnages
@@ -1339,15 +1339,15 @@ export class Partie {
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b), ...jumeauxVus(this, b), ...rampantVu(b), ...mangeurVu(b) },
       f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
       z: [...this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })), ...sortsVus(this)],      // k 'm' : météore, 's' : sol consacré (t : temps restant) ; mal : copié par l'Archiviste
-      // Niveau 2 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
+      // Niveau 4 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
       o: this.oeufs.map(o => ({ id: o.id, x: r1(o.x), y: r1(o.y), sx: r1(o.sx), sy: r1(o.sy), v: r2(Math.max(0, o.vol)), vt: o.volT, t: r2(o.t) })),
       p: this.jets.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })),
       bb: this.bombes.map(o => ({ id: o.id, m: o.mid, x: r1(o.x), y: r1(o.y), r: o.r, t: r2(Math.max(0, o.t)), tt: o.duree })),      // bombes des squelettes explosifs (m : le squelette)
       n: this.nappes.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: z.r, sx: r1(z.sx), sy: r1(z.sy), v: r2(Math.max(0, z.vol)), vt: z.volT, t: r2(z.t), tt: z.duree })),
-      // Niveau 3 : marée (n : niveau, k : vitesse dans l'eau), tentacules, boules d'encre
+      // Niveau 2 : marée (n : niveau, k : vitesse dans l'eau), tentacules, boules d'encre
       ea: this.eau ? { n: Math.round(this.eau.n * 1000) / 1000, k: this.confEpisode().maree.ralenti, st: this.eau.st } : undefined,
       te: this.tentacules.length ? tentaculesVues(this) : undefined, en: this.encres.length ? encresVues(this) : undefined,
-      // Niveaux 4 et 5 : projectiles en vol (tr), zones annoncées au sol par les gladiateurs et le boss (an), nuage de sable (nu)
+      // Niveaux 3 et 5 : projectiles en vol (tr), zones annoncées au sol par les gladiateurs et le boss (an), nuage de sable (nu)
       ...traitsVus(this, [...annoncesCentaure(this), ...annoncesArchiviste(this), ...annoncesJumeaux(this), ...annoncesPieges(this), ...annoncesRampant(this), ...annoncesPuits(this), ...annoncesMangeur(this)]),
       pg: piegesVus(this),      // niveau 6 : pièges de la salle
       pu: puitsVu(this),      // niveau 7 : torche et braseros

@@ -49,7 +49,7 @@ const compare = ancien && { nom: ancien.nom || ancien.fichier, date: ancien.date
 writeFileSync(join(DOSSIER, fichier + '.html'), ecrireRapport(lot, R, compare));
 
 // ---------- résumé dans le terminal ----------
-const fleche = (m, e, k, f) => { const d = A && ecart(m[k], A.episodes.find(q => q.numero === e.numero)?.mesures[k]); return f(m[k].m ?? 0) + (d?.net ? ` (${d.d > 0 ? '+' : '-'}${f(Math.abs(d.d))})` : ''); };
+const fleche = (m, e, k, f) => { const d = A && ecart(m[k], A.episodes.find(q => q.id === e.id)?.mesures[k]); return f(m[k].m ?? 0) + (d?.net ? ` (${d.d > 0 ? '+' : '-'}${f(Math.abs(d.d))})` : ''); };
 console.log(`\n${R.finies} parties finies sur ${R.parties}, en ${duree((performance.now() - debut) / 1000)}. Moyennes par partie, toutes tentatives comprises :\n`);
 console.table(Object.fromEntries(R.episodes.map(e => [`${e.numero}. ${e.boss}`, {
   'réussi du 1er coup': fleche(e.mesures, e, 'premier', v => Math.round(v) + ' %'), tentatives: fleche(e.mesures, e, 'combats', nombre), morts: fleche(e.mesures, e, 'morts', nombre), 'temps de jeu': fleche(e.mesures, e, 'temps', duree),

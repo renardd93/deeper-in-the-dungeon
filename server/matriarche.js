@@ -1,4 +1,4 @@
-// Boss du niveau 2 : la Matriarche, une araignée géante. Toutes les valeurs sont dans data/episodes.json.
+// Boss du niveau 4 : la Matriarche, une araignée géante. Toutes les valeurs sont dans data/episodes.json.
 //
 // États : entree (descend de son fil) → walk → préparation d'une attaque → effet → rec (récupération, vulnérable) → walk
 //   oeufs    lance des œufs partout ; ceux qui ne sont pas détruits à temps libèrent une petite araignée

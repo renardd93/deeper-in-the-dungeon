@@ -29,7 +29,7 @@ export const TENTACULES = { abat: 'tentacule_abat' };
 export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_bouillonne' }, centaure: { moulinet: 'lasso_tourne', poussiere: 'sable_souleve' }, archiviste: { lecture: 'archiviste_murmure' },
   jumeaux: { moulinet: 'chaine_tourne', hisse: 'chaine_file', tourne: 'chaine_tourne', toupie: 'chaine_tourne', coud: 'fil_recoud', recoud: 'fil_recoud', tire: 'treuil' }, rampant: {}, mangeur: { mains: 'mains_tirent', gueule: 'mangeur_aspire', rayon: 'rayon_brule' } };      // les deux premiers : un frère seul ; les autres : ce qu'ils font à deux
 
-// Événements volontairement muets. Niveau 4 : Eymeric a retiré ces sons, l'arène était trop bruyante
+// Événements volontairement muets. Niveau 3 : Eymeric a retiré ces sons, l'arène était trop bruyante
 // (« hache » : la double hache s'entend déjà à chaque passage de la lame)
 // (« shoot », « coup », « roll », « tp » : les gestes du joueur local s'entendent sans attendre le serveur, voir geste ; ceux des autres sont muets)
 // (« chut » : l'Archiviste le dit en entrant dans cet état, voir ETATS ; « efface » : une illusion s'en va avec lui, ou avec la page qu'on lui arrache)

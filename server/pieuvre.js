@@ -1,4 +1,4 @@
-// Boss du niveau 3 : l'Engloutisseuse, une pieuvre géante. Toutes les valeurs sont dans data/episodes.json.
+// Boss du niveau 2 : l'Engloutisseuse, une pieuvre géante. Toutes les valeurs sont dans data/episodes.json.
 //
 // Elle reste dans une des trois fosses de la crypte et change de fosse en plongeant. b.z est sa profondeur : 0 à la surface,
 // FOND quand elle a disparu ; comme pour les autres boss, on ne peut la toucher qu'en dessous de 30.

@@ -1,4 +1,4 @@
-// Arène du niveau 4 : un amphithéâtre gallo-romain en fin d'après-midi. Construite en code (même ovale, mêmes colonnes et mêmes
+// Arène du niveau 3 : un amphithéâtre gallo-romain en fin d'après-midi. Construite en code (même ovale, mêmes colonnes et mêmes
 // portes que shared/arene.js) : piste de sable, podium en petit appareil à bandes de brique, grilles qui se lèvent quand un
 // gladiateur entre, gradins et public. Les colonnes basculent et se brisent quand le centaure les heurte.
 //

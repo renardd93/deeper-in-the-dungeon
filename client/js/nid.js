@@ -1,4 +1,4 @@
-// Arène du niveau 2 : le nid de la Matriarche. Construite en code (mêmes murs et mêmes obstacles que
+// Arène du niveau 4 : le nid de la Matriarche. Construite en code (mêmes murs et mêmes obstacles que
 // shared/arene.js), en low-poly : roche, soie, cocons, terriers et grappes d'œufs luisants.
 
 import * as T3 from 'three';

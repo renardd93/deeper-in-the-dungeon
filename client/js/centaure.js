@@ -1,4 +1,4 @@
-// Nessos, le centaure (boss du niveau 4), construit et animé en code. Il ne s'arrête jamais : les jambes suivent sa vitesse
+// Nessos, le centaure (boss du niveau 3), construit et animé en code. Il ne s'arrête jamais : les jambes suivent sa vitesse
 // réelle (trot, galop, ruée) et seul le buste change de posture. Pour une nouvelle attaque : une entrée dans POSTURES, du nom
 // de son état côté serveur, et au besoin ses accessoires dans maj().
 // Repère du modèle : il regarde +X, sa droite est +Z, Y vers le haut, le sol est à y = 0.

@@ -1,4 +1,4 @@
-// Tests du niveau 3 : marée, noyés, prises et Engloutisseuse (sans réseau). Les valeurs viennent de data/episodes.json.
+// Tests du niveau 2 : marée, noyés, prises et Engloutisseuse (sans réseau). Les valeurs viennent de data/episodes.json.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chargerDonnees } from '../server/donnees.js';
@@ -235,7 +235,7 @@ test('après la victoire, on passe à l\'épisode suivant sans erreur, et sans e
   P.choisir('j0', j.lv.choix[0]); agir(P, 5); assert.equal(P.phase, 'entree'); assert.equal(P.eau, null);
 });
 
-test('l\'état envoyé aux joueurs reste léger, et rien du niveau 3 n\'est envoyé dans les autres', () => {
+test('l\'état envoyé aux joueurs reste léger, et rien du niveau 2 n\'est envoyé dans les autres', () => {
   const { P } = crypte({ boss: true, eau: 1, n: 4 }); attaque(P, 'frappe'); assert.ok(JSON.stringify(P.instantane()).length < 6000);
-  for (const episode of [1, 2]) { const Q = new Partie(d, { episode }); Q.ajouterJoueur('a', 'A', { perso: 'archer', niveau: 1, choix: [] }); Q.joueurs.get('a').lv.fait = true; Q.step(DT); const s = Q.instantane(); assert.equal(Q.eau, null); for (const k of ['ea', 'te', 'en']) assert.equal(s[k], undefined); }
+  for (const episode of [1, EP.numero + 1]) { const Q = new Partie(d, { episode }); Q.ajouterJoueur('a', 'A', { perso: 'archer', niveau: 1, choix: [] }); Q.joueurs.get('a').lv.fait = true; Q.step(DT); const s = Q.instantane(); assert.equal(Q.eau, null); for (const k of ['ea', 'te', 'en']) assert.equal(s[k], undefined); }
 });

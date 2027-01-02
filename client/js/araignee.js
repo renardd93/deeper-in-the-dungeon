@@ -1,4 +1,4 @@
-// Araignées du niveau 2, construites et animées en code : la Matriarche (boss) et les petites araignées.
+// Araignées du niveau 4, construites et animées en code : la Matriarche (boss) et les petites araignées.
 // Un seul maillage à os rigides par araignée ; chaque patte est posée par cinématique inverse (le pied reste
 // planté au sol et fait un pas quand le corps s'éloigne), le reste du corps suit l'état envoyé par le serveur.
 //
