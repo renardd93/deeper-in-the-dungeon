@@ -12,6 +12,7 @@
 //   attaque   retenue tant qu'un allié est sur le trajet du projectile, dans l'arc ou dans la zone
 //
 // Pour un nouveau danger : l'ajouter dans dangers(). Pour un nouveau pouvoir : une entrée dans POUVOIRS (sinon les bots ne s'en servent pas).
+// Pour un nouveau consommable : une entrée dans CONSOMMABLES, du nom de son effet.
 
 import { cl, hyp, borner, collision, horsMurs, vueLibre, distanceLibre, dansEau, teleporter, longer, RAYONNAGE, TIRS } from '../shared/arene.js';
 import { touchable, pointProche } from './pieuvre.js';
@@ -24,6 +25,7 @@ import { eclaire, aPortee, solSur, sousPied } from './puits.js';
 import { secteurRevers } from './rampant.js';
 import { TIR } from './astres.js';
 import { traitFigure, aLombre } from './mangeur.js';
+import { inventaire, renaitra } from './consommables.js';
 
 const TOUR = Math.PI * 2;
 const JOUEUR = 12;      // rayon d'un joueur
@@ -66,6 +68,7 @@ const secteur = (x, y, a, r, ouverture) => (px, py) => { const d = hyp(px - x, p
  * Tout ce qui menace les joueurs en ce moment. Un danger : cle (le reconnaître d'un pas à l'autre), poids (à peu près ses dégâts), et
  *   zone : fond(x, y, t), et t0 à t1, le moment où elle frappe ; ou quand(x, y), si ce moment dépend de l'endroit
  *   tir  : projectile { x, y, vx, vy, r, t1 }
+ * ami : il vient d'un joueur ; sol : il ne menace que ce qui marche (le diablotin d'un mage vole)
  * contact : un combattant au corps à corps s'en accommode ; su : visible depuis longtemps, sans temps de réaction ; attendu : il
  *   sait que le coup va venir, il réagit deux fois plus vite ; mortel : une roulade n'en protège pas ; sauf : le joueur qu'il épargne ; pour : le seul qu'il menace
  */
@@ -114,16 +117,16 @@ function dangers(P) {
     else if (m.geste > 0) zone('n' + m.id, m.geste, m.geste, 26, cercle(m.x, m.y, m.r + s.portee, m.suivi));      // noyé, bras levés
     else zone('c' + m.id, m.cd, m.cd + 0.6, s.degats * mult, cercle(m.x, m.y, m.r + s.portee, m.suivi), { contact: true, su: true });
   }
-  for (const z of P.nappes) zone('z' + z.id, z.vol, z.vol + Math.min(z.t, 1.2), z.dps ? z.dps * 1.4 : 8, cercle(z.x, z.y, z.r - (z.dps ? 6 : JOUEUR)));
-  for (const [i, z] of (P.arene.toiles || []).entries()) zone('w' + i, 0, 1, 6, cercle(z.x, z.y, z.r - JOUEUR), { su: true });
+  for (const z of P.nappes) zone('z' + z.id, z.vol, z.vol + Math.min(z.t, 1.2), z.dps ? z.dps * 1.4 : 8, cercle(z.x, z.y, z.r - (z.dps ? 6 : JOUEUR)), { sol: true });
+  for (const [i, z] of (P.arene.toiles || []).entries()) zone('w' + i, 0, 1, 6, cercle(z.x, z.y, z.r - JOUEUR), { su: true, sol: true });
   for (const a of P.jets) tir('j' + a.salve, a, M.matriarche.jets.rayon, 24, HORIZON);
   for (const a of P.encres) tir('e' + a.id, a, M.pieuvre.encre.rayon, 14, a.t);
   for (const a of P.traits) if (a.but) zone('t' + a.id, reste(a), reste(a), a.but.degats, cercle(a.but.x, a.but.y, a.but.l)); else tir('t' + a.id, a, a.r, a.k === 'lasso' || a.k === 'filet' ? 26 : a.k === 'croc' ? 42 : a.degats, a.t > 0 ? a.t : HORIZON);
   for (const z of P.sorts) zone('s' + z.id, z.t, Math.max(0, z.t) + z.tenue, z.dps ? z.dps * 1.2 : z.degats || 16, forme(z));
   // Tir ami : projectiles, zones et tourbillons des autres joueurs
-  for (const a of P.joueurs.values()) if (a.tourb && a.etat === 'ok') zone('v' + a.id, 0, a.tourb.t, 12, cercle(a.x, a.y, a.tourb.p.rayon), { su: true, sauf: a.id });
-  for (const a of P.fleches) if (!a.soin) tir('f' + a.id, a, a.r + (a.boum ? 20 : 0), a.boum ? 16 : a.dmg * P.regles.tirAmi, a.life, { sauf: a.own });
-  for (const z of P.zones) if (z.k !== 's') zone('p' + z.id, z.delai, z.delai + (z.tm || 0), z.boum ? 22 : 10, cercle(z.x, z.y, z.r), { sauf: z.boum && z.own });
+  for (const a of P.joueurs.values()) if (a.tourb && a.etat === 'ok') zone('v' + a.id, 0, a.tourb.t, 12, cercle(a.x, a.y, a.tourb.p.rayon), { su: true, sauf: a.id, ami: true });
+  for (const a of P.fleches) if (!a.soin && !a.fam) tir('f' + a.id, a, a.r + (a.boum ? 20 : 0), a.boum ? 16 : a.dmg * P.regles.tirAmi, a.life, { sauf: a.own, ami: true });
+  for (const z of P.zones) if (z.k !== 's' && z.k !== 'd') zone('p' + z.id, z.delai, z.delai + (z.tm || 0), z.boum ? 22 : 10, cercle(z.x, z.y, z.r), { sauf: z.boum && z.own, ami: true });
   if (P.puits) vides(P, zone);
   if (!b) return l;
 
@@ -201,6 +204,11 @@ function dangers(P) {
   else if (b.k === 'mangeur') astres(P, b, g, zone, tir);
   return l;
 }
+/** La même liste, calculée une seule fois par pas : les bots la regardent, et le diablotin du mage est blessé par ce qu'elle annonce */
+export function menaces(P) {
+  if (P.menaces?.tick !== P.tick) P.menaces = { tick: P.tick, l: dangers(P) };
+  return P.menaces.l;
+}
 // Niveau 8 : les planètes et les rochers que l'on heurte, et tout ce que le Mangeur d'astres annonce. Ses tirs sont ajoutés pour chaque bot (gerbes)
 function astres(P, b, g, zone, tir) {
   const m = b.mult;
@@ -242,10 +250,10 @@ function ombreProche(P, j, b) {
 // Niveau 7 : les pieux blessent, le gouffre et les dalles effondrées tuent ; une dalle qui tremble va céder ; la cage à feu s'abat
 function vides(P, zone) {
   const ar = P.arene, q = P.puits, G = ar.gouffre, g = P.d.episodes.monstres.rampant.puits, c = q.cage;
-  for (const [i, z] of ar.trous.entries()) zone('trou' + i, 0, HORIZON, 24, cercle(z.x, z.y, z.r - 10), { su: true });
+  for (const [i, z] of ar.trous.entries()) zone('trou' + i, 0, HORIZON, 24, cercle(z.x, z.y, z.r - 10), { su: true, sol: true });
   if (ar.etape < 2) return;
-  zone('vide', 0, HORIZON, 95, (x, y) => { const dx = Math.abs(x - G.x), dy = Math.abs(y - G.y), d = hyp(dx, dy); return Math.min(G.r - d, dx - G.pont, dy - G.pont, d - G.coeur) + 9; }, { su: true });
-  for (const [i, o] of q.dalles.entries()) { const z = o.z, use = o.use / g.dalles.tient; zone('dalle' + i, 0, HORIZON, o.chute ? 95 : use > 0.25 ? 70 : 10, (x, y) => { const c = Math.cos(z.a), s = Math.sin(z.a), dx = x - z.x, dy = y - z.y; return z.l + 8 - Math.max(Math.abs(dx * c + dy * s), Math.abs(dy * c - dx * s)); }, { su: true }); }
+  zone('vide', 0, HORIZON, 95, (x, y) => { const dx = Math.abs(x - G.x), dy = Math.abs(y - G.y), d = hyp(dx, dy); return Math.min(G.r - d, dx - G.pont, dy - G.pont, d - G.coeur) + 9; }, { su: true, sol: true });
+  for (const [i, o] of q.dalles.entries()) { const z = o.z, use = o.use / g.dalles.tient; zone('dalle' + i, 0, HORIZON, o.chute ? 95 : use > 0.25 ? 70 : 10, (x, y) => { const c = Math.cos(z.a), s = Math.sin(z.a), dx = x - z.x, dy = y - z.y; return z.l + 8 - Math.max(Math.abs(dx * c + dy * s), Math.abs(dy * c - dx * s)); }, { su: true, sol: true }); }
   if (c.st === 1) zone('cage', c.t, c.t, g.cage.degats, cercle(ar.cage.x, ar.cage.y, ar.cage.r));
 }
 // Niveau 6 : trappes et rigoles en feu
@@ -253,11 +261,11 @@ function pieges(P, zone, g, b) {
   const { trappes, rigoles: f } = P.pieges, ar = P.arene, carre = z => (x, y) => z.l + 5 - Math.max(Math.abs(x - z.x), Math.abs(y - z.y));
   for (const [i, z] of ar.trappes.entries()) {
     const q = trappes[i], poids = g.trappes.degats * b.mult + 12;
-    if (q.st === 'fermee') zone('trappe' + i, 0, 1, 7, carre(z), { su: true });
-    else if (q.st === 'grince') zone('grince' + i, q.t, q.t + 1, poids, carre(z));
-    else if (q.st === 'ouverte') zone('ouverte' + i, 0, Math.min(1, q.t), poids, carre(z), { su: true });
+    if (q.st === 'fermee') zone('trappe' + i, 0, 1, 7, carre(z), { su: true, sol: true });
+    else if (q.st === 'grince') zone('grince' + i, q.t, q.t + 1, poids, carre(z), { sol: true });
+    else if (q.st === 'ouverte') zone('ouverte' + i, 0, Math.min(1, q.t), poids, carre(z), { su: true, sol: true });
   }
-  for (const i of f.l) { const z = ar.rigoles[i], couve = f.st === 'couve'; zone('rigole' + i, couve ? f.t : 0, couve ? f.t + 1 : Math.min(1, f.t), g.rigoles.degats * b.mult, couloir(z.x, z.y, z.a, z.l, g.rigoles.largeur / 2), { su: !couve }); }
+  for (const i of f.l) { const z = ar.rigoles[i], couve = f.st === 'couve'; zone('rigole' + i, couve ? f.t : 0, couve ? f.t + 1 : Math.min(1, f.t), g.rigoles.degats * b.mult, couloir(z.x, z.y, z.a, z.l, g.rigoles.largeur / 2), { su: !couve, sol: true }); }
 }
 // Zone au sol décrite comme dans copies.js (cercle, couloir ou secteur)
 const forme = z => (z.f === 'c' ? cercle(z.x, z.y, z.l) : z.f === 's' ? secteur(z.x, z.y, z.a, z.l, z.o) : couloir(z.x, z.y, z.a, z.l, z.w / 2));
@@ -487,7 +495,7 @@ function choisirCible(P, j, ia) {
 function attribuerReleves(P) {
   const libres = P.joueursActifs().filter(j => j.bot && !j.cocon && !j.prise), R = P.regles;
   for (const j of libres) j.ia.blesse = null;
-  for (const a of [...P.joueurs.values()].filter(a => a.etat === 'aterre').sort((a, b) => !!a.bot - !!b.bot || a.saigne - b.saigne)) {
+  for (const a of [...P.joueurs.values()].filter(a => a.etat === 'aterre' && !renaitra(a)).sort((a, b) => !!a.bot - !!b.bot || a.saigne - b.saigne)) {
     if (P.joueursActifs().some(j => !j.bot && j.relDemande && dist(j, a) < R.porteeRelever + a.r)) continue;      // un joueur s'en occupe
     const qui = libres.filter(j => !j.ia.blesse && dist(j, a) / j.st.vitesse + R.tempsRelever < a.saigne + 1)
       .sort((j, k) => dist(j, a) * (j.st.garde ? 0.7 : 1) - dist(k, a) * (k.st.garde ? 0.7 : 1))[0];
@@ -560,14 +568,32 @@ const POUVOIRS = {
   defi: (P, j, p, o) => j.hp > j.st.pvMax * 0.6 && o.nb(j.x, j.y, p.rayon) > 1 && P.joueursActifs().some(a => a !== j && a.hp < a.st.pvMax * 0.6) && {},
 };
 
-// Consommables de l'inventaire : la potion quand il est blessé, les autres pendant le boss
-function consommable(P, j) {
-  const inv = (j.profil.choix || []).filter(id => P.d.objetsParId[id]?.type === 'consommable');
-  return inv.findIndex((id, i) => {
-    const e = P.d.objetsParId[id].effet;
-    if (j.conso.has(i)) return false;
-    return e.soin ? j.hp < j.st.pvMax * 0.4 : e.ressource ? j.res < j.st.ressourceMax * 0.2 : e.armureBoost ? P.phase === 'boss' && j.hp < j.st.pvMax * 0.7 : P.phase === 'boss';
-  });
+// Consommables de l'inventaire. Chacun dit s'il faut s'en servir maintenant : faux, vrai, ou le point visé { ax, ay } ; ceux qui n'ont pas
+// d'entrée ici servent dès que le boss est là
+const CONSOMMABLES = {
+  renaissance: () => false,      // elle se déclenche toute seule
+  soin: (P, j, part) => part < 0.4,
+  ressource: (P, j) => j.res < j.st.ressourceMax * 0.2,
+  armureBoost: (P, j, part) => P.phase === 'boss' && part < 0.7,
+  vitesseBoost: (P, j, part) => P.phase === 'boss' && part < 0.7,
+  retour: (P, j, part) => part < 0.35 && !j.lien && !j.tombe && !!j.memoire[0] && j.memoire[0].hp > j.hp + j.st.pvMax * 0.3,
+  miroir: (P, j) => P.phase === 'boss' && !j.miroir && P.jets.length + P.encres.length + P.traits.length + (P.astres?.l.length || 0) > 0,
+  grappin(P, j, part, c) {      // pour ramener un blessé trop loin
+    const a = j.ia.blesse, d = a && dist(a, j);
+    return !!a && a.etat === 'aterre' && !a.tracte && d > 120 && d < c.portee && !(j.prise || j.lien || j.trou || j.tombe || j.imm > 0 || j.roll > 0 || j.charge > 0) && vueLibre(j.x, j.y, a.x, a.y, P.arene) && { ax: a.x, ay: a.y };
+  },
+  increvable: (P, j, part) => P.phase === 'boss' && part < 0.3,
+  banniere: (P, j, part, c) => P.phase === 'boss' && P.joueursActifs().some(a => a.hp < a.st.pvMax * 0.65 && dist(a, j) < c.rayon - 15),
+};
+function consommable(P, j, e) {
+  for (const [i, id] of inventaire(P, j).entries()) {
+    const c = P.d.objetsParId[id].effet, cle = Object.keys(c).find(k => CONSOMMABLES[k]);
+    if (j.conso.has(i)) continue;
+    const quoi = cle ? CONSOMMABLES[cle](P, j, j.hp / j.st.pvMax, c[cle]) : P.phase === 'boss';
+    if (!quoi || quoi.ax !== undefined && e.pw.some(Boolean)) continue;
+    e.use = i; if (quoi.ax !== undefined) Object.assign(e, quoi);
+    return;
+  }
 }
 
 // ---------- décision ----------
@@ -713,7 +739,7 @@ function jouer(P, j, l, dt) {
   if (P.puits) garderPied(P, j, e);
   if (P.puits) {      // la touche qui ramasse la torche sert aussi à relever : il ne la maintient que pour un blessé
     e.rel = !!ia.blesse || !!ia.torche && P.tick % 2 === 0 && aPortee(P, j);
-    if (P.puits.t.par === j.id) { ia.gene = false; e.aim = P.boss ? vers(j, P.boss) : vers(j, but); e.fire = !!mene?.pose && dist(j, mene) < mene.max + 14 && !j.clic; e.use = consommable(P, j); return e; }
+    if (P.puits.t.par === j.id) { ia.gene = false; e.aim = P.boss ? vers(j, P.boss) : vers(j, but); e.fire = !!mene?.pose && dist(j, mene) < mene.max + 14 && !j.clic; consommable(P, j, e); return e; }
   }
   if (!combat || !c) { ia.gene = false; return e; }
 
@@ -741,7 +767,7 @@ function jouer(P, j, l, dt) {
       break;
     }
   }
-  e.use = consommable(P, j);
+  consommable(P, j, e);
   return e;
 }
 
@@ -761,6 +787,6 @@ export function penserBots(P, dt) {
   for (const j of bots) j.ia ||= nouvelleIa(P);
   attribuerReleves(P);
   attribuerTorche(P); attribuerChaine(P);
-  const l = dangers(P);
+  const l = menaces(P);
   for (const j of bots) if (j.etat === 'ok') P.entree(j.id, jouer(P, j, l, dt));
 }

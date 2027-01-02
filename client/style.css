@@ -97,7 +97,9 @@ kbd { display: inline-block; min-width: 1.6em; text-align: center; padding: 0 4p
 /* Réduit au silence : cases barrées, avec le temps qui reste */
 #pouvoirs .slot.vole { border-color: #ff3058; } #pouvoirs .slot.vole::before { content: attr(data-vole); position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; font-size: 19px; font-weight: bold; color: #ffd0d8; text-shadow: 0 0 6px #000; background: repeating-linear-gradient(45deg, #2c0610e6 0 9px, #4a0c1ce6 9px 13px); }
 #pouvoirs.muet .slot:not(.vide):not(.roulade) { border-color: #9050ff; } #pouvoirs.muet .slot:not(.vide):not(.roulade)::after { content: attr(data-muet); position: absolute; inset: 0; display: grid; place-items: center; font-size: 19px; font-weight: bold; color: #e2ccff; text-shadow: 0 0 6px #000; background: linear-gradient(135deg, #1a0c2ce0 47%, #9050ff 47%, #9050ff 53%, #1a0c2ce0 53%); }
-.slot.cons { width: 46px; height: 46px; border-color: #3a5a3a; }
+.slot.cons { width: 60px; height: 46px; border-color: #3a5a3a; font-size: 9px; padding: 12px 1px 1px; }
+/* Miroir de poche armé ; luciole, qui se déclenche toute seule */
+.slot.cons.arme { border-color: #5cffa0; box-shadow: inset 0 0 8px #2a9a60; } .slot.cons.auto { border-color: #b8c850; }
 #allies { position: absolute; left: 20px; top: 20px; display: grid; gap: 8px; width: 200px; }
 .allie { background: #0d0a12aa; border-left: 4px solid var(--c); padding: 6px 8px; border-radius: 4px; font-size: 13px; }
 .allie .barre { height: 6px; } .allie .barre i { background: #c84040; }

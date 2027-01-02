@@ -31,6 +31,7 @@ import { hyp, cl, collision, distanceLibre, areneDe } from '../shared/arene.js';
 import { tourner } from './partie.js';
 import { lancerTrait, norme, faireSigne, appelerGarde } from './gladiateurs.js';
 import { saisir } from './crypte.js';
+import { refleter } from './consommables.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -281,8 +282,10 @@ function volerHache(P, a, dt) {
   if (a.retour && d < b.r + l) { P.ev.push({ k: 'rattrape', x: r1(b.x), y: r1(b.y) }); return true; }
   a.ang = vers(a, { x: bx, y: by }); a.vx = Math.cos(a.ang) * l / dt; a.vy = Math.sin(a.ang) * l / dt;
   a.x += Math.cos(a.ang) * Math.min(l, d); a.y += Math.sin(a.ang) * Math.min(l, d);
-  const pare = !a.retour && P.parer(a, a.r);
+  let pare = !a.retour && P.parer(a, a.r);
   const touche = o => hyp(o.x - a.x, o.y - a.y) < a.r + JOUEUR;
+  // Miroir de poche : à l'aller, elle repart comme devant un bouclier
+  if (!pare) for (const j of P.joueurs.values()) if (!a.touches.has(j) && !j.prise && touche(j) && refleter(P, j, a, b)) { a.touches.add(j); pare = !a.retour; break; }
   for (const j of P.joueurs.values()) if (!a.touches.has(j) && !j.prise && (P.parfaite(j, b, touche) || !pare && j.etat === 'ok' && touche(j) && P.blesserJoueur(j, a.degats, a.x, a.y))) a.touches.add(j);
   for (const m of P.mobs) if (!a.touches.has(m) && hyp(m.x - a.x, m.y - a.y) < a.r + m.r) { a.touches.add(m); bousculer(P, m); }
   if (a.retour || !pare && d > l) return false;

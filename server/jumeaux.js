@@ -698,7 +698,7 @@ function cogner(P, b, g, duree, m, force = 470) {
 }
 /** La lame est tombée sur un joueur encore enchaîné : mort sur le coup, rien ne l'en protège */
 function executer(P, j) {
-  j.bouclier = null; j.inv = 0;
+  j.bouclier = j.increvable = null; j.inv = 0;
   P.tomber(j); j.etat = 'mort'; j.saigne = 0;
   P.ev.push({ k: 'pdie', id: j.id, x: r1(j.x), y: r1(j.y) });
 }

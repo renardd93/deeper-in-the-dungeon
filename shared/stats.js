@@ -13,7 +13,7 @@ export function statsJoueur(donnees, profil, boosts = {}) {
     if (o.talent) talents.add(o.talent);
   }
   s.cooldown = Math.max(0.4, s.cooldown);
-  s.vitesse = Math.max(60, s.vitesse);
+  s.vitesse = Math.max(60, s.vitesse) + (boosts.vitesse || 0);
   if (boosts.armure) s.armure += boosts.armure;
   if (boosts.degats) s.degats *= 1 + boosts.degats;
   if (boosts.regen) s.regenRessource *= boosts.regen;

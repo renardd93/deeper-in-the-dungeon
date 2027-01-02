@@ -74,6 +74,26 @@ Réglages : `parade` dans `data/pouvoirs.json` (`fenetre`, `vitesse`, `duree`, `
 Plusieurs joueurs peuvent prendre le même personnage. Chaque personnage a sa propre progression (niveau, récompenses, épisode atteint).
 Dans `data/levelup.json`, `"perso"` réserve une récompense à un personnage ; sans ce champ, elle est commune. `"pour"` change le nom et la description d'une récompense commune pour un personnage (« Fiole de mana »).
 
+### Consommables
+
+Chaque consommable sert une fois par épisode, avec les touches 1 à 9. Un objet qui ne peut rien faire (rien à portée, pas de place) n'est pas dépensé. Toutes les valeurs sont dans `data/levelup.json`, champ `effet`.
+
+| Objet | Pour | Effet | Réglages |
+|---|---|---|---|
+| Potion de hâte | tous | +100 de vitesse de marche pendant 8 s ; l'esquive et la charge ne changent pas | `vitesseBoost`, `duree` |
+| Luciole de résurrection | tous | se déclenche seule : relève son joueur 2 s après sa chute, avec 20 % de ses PV | `renaissance` : `delai`, `pv` |
+| Sablier fêlé | tous | ramène où l'on était 4 s plus tôt, avec les PV d'alors ; libère d'une prise | `retour.duree` |
+| Miroir de poche | tous | s'arme ; le prochain projectile ennemi repart vers son tireur et vaut `secondes` secondes d'attaques du joueur | `miroir.secondes` |
+| Parchemin de diablotin | mage | diablotin volant de 20 PV, qui tire sur l'ennemi le plus proche ; il reste jusqu'à la fin de l'épisode s'il survit | `diablotin` : `pv`, `degats`, `cadence`, `portee`, `vitesse`, `vitesseProjectile` |
+| Flèche-grappin | archer | tire l'archer vers le point visé, ou ramène l'allié à terre visé ; intouchable pendant le vol, et passe au-dessus des trous | `grappin` : `portee`, `vitesse`, `vise` (écart toléré avec le curseur) |
+| Hydromel enragé | barbare | ne peut pas tomber sous 1 PV pendant 4 s, puis étourdi 1 s | `duree`, `increvable.etourdi` |
+| Bannière sacrée | paladin | plantée 12 s : −35 % de dégâts pour tous ceux qui sont dans son cercle, sans cumul | `banniere` : `rayon`, `reduction`, `duree` |
+
+- Ce qui tue sur le coup sans relève possible (trou noir du niveau 8, gouffre du niveau 7, lame du niveau 6) ignore la luciole et l'hydromel.
+- Le groupe n'a pas perdu tant qu'une luciole va relever quelqu'un.
+- Le miroir ne sert à rien face à un boss sans projectile (niveaux 1 et 7).
+- Nouvelle attaque ennemie à distance : appeler `refleter` (`server/consommables.js`) là où elle touche un joueur, et la déclarer dans `dangers` (`server/bots.js`) pour que les bots l'esquivent et qu'elle blesse le diablotin.
+
 ## Déroulé d'un épisode
 
 1. **Level up** : chaque joueur choisit 1 récompense parmi 4 (équipement, consommable ou augmentation : pouvoir, amélioration, talent, passif), avec une relance.
@@ -386,6 +406,7 @@ node outils/essai-niveau8.mjs         # visite de l'épisode 8 : planètes, com�
 node outils/essai-barbare.mjs         # visite du barbare : choix du personnage, gestes et pouvoirs
 node outils/essai-mage.mjs            # visite du mage : téléportation, sorts, œufs et cocon de l'épisode 4
 node outils/essai-paladin.mjs         # visite du paladin : soins, charge au bouclier, protections, épisode 4
+node outils/essai-consommables.mjs    # visite des consommables : chaque objet, une capture par étape
 node outils/essai-bots.mjs            # bots alliés : salon, relève, un combat à chaque niveau
 node outils/essai-charge.mjs          # charge du Gardien : une capture par étape
 node outils/essai-parade.mjs          # parade parfaite : les quatre personnages, les deux boss

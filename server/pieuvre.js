@@ -17,6 +17,7 @@
 import { GUE, cl, hyp, dansPilier, distanceLibre } from '../shared/arene.js';
 import { tourner } from './partie.js';
 import { noye, saisir, lacher, monter } from './crypte.js';
+import { refleter } from './consommables.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -314,6 +315,7 @@ export function stepEncres(P, dt) {
     if (!fin) for (const j of P.joueurs.values()) fin = P.parfaite(j, P.boss, touche) || fin;
     fin = fin || P.parer(e, c.rayon);
     if (!fin) for (const j of P.joueurs.values()) {
+      if (touche(j) && refleter(P, j, e, P.boss)) { fin = true; break; }
       if (j.etat !== 'ok' || !touche(j) || !P.blesserJoueur(j, c.degats * e.mult, e.x - e.vx * 0.05, e.y - e.vy * 0.05)) continue;
       j.encre = c.aveugle;
       fin = true;

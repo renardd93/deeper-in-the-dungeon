@@ -13,6 +13,7 @@
 
 import { cl, hyp, collision, dansPilier } from '../shared/arene.js';
 import { tourner } from './partie.js';
+import { refleter } from './consommables.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -235,6 +236,7 @@ export function stepJets(P, dt) {
     if (!fin) for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= g.rayon + j.r) continue;
       if (j.cocon) { fin = true; break; }                // le cocon arrête les jets
+      if (refleter(P, j, a, P.boss)) { fin = true; break; }
       if (!P.blesserJoueur(j, g.degats * a.mult, a.x - a.vx * 0.05, a.y - a.vy * 0.05)) continue;   // roulade : le tir passe
       j.kx = j.ky = 0;
       const deSuite = j.salve === a.salve - 1;             // déjà touché par la salve précédente

@@ -5,6 +5,7 @@
 // une parade parfaite renvoie les violets au boss. Valeurs dans data/episodes.json (mangeur.tirs, mangeur.renvoi, comete).
 
 import { cl, hyp, TIRS } from '../shared/arene.js';
+import { miroiter } from './consommables.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const conf = P => P.d.episodes.monstres.mangeur;
@@ -62,10 +63,18 @@ function renvoyer(P, s, c) {
   }
   return false;
 }
+/** Miroir de poche : ce tir, quelle que soit sa couleur, repart aussi vers le boss */
+function refleter(P, j, s, b, c) {
+  if (!b || !miroiter(P, j)) return false;
+  Object.assign(s, { k: TIR.rendu, r: TIRS.rayon[TIR.rendu], own: j.id, avale: false, courbe: 0, secondes: j.miroir.secondes, neuf: 1 }); viser(s, b, c.vitesse);
+  j.miroir = null;
+  P.ev.push({ k: 'renvoi', id: j.id, x: r1(s.x), y: r1(s.y) });
+  return true;
+}
 const viser = (s, b, v) => { const a = Math.atan2(b.y - s.y, b.x - s.x), vx = r1(Math.cos(a) * v), vy = r1(Math.sin(a) * v); if (Math.abs(vx - s.vx) + Math.abs(vy - s.vy) > v * 0.03) { s.vx = vx; s.vy = vy; s.neuf = 1; } };
 /** Ce que vaut un tir renvoyé : tant de secondes des coups de celui qui l'a renvoyé. La protection des planètes ne l'arrête pas */
 function rendre(P, s, c) {
-  const b = P.boss, j = P.joueurs.get(s.own), d = (j ? j.st.degats / j.st.cadence : 20) * c.secondes;
+  const b = P.boss, j = P.joueurs.get(s.own), d = (j ? j.st.degats / j.st.cadence : 20) * (s.secondes || c.secondes);
   b.hurt = 0.1; P.ev.push({ k: 'bhit', x: r1(s.x), y: r1(s.y), ang: r1(Math.atan2(s.vy, s.vx)), rd: 1 });
   if (b.nova) { b.nova.t -= c.nova; return; }      // pendant la supernova, chaque tir renvoyé l'épuise un peu plus vite
   b.renvoi = true; P.entamer(b, d); b.renvoi = false;
@@ -108,6 +117,7 @@ export function stepAstres(P, dt, lunes = [], gueule = null, avaler = null) {
     let touche = false;
     for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(s.x - j.x, s.y - j.y) >= s.r + TIRS.coeur || P.esquive(j)) continue;
+      if (refleter(P, j, s, b, g.renvoi)) break;
       const kx = j.kx, ky = j.ky;
       if (!P.blesserJoueur(j, g.tirs.degats[s.k] * mult, s.x, s.y)) continue;      // encore protégé par le coup précédent : le tir passe
       j.inv = Math.max(j.inv, g.tirs.repit); j.kx = kx; j.ky = ky;      // pas de recul : il le jetterait sur d'autres tirs

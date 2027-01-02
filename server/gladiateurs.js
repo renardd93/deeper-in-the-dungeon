@@ -13,6 +13,7 @@
 
 import { hyp, vueLibre, dansPilier, horsMurs, borner } from '../shared/arene.js';
 import { tourner } from './partie.js';
+import { refleter } from './consommables.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -195,6 +196,7 @@ export function stepTraits(P, dt) {
     fin = fin || pare;
     if (!fin) for (const j of P.joueurs.values()) {
       if (j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= a.r + j.r) continue;
+      if (refleter(P, j, a, a.de)) { pare = fin = true; break; }
       if (a.fin && !a.degats) { fin = !P.esquive(j) && j.inv <= 0; if (fin) break; continue; }      // il éclate au contact : c'est l'explosion qui blesse
       if (!P.blesserJoueur(j, a.degats, a.x - a.vx * 0.05, a.y - a.vy * 0.05)) continue;
       (a.effet || EFFETS[a.k])?.(P, j, a);

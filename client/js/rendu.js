@@ -35,6 +35,7 @@ import { creerAstres, creerComete, majComete, majCometeMort, MATIERE_TIR } from 
 import { creerBarbare } from './barbare.js';
 import { creerMage } from './mage.js';
 import { creerPaladin } from './paladin.js';
+import { creerDiablotin, majDiablotin, creerBanniere } from './invocations.js';
 
 const U = 20, tx = x => (x - W / 2) / U, tz = y => (y - H / 2) / U;
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -344,7 +345,7 @@ export function creerRendu(scene3d) {
     return o;
   }
   // Sol consacré : disque doré, croix au centre et lueurs qui montent
-  const sols = new Map(), solG = { disque: new T3.CircleGeometry(1, 48), bord: new T3.RingGeometry(0.95, 1, 64), cercle: new T3.RingGeometry(0.6, 0.625, 48), long: new T3.PlaneGeometry(0.09, 1.0), large: new T3.PlaneGeometry(0.62, 0.09) };
+  const sols = new Map(), solG = { disque: new T3.CircleGeometry(1, 48), bord: new T3.RingGeometry(0.95, 1, 64), fin: new T3.RingGeometry(0.98, 1, 72), cercle: new T3.RingGeometry(0.6, 0.625, 48), long: new T3.PlaneGeometry(0.09, 1.0), large: new T3.PlaneGeometry(0.62, 0.09) };
   const solMal = additif(0x9a40ff, 0.6);      // le même, copié par l'Archiviste
   function solConsacre(z) {
     let o = sols.get(z.id);
@@ -358,6 +359,49 @@ export function creerRendu(scene3d) {
     return o;
   }
   function oterSol(id, o) { sc.remove(o); for (const m of o.userData.m) m.material.dispose(); sols.delete(id); }
+
+  // ---------- consommables ----------
+  // Bannière sacrée : plantée au milieu de la zone qu'elle protège (bord doré)
+  const bannieres = new Map();
+  function banniere(z) {
+    let o = bannieres.get(z.id);
+    if (!o) {
+      o = creerBanniere(); o.t = 0; o.gp.position.set(tx(z.x), hautSol(z.x, z.y), tz(z.y));
+      o.ronds = [[solG.disque, 0.08, 0.045], [solG.fin, 0.6, 0.06]].map(([g, op, y]) => { const m = new T3.Mesh(g, solM.clone()); m.rotation.x = -Math.PI / 2; m.position.y = y; m.userData.op = op; m.scale.setScalar(z.r / U); o.gp.add(m); return m; });
+      sc.add(o.gp); bannieres.set(z.id, o);
+    }
+    return o;
+  }
+  function oterBanniere(id, o) { sc.remove(o.gp); for (const m of o.ronds) m.material.dispose(); o.liberer(); bannieres.delete(id); }
+  const diablotins = new Map();
+  const oterDiablotin = (id, o) => { sc.remove(o.gp); o.liberer(); diablotins.delete(id); };
+  // Corde du grappin, tendue entre l'archer et l'endroit (ou l'allié) où la flèche s'est plantée
+  const cordes = [], cordeG = new T3.CylinderGeometry(0.035, 0.035, 1, 5), cordeM = new T3.MeshBasicMaterial({ color: couleur(0xc8a468) }), versZ = new T3.Vector3(), debutC = new T3.Vector3(), finC = new T3.Vector3();
+  function tendre(e) {
+    const m = new T3.Mesh(cordeG, cordeM); sc.add(m);
+    cordes.push({ m, de: e.id, a: e.a, x: tx(e.x1), z: tz(e.y1), l: e.a ? 1.5 : Math.hypot(e.x1 - e.x, e.y1 - e.y) / 900 + 0.08 });
+  }
+  function majCordes(E, dt) {
+    for (let i = cordes.length - 1; i >= 0; i--) {
+      const c = cordes[i], j = E.j.find(j => j.id === c.de), b = c.a && E.j.find(j => j.id === c.a);
+      c.l -= dt;
+      if (b) { c.x = tx(b.x); c.z = tz(b.y); }
+      if (j) { debutC.set(tx(j.x), 1.25, tz(j.y)); finC.set(c.x, b ? 0.5 : 1, c.z); }
+      const l = debutC.distanceTo(finC);
+      if (c.l <= 0 || !j || c.a && (!b || b.e !== 'aterre' || l < 2.2)) { sc.remove(c.m); cordes.splice(i, 1); continue; }
+      c.m.position.copy(debutC).add(finC).multiplyScalar(0.5); c.m.quaternion.setFromUnitVectors(haut, versZ.copy(finC).sub(debutC).normalize()); c.m.scale.set(1, l, 1);
+    }
+  }
+  /** Effets passagers des consommables sur un joueur (les seuls qui se voient sur lui : tous s'arrêtent avec l'effet) */
+  function majEffets(a, j, px, ys, pz, t, dt) {
+    if (j.ha && j.mv && j.e === 'ok' && Math.random() < dt * 60) part('givre', px + rnd(-0.3, 0.3), ys + rnd(0.15, 1.5), pz + rnd(-0.3, 0.3), 0, rnd(0, 0.3), 0, rnd(0.3, 0.55), rnd(0.6, 1), 0);      // hâte
+    if (j.ic && j.e === 'ok' && Math.random() < dt * 48) part(Math.random() < 0.6 ? 'red' : 'ember', px + rnd(-0.55, 0.55), ys + rnd(0.1, 1.6), pz + rnd(-0.55, 0.55), 0, rnd(1.2, 2.6), 0, rnd(0.3, 0.6), rnd(0.5, 0.9), 0);      // hydromel enragé
+    if (j.et > 0 && j.e === 'ok') {      // étourdi : des étoiles lui tournent autour de la tête
+      a.corps.rotation.z = Math.sin(t * 7) * 0.13;
+      for (let i = 0; i < 3; i++) if (Math.random() < dt * 40) { const k = t * 5 + i * 2.09; part('gold', px + Math.cos(k) * 0.55, ys + 2.35 + Math.sin(k * 2) * 0.08, pz + Math.sin(k) * 0.55, 0, 0, 0, 0.16, 1.05, 0); }
+    }
+    if (j.lu !== undefined && Math.random() < dt * 60) { const k = t * 6, h = 1.7 - j.lu * 0.55; part('luciole', px + Math.cos(k) * 0.75, ys + Math.max(0.3, h), pz + Math.sin(k) * 0.75, 0, rnd(-0.1, 0.3), 0, rnd(0.3, 0.7), rnd(0.5, 0.9), 0); }      // luciole qui vient le relever
+  }
 
   // ---------- mage ----------
   // Geste d'attaque à distance : l'archer décoche, le mage pointe son bâton
@@ -380,6 +424,7 @@ export function creerRendu(scene3d) {
   }
   // Lueurs brèves qui s'effacent : colonne d'une téléportation, boule d'une explosion (maj : taille selon le temps restant, 1 → 0)
   const colonneG = new T3.CylinderGeometry(0.42, 0.55, 3, 10, 1, true), lueurs = [];
+  const sablierM = additif(0xffb840, 0.7, { side: T3.DoubleSide }), lucioleM = luisant(additif(0xb8ff40, 0.7, { side: T3.DoubleSide }));
   const colonneM = additif(0x3f86ff, 0.8, { side: T3.DoubleSide }), souffleM = additif(0xff5a12, 0.75);
   function lueur3d(geo, modele, x, y, z, duree, maj) { const m = new T3.Mesh(geo, modele.clone()); m.position.set(x, y, z); maj(m, 1); sc.add(m); lueurs.push({ m, l: duree, d: duree, op: modele.opacity, maj }); }
   function teleport(x0, y0, x, y) {
@@ -417,6 +462,7 @@ export function creerRendu(scene3d) {
   for (const m of Object.values(feuM)) luisant(m);
   // Tout ce que l'Archiviste copie garde sa forme mais vire au violet d'encre : on reconnaît le pouvoir, et on sait que c'est le sien
   const encreurs = { coeur: new T3.MeshBasicMaterial({ color: couleur(0xe8c8ff) }), halo: additif(0x9038ff, 0.8), queue: additif(0x6a18ff, 0.85) }, halosMal = additif(0x5a18c0, 0.4);
+  const refletM = { coeur: new T3.MeshBasicMaterial({ color: couleur(0xe8fff4) }), halo: additif(0x38e090, 0.8), queue: additif(0x18b070, 0.85) };
   const flammeG = new T3.ConeGeometry(1, 1, 7, 1, true); flammeG.rotateZ(Math.PI / 2); flammeG.translate(-0.5, 0, 0);
   function flamme(k, F = feuM) {
     const o = new T3.Group(), e = k === 'b' ? 2.3 : 1;
@@ -807,6 +853,8 @@ export function creerRendu(scene3d) {
     let o = fleches.get(id);
     if (!o && (k === 'f' || k === 'b')) { o = flamme(k); sc.add(o); fleches.set(id, o); }
     if (!o && k === 'l') { o = marteauLumiere(); sc.add(o); fleches.set(id, o); }
+    if (!o && k === 'd') { o = flamme('f'); o.scale.setScalar(0.6); o.userData.feu = 0.3; sc.add(o); fleches.set(id, o); }      // diablotin
+    if (!o && k === 'r') { o = flamme('f', refletM); o.scale.setScalar(1.25); o.userData.feu = 0; o.userData.reflet = true; sc.add(o); fleches.set(id, o); }      // renvoyé par un miroir de poche
     if (!o) { o = new T3.Group(); const c = mesh(arrG, arM[k] || arM.n); o.add(c); o.add(mesh(tipG, rustM, 0.6, 0, 0)); if (k === 'p') o.scale.setScalar(1.5); sc.add(o); fleches.set(id, o); }
     return o;
   }
@@ -823,14 +871,15 @@ export function creerRendu(scene3d) {
   const PM = { spark: new T3.MeshBasicMaterial({ color: 0xffb050 }), ember: new T3.MeshBasicMaterial({ color: 0xff6a20 }), bone: mat(0xd8cfb4), stone: mat(0x4a4058), blood: mat(0x6a0a14),
     magic: new T3.MeshBasicMaterial({ color: 0xa070ff }), red: new T3.MeshBasicMaterial({ color: 0xff4020 }), ice: new T3.MeshBasicMaterial({ color: 0x9be8ff }), gold: new T3.MeshBasicMaterial({ color: 0xffe080 }),
     heal: new T3.MeshBasicMaterial({ color: 0x70ff90 }), lumiere: new T3.MeshBasicMaterial({ color: couleur(0xffd870) }), soie: new T3.MeshBasicMaterial({ color: 0xdedbe8 }), ichor: new T3.MeshBasicMaterial({ color: 0xb8d838 }), poison: new T3.MeshBasicMaterial({ color: 0x6fd030 }), mana: new T3.MeshBasicMaterial({ color: couleur(0x5a9cff) }), sable: mat(0x8f6f45), corde: mat(0xd8caa0), eau: new T3.MeshBasicMaterial({ color: couleur(0xa8e8e4) }), encre: new T3.MeshBasicMaterial({ color: 0x0c0616 }), sang: new T3.MeshBasicMaterial({ color: couleur(0x4a78e8) }),      // la pieuvre saigne bleu
-    page: mat(0xd8cba4, { emissive: 0x2a2418, side: T3.DoubleSide }), feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }) };
-  PM.sable ||= mat(0x8a7a66); PM.fumee = new T3.MeshBasicMaterial({ color: 0x4a4644 }); luisant(PM.feu); luisant(PM.ember);
+    page: mat(0xd8cba4, { emissive: 0x2a2418, side: T3.DoubleSide }), feu: new T3.MeshBasicMaterial({ color: couleur(0xff6a14) }), givre: new T3.MeshBasicMaterial({ color: couleur(0x70d4ff) }), luciole: new T3.MeshBasicMaterial({ color: couleur(0xd8ff60) }) };
+  PM.sable ||= mat(0x8a7a66); PM.fumee = new T3.MeshBasicMaterial({ color: 0x4a4644 }); luisant(PM.feu); luisant(PM.ember); luisant(PM.luciole);
   const pool = [], live = [];
   // Un éclat de chaque matière, caché sous le sol et dessiné quelques images à l'arrivée d'un joueur : sa lanterne
   // oblige la carte graphique à recompiler les matières, ce qui figeait l'image au premier coup porté
   const temoins = new T3.Group(); temoins.position.y = -50; sc.add(temoins);
   for (const k in PM) { const m = new T3.Mesh(PG, PM[k]); m.castShadow = true; m.frustumCulled = false; temoins.add(m); }
-  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM, encreM, flaqueM, traitM, plumeM, ...Object.values(encreurs), encrierM, motM, solMal, ...eclairMal]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
+  for (const m of [...Object.values(feuM), ...eclairM, rocheM, colonneM, souffleM, cibleM, solM, bulleM, marteauM, encreM, flaqueM, traitM, plumeM, ...Object.values(encreurs), ...Object.values(refletM), cordeM, encrierM, motM, solMal, ...eclairMal]) { const q = new T3.Mesh(boulG, m); q.castShadow = m === rocheM; q.frustumCulled = false; temoins.add(q); }
+  temoins.add(creerDiablotin().gp, creerBanniere().gp);
   let chauffe = 3; const chauds = {};      // chauds : modèles témoins de chaque arène
   function part(type, x, y, z, vx, vy, vz, life, s, gv) {
     if (live.length > 700) return; if (!PM[type]) type = 'stone';      // une matière inconnue arrêterait tout l'affichage
@@ -912,7 +961,8 @@ export function creerRendu(scene3d) {
       case 'protege': burst('lumiere', e.x, e.y, 0.3, 26, 0.6, 1.8, 1.5, 4, 0.4, 0.9, 0.5, 1, -1); ring(e.x, e.y, 34, couleur(OR)); { const a = archers.get(e.id); if (a) a.choque = 1; } break;
       case 'absorbe': burst('lumiere', e.x, e.y, 1.2, 12, 2, 5, 0, 3, 0.2, 0.5, 0.5, 0.9, -6); { const a = archers.get(e.id); if (a) a.choque = 1; } break;
       case 'brise': burst('lumiere', e.x, e.y, 1.2, 34, 2, 6, 0.5, 5, 0.3, 0.8, 0.7, 1.4, -10); ring(e.x, e.y, 30, couleur(OR)); break;
-      case 'releve': burst('gold', e.x, e.y, 0.5, 30, 0.5, 2, 1, 4, 0.6, 1.2, 0.5, 0.9, 1); ring(e.x, e.y, 50, 0xffe080); break;
+      case 'releve': if (e.lu) { burst('luciole', e.x, e.y, 0.4, 34, 0.4, 2.6, 2, 6, 0.6, 1.2, 0.6, 1.1, -1); lueur3d(colonneG, lucioleM, tx(e.x), 1.5, tz(e.y), 0.5, (m, k) => m.scale.set(0.4 + k, 1.6, 0.4 + k)); ring(e.x, e.y, 70, couleur(0xd8ff60)); break; }
+        burst('gold', e.x, e.y, 0.5, 30, 0.5, 2, 1, 4, 0.6, 1.2, 0.5, 0.9, 1); ring(e.x, e.y, 50, 0xffe080); break;
       case 'conso': burst('heal', e.x, e.y, 0.5, 24, 0.3, 1.5, 1, 3, 0.6, 1.2, 0.5, 0.9, 1); break;
       case 'pouvoir': if (e.p === 'volee') burst('spark', e.x + Math.cos(e.ang) * 20, e.y + Math.sin(e.ang) * 20, 1.1, 10, 1, 4, 0, 2, 0.1, 0.3, 0.4, 0.7, -5);
         if (e.p === 'fleche_glacante') burst('ice', e.x, e.y, 1.1, 10, 0.5, 2, 0, 2, 0.3, 0.6, 0.4, 0.7, -3);
@@ -979,6 +1029,15 @@ export function creerRendu(scene3d) {
       case 'pulse': onde(e.x, e.y, 120, 0xffb040); secousse = Math.max(secousse, 3); break;
       case 'seteint': burst('fumee', e.x, e.y, 2, 50, 1, 5, 0, 4, 0.9, 1.9, 1.4, 3, 0); burst('stone', e.x, e.y, 0.2, 30, 2, 7, 2, 6, 0.5, 1.1, 1, 2, -14); onde(e.x, e.y, 200, 0x8090c0); secousse = Math.max(secousse, 13); break;
       case 'cometetir': burst('magic', e.x, e.y, 1.1, 8, 1, 4, 0, 2, 0.2, 0.4, 0.6, 1, 0); break;
+      case 'sablier':      // le temps se rembobine : du sable le suit d'un endroit à l'autre
+        for (const [wx, wy, n] of [[e.x0, e.y0, 18], [e.x, e.y, 30]]) { burst('gold', wx, wy, 0.9, n, 0.3, 2.4, 0.5, 4, 0.3, 0.8, 0.5, 1, 0.5); ring(wx, wy, 36, 0xffd070); lueur3d(colonneG, sablierM, tx(wx), 1.5, tz(wy), 0.35, (m, k) => m.scale.set(k, 1.5 - k * 0.5, k)); }
+        for (let i = 1; i < 22; i++) part('gold', tx(e.x0 + (e.x - e.x0) * i / 22), rnd(0.4, 1.7), tz(e.y0 + (e.y - e.y0) * i / 22), rnd(-0.3, 0.3), rnd(-0.3, 0.5), rnd(-0.3, 0.3), 0.55 - i * 0.015, 0.6, 0);
+        break;
+      case 'grappin': tendre(e); burst('spark', e.x1, e.y1, 1, 8, 1, 3, 0.5, 3, 0.15, 0.35, 0.4, 0.7, -9); { const a = archers.get(e.id); if (a) gesteTir(a); } break;
+      case 'diablotin': burst('feu', e.x, e.y, 1.4, 34, 0.5, 3, 0.5, 4, 0.3, 0.8, 0.6, 1.2, 0.5); burst('fumee', e.x, e.y, 1.2, 14, 0.4, 1.6, 0.5, 2, 0.5, 1, 0.9, 1.6, 0.3); ring(e.x, e.y, 34, couleur(0xff6a20)); flashes.push({ x: e.x, y: e.y, l: 0.14 }); break;
+      case 'diablotinmort': burst('fumee', e.x, e.y, 1.7, 18, 0.5, 2, 0.5, 2.5, 0.4, 0.9, 0.9, 1.7, 0.3); burst('feu', e.x, e.y, 1.7, 12, 0.6, 2.4, 0.5, 2.5, 0.25, 0.6, 0.5, 0.9, 0.3); break;
+      case 'tientbon': burst('red', e.x, e.y, 1.2, 26, 1.5, 5, 1, 4, 0.3, 0.6, 0.6, 1.1, -6); ring(e.x, e.y, 46, 0xff4020); if (e.id === moi) secousse = Math.max(secousse, 6); break;      // il aurait dû tomber
+      case 'etourdi': burst('gold', e.x, e.y, 2.2, 14, 0.6, 2, 0.3, 2, 0.3, 0.6, 0.6, 1, -4); break;
       case 'renvoi': burst('heal', e.x, e.y, 1, 16, 2, 6, 0.5, 3, 0.25, 0.5, 0.7, 1.2, -2); onde(e.x, e.y, 30, 0x5cffa0); break;
       case 'encre': burst('encre', e.x, e.y, 1.1, 30, 1, 6, 0, 4, 0.3, 0.7, 0.8, 1.7, -9); break;
       case 'tache': burst('encre', e.x, e.y, 0.8, 12, 1, 4, 0.5, 3, 0.3, 0.6, 0.7, 1.4, -12);
@@ -1151,6 +1210,9 @@ export function creerRendu(scene3d) {
     for (const o of zones.values()) sc.remove(o); zones.clear();
     for (const [id, o] of meteores) oterMeteore(id, o);
     for (const [id, o] of sols) oterSol(id, o);
+    for (const [id, o] of bannieres) oterBanniere(id, o);
+    for (const [id, o] of diablotins) oterDiablotin(id, o);
+    for (const c of cordes) sc.remove(c.m); cordes.length = 0;
     for (const c of eclairs) sc.remove(c.gp); eclairs.length = 0;
     for (const o of petites.values()) { sc.remove(o.gp); o.liberer(); } petites.clear();
     for (const c of mortes) { sc.remove(c.o.gp); c.o.liberer(); } mortes.length = 0;
@@ -1308,6 +1370,7 @@ export function creerRendu(scene3d) {
         a.choc = Math.max(0, a.choc - dt * 4);
         if (c.visible) { c.rotation.z = Math.sin(t * 42) * 0.17 * a.choc + Math.sin(t * 5) * 0.02; c.rotation.x = Math.cos(t * 37) * 0.12 * a.choc; c.scale.setScalar(0.92 + 0.08 * j.co + a.choc * 0.06); }
       }
+      majEffets(a, j, px, ys, pz, t, dt);
       if (j.po && Math.random() < dt * 14) part('poison', px + rnd(-0.4, 0.4), 1.2, pz + rnd(-0.4, 0.4), 0, rnd(0.8, 1.6), 0, 0.6, 0.6, 0.5);
     }
     for (const [id, a] of archers) if (!vus.has(id)) { sc.remove(a.gp); sc.remove(a.L); archers.delete(id); }
@@ -1470,6 +1533,7 @@ export function creerRendu(scene3d) {
     // Flèches
     const vf = new Set();
     for (const f of E.f) { vf.add(f.id); const o = fleche(f.id, f.k); o.position.set(tx(f.x), 1.1, tz(f.y)); o.rotation.y = -f.a;
+      if (o.userData.reflet && Math.random() < dt * 60) part('heal', o.position.x, 1.1 + rnd(-0.15, 0.15), o.position.z, rnd(-0.5, 0.5), rnd(-0.3, 0.5), rnd(-0.5, 0.5), 0.35, 0.6, 0);
       if (o.userData.pivot) { o.userData.pivot.rotation.y = t * 17; if (Math.random() < dt * 60) part('lumiere', o.position.x + rnd(-0.4, 0.4), 1.1 + rnd(-0.2, 0.2), o.position.z + rnd(-0.4, 0.4), 0, rnd(0, 0.6), 0, rnd(0.25, 0.5), 0.7, 0); }
       const e = o.userData.feu; if (!e) continue;
       o.children[2].scale.x = 0.75 + 0.2 * Math.sin(t * 47 + f.id); o.children[3].scale.x = 1.2 + 0.35 * Math.sin(t * 38 + f.id);
@@ -1480,6 +1544,14 @@ export function creerRendu(scene3d) {
     const vz = new Set();
     for (const z of E.z) {
       vz.add(z.id);
+      if (z.k === 'd') {
+        const o = banniere(z); o.t += dt;
+        const k = Math.min(1, o.t / 0.22), fin = Math.min(1, z.t / 0.5);      // elle se plante d'un coup, puis s'efface à la fin
+        o.tour.position.y = (1 - k) * 3.5; o.tour.scale.setScalar(Math.max(0.01, fin)); o.pan.rotation.set(0, Math.sin(t * 1.7 + 1) * 0.06, Math.sin(t * 2.3) * 0.07 + 0.04);
+        for (const m of o.ronds) m.material.opacity = m.userData.op * fin * k * (0.9 + 0.1 * Math.sin(t * 3));
+        if (Math.random() < dt * 14) { const a = rnd(0, 6.283), d = z.r / U * rnd(0.85, 1); part('lumiere', o.gp.position.x + Math.cos(a) * d, o.gp.position.y + 0.1, o.gp.position.z + Math.sin(a) * d, 0, rnd(0.5, 1.3), 0, rnd(0.5, 1), rnd(0.35, 0.6), 0.1); }
+        continue;
+      }
       if (z.k === 's') {
         const o = solConsacre(z), R = z.r / U, u = o.userData; if (z.d > 0) { o.visible = false; continue; } o.visible = true; u.t += dt;
         const ouvre = Math.min(1, u.t / 0.25), fin = Math.min(1, z.t / 0.6);
@@ -1504,6 +1576,17 @@ export function creerRendu(scene3d) {
     for (const [id, o] of zones) if (!vz.has(id)) { sc.remove(o); o.geometry.dispose(); zones.delete(id); }
     for (const [id, o] of meteores) if (!vz.has(id)) oterMeteore(id, o);
     for (const [id, o] of sols) if (!vz.has(id)) oterSol(id, o);
+    for (const [id, o] of bannieres) if (!vz.has(id)) oterBanniere(id, o);
+    // Diablotins des mages, et cordes de grappin
+    const vd = new Set();
+    for (const d of E.di || []) {
+      vd.add(d.id); let o = diablotins.get(d.id);
+      if (!o) { o = creerDiablotin(); sc.add(o.gp); diablotins.set(d.id, o); }
+      majDiablotin(o, dt, d, tx(d.x), tz(d.y));
+      if (Math.random() < dt * (d.ti > 0 ? 60 : 16)) part('feu', o.main.x + rnd(-0.05, 0.05), o.main.y, o.main.z + rnd(-0.05, 0.05), rnd(-0.15, 0.15), rnd(0.5, 1.2), rnd(-0.15, 0.15), rnd(0.2, 0.4), rnd(0.35, 0.6), 0.3);
+    }
+    for (const [id, o] of diablotins) if (!vd.has(id)) oterDiablotin(id, o);
+    majCordes(E, dt);
     for (let i = eclairs.length - 1; i >= 0; i--) { const c = eclairs[i]; c.l -= dt; c.gp.visible = c.l > 0.1 || Math.random() < 0.6; if (c.l <= 0) { sc.remove(c.gp); eclairs.splice(i, 1); } }
     for (let i = lueurs.length - 1; i >= 0; i--) { const c = lueurs[i], k = Math.max(0.001, c.l / c.d); c.l -= dt; c.m.material.opacity = c.op * k; c.maj(c.m, k); if (c.l <= 0) { sc.remove(c.m); c.m.material.dispose(); lueurs.splice(i, 1); } }
 
@@ -1838,15 +1921,17 @@ export function creerRendu(scene3d) {
       const boules = E.f.filter(f => f.k === 'b' || f.k === 'l'); for (const i of [6, 7]) if (L[i]) { const f = boules[i - 6]; L[i].intensity = f ? 1.7 : 0; L[i].distance = 7; if (f) L[i].position.set(tx(f.x), 1.6, tz(f.y)); }
     }
     for (const f of E.f) if (f.k === 'b') noir.source(tx(f.x), tz(f.y), 3.4, 0.95); else if (f.k === 'l') noir.source(tx(f.x), tz(f.y), 2.4, 0.8);
+    for (const d of E.di || []) noir.source(tx(d.x), tz(d.y), 1.5, 0.6);      // la petite flamme du diablotin
+    for (const j of E.j) if (j.lu !== undefined) noir.source(tx(j.x), tz(j.y), 1.9, 0.7);
     for (const f of flashes) noir.source(tx(f.x), tz(f.y), 5.2, Math.min(1, f.l * 5));      // explosions, éclairs, parades parfaites
-    for (const z of E.z) if (z.k === 's' && z.d <= 0) noir.source(tx(z.x), tz(z.y), z.r / U * 1.15, 0.7);
+    for (const z of E.z) if ((z.k === 's' || z.k === 'd') && z.d <= 0) noir.source(tx(z.x), tz(z.y), z.r / U * 1.15, 0.7);
     for (const o of meteores.values()) noir.source(o.roche.position.x, o.roche.position.z, 3.5, 0.9);
     for (const j of E.j) {
       if (j.e !== 'ok') continue;
       if (j.p === 'paladin') noir.source(tx(j.x) + Math.cos(j.a + 0.9) * 0.6, tz(j.y) + Math.sin(j.a + 0.9) * 0.6, 1.25, 0.5 + 0.08 * Math.sin(t * 3));
     }
     for (const m of E.b && !(E.b.d > 0) ? [E.b, ...E.m] : E.m) if (m.fe) noir.source(tx(m.x), tz(m.y), m === E.b ? 2.6 : 1.7, 0.6);
-    for (const f of E.f) if (f.k === 'f') noir.source(tx(f.x), tz(f.y), 1.75, 0.7);
+    for (const f of E.f) if (f.k === 'f' || f.k === 'r') noir.source(tx(f.x), tz(f.y), 1.75, 0.7); else if (f.k === 'd') noir.source(tx(f.x), tz(f.y), 1, 0.5);
   }
   /** Peut-on voir ce point du jeu ? Toujours vrai hors du puits */
   const visible = (x, y) => noir.clarte(tx(x), tz(y)) > 0.12;

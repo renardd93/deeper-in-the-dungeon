@@ -10,6 +10,7 @@
 
 import { hyp, cl, vueLibre, distanceLibre, horsMurs, borner } from '../shared/arene.js';
 import { lancerTrait, norme } from './gladiateurs.js';
+import { refleter } from './consommables.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -111,17 +112,20 @@ const glacer = (duree, facteur) => (P, j) => { if (j.etat === 'ok') P.ralentir(j
 const pousser = (P, j, a, v) => { if (j.etat === 'ok' && !j.prise) { j.kx = Math.cos(a) * v; j.ky = Math.sin(a) * v; } };
 
 // ---------- projectiles particuliers ----------
+/** Miroir de poche : même un projectile qui traverse tout s'arrête là. @returns vrai s'il est renvoyé */
+const renvoyee = (P, a, touche) => [...P.joueurs.values()].some(j => !a.touches.has(j) && touche(j) && refleter(P, j, a, a.de));
 // Ce que fait un projectile qui passe au travers de tout : une touche par joueur. @returns vrai s'il a fini sa course
 function transpercer(P, a, l, demi) {
   const z = { f: 'l', x: a.x - Math.cos(a.ang) * l, y: a.y - Math.sin(a.ang) * l, a: a.ang, l, w: demi * 2 }, touche = o => dansZone(z, o);
+  if (renvoyee(P, a, touche)) return true;
   for (const j of P.joueurs.values()) if (!a.touches.has(j) && (parer(P, j, touche, a.page) || j.etat === 'ok' && touche(j) && P.blesserJoueur(j, a.degats, a.x - a.vx * 0.05, a.y - a.vy * 0.05))) a.touches.add(j);
   for (const m of livres(P)) if (!a.touches.has(m) && dansZone(z, m)) { a.touches.add(m); m.hp -= 40; m.hurt = 0.15; }
+  return false;
 }
 function volerPercante(P, a, dt) {
   const l = hyp(a.vx, a.vy) * dt;
   a.x += a.vx * dt; a.y += a.vy * dt; a.t -= dt;
-  transpercer(P, a, l, a.r);
-  if (a.t > 0 && !horsMurs(a.x, a.y, P.arene)) return false;
+  if (!transpercer(P, a, l, a.r) && a.t > 0 && !horsMurs(a.x, a.y, P.arene)) return false;
   const q = borner(a.x, a.y, P.arene);
   P.ev.push({ k: 'tombe', q: a.k, x: r1(q.x), y: r1(q.y), ang: r2(a.ang) });
   return true;
@@ -134,7 +138,7 @@ function volerMarteau(P, a, dt) {
   a.x = a.cx + Math.cos(ang) * l; a.y = a.cy + Math.sin(ang) * l;
   a.vx = (a.x - x) / dt; a.vy = (a.y - y) / dt; a.ang = Math.atan2(a.vy, a.vx); a.t = c.duree - a.age;
   const touche = o => hyp(o.x - a.x, o.y - a.y) < a.r + JOUEUR;
-  if (P.parer(a, a.r)) { P.ev.push({ k: 'tombe', q: a.k, x: r1(a.x), y: r1(a.y), ang: r2(a.ang) }); return true; }      // arrêté par le bouclier d'un paladin
+  if (P.parer(a, a.r) || renvoyee(P, a, touche)) { P.ev.push({ k: 'tombe', q: a.k, x: r1(a.x), y: r1(a.y), ang: r2(a.ang) }); return true; }      // arrêté par le bouclier d'un paladin
   for (const j of P.joueurs.values()) if (!a.touches.has(j) && (parer(P, j, touche, a.page) || j.etat === 'ok' && touche(j) && P.blesserJoueur(j, a.degats, a.cx, a.cy))) a.touches.add(j);
   return k >= 1;
 }

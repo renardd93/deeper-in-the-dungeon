@@ -344,7 +344,7 @@ function echantillonner() {
     etat.cdCharge -= DT;
     const iC = etat.perso.pv.indexOf('charge'), pc = POUVOIRS.charge;
     const mains = srv.pu?.t[3] === etat.moi || !!srv.j.find(j => j.id === etat.moi)?.gt;      // niveau 7 : la torche en main, il ne peut plus attaquer
-    if (!mains && iC >= 0 && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co && !(p.si > 0) && p.vo?.[0] !== 'charge') { e.charge = pc; etat.cdCharge = 0.6; }
+    if (!mains && iC >= 0 && !(p.etourdi > 0) && e.pw[iC] && etat.cdCharge <= 0 && !(etat.perso.cd[iC] > 0) && p.res >= pc.cout && !p.tb && !p.co && !(p.si > 0) && p.vo?.[0] !== 'charge') { e.charge = pc; etat.cdCharge = 0.6; }
     const x0 = p.x, y0 = p.y; p.evRoll = 0;
     predire(p, e, srv.ar, srv.ca);
     if (p.evRoll && etat.stats.teleport) rendu.teleport(x0, y0, p.x, p.y);
@@ -354,7 +354,7 @@ function echantillonner() {
     // Geste de tir affiché tout de suite (le serveur reste maître de la flèche)
     etat.cdTir -= DT;
     const S = etat.stats, at = PERSOS[p.p]?.attaque;
-    if (e.fire && !mains && etat.cdTir <= 0 && p.roll <= 0 && !(p.charge > 0) && !p.tb && p.res >= S.coutTir && !p.co) {
+    if (e.fire && !mains && !(p.etourdi > 0) && etat.cdTir <= 0 && p.roll <= 0 && !(p.charge > 0) && !p.tb && p.res >= S.coutTir && !p.co) {
       etat.cdTir = S.cadence; rendu.tirLocal(etat.moi, at?.type === 'melee' ? { portee: S.portee, angle: at.angle } : null); sons?.geste('attaque', p);
     }
   }
@@ -362,7 +362,7 @@ function echantillonner() {
 
 // ---------- instantanés : prédiction + interpolation ----------
 // Un pas de prédiction, dans le même ordre que le serveur : les ralentissements et l'immobilisation s'écoulent d'abord
-function predire(p, e, ar, ca) { p.lent -= DT; p.imm -= DT; p.si -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar, ca)); if (e.charge && demarrerCharge(p, e.aim, e.charge.duree, e.charge.vitesse)) { p.res -= e.charge.cout; p.resD = 0.6; } }
+function predire(p, e, ar, ca) { p.lent -= DT; p.imm -= DT; p.etourdi -= DT; p.si -= DT; bougerJoueur(p, e, DT, etat.stats, areneDe(ar, ca)); if (e.charge && demarrerCharge(p, e.aim, e.charge.duree, e.charge.vitesse)) { p.res -= e.charge.cout; p.resD = 0.6; } }
 
 function instantane(s) {
   const premier = !etat.dernier;
@@ -390,7 +390,7 @@ function instantane(s) {
   const ancien = etat.pred ? { x: etat.pred.x, y: etat.pred.y } : null;
   const ack = s.moi ? s.moi.ack : 0;
   etat.enAttente = etat.enAttente.filter(e => e.seq > ack);
-  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, si: j.si || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv, lien: j.ln ? { x: j.ln[0], y: j.ln[1], l: j.ln[2] } : null };
+  const p = { r: 12, x: j.x, y: j.y, roll: j.ro, rx: j.rx, ry: j.ry, kx: j.kx, ky: j.ky, res: j.re, resD: j.rd, lent: j.le || 0, lentK: j.lk, imm: j.im || 0, etourdi: j.et || 0, si: j.si || 0, co: j.co || 0, rollCd: j.rt || 0, charge: j.ch || 0, chargeV: j.cv || 0, tb: j.tb || 0, eau: s.ea ? s.ea.n : 0, eauK: s.ea ? s.ea.k : 1, p: j.p || 'archer', e: j.e, aim: etat.pred ? etat.pred.aim : j.a, mv: j.mv, lien: j.ln ? { x: j.ln[0], y: j.ln[1], l: j.ln[2] } : null };
   if (j.e === 'ok' && etat.stats) for (const e of etat.enAttente) predire(p, e, s.ar, s.ca);
   if (ancien && !premier && j.e === 'ok') {
     const ex = ancien.x - p.x + etat.decal.x, ey = ancien.y - p.y + etat.decal.y;
@@ -411,10 +411,11 @@ function etatAffiche(rt) {
   if (rt > S[S.length - 1].h) s0 = s1 = S[S.length - 1];
   const k = s1.h > s0.h ? Math.min(1, Math.max(0, (rt - s0.h) / (s1.h - s0.h))) : 1;
   const m0 = parId(s0.j), mm0 = parId(s0.m), f0 = parId(s0.f), p0 = parId(s0.p || []), o0 = parId(s0.o || []), n0 = parId(s0.n || []);
-  // Téléportation du mage : on n'interpole pas le saut, il disparaît d'un endroit pour apparaître à l'autre
-  const saute = (a, b) => b.ro > a.ro && PERSOS[b.p]?.roulade.type === 'teleportation';
+  // Téléportation du mage, sablier fêlé : on n'interpole pas le saut, il disparaît d'un endroit pour apparaître à l'autre
+  const saute = (a, b) => b.ro > a.ro && PERSOS[b.p]?.roulade.type === 'teleportation' || b.sa !== a.sa;
   const j = s1.j.map(b => { const a = m0.get(b.id); return a && !saute(a, b) ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });
   const m = s1.m.map(b => { const a = mm0.get(b.id); return a && a.st !== 'absent' ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), f: lerpA(a.f, b.f, k) } : b; });
+  const di0 = parId(s0.di || []), di = (s1.di || []).map(b => { const a = di0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k), a: lerpA(a.a, b.a, k) } : b; });      // diablotins
   const f = s1.f.map(b => { const a = f0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
   // Niveau 4 : jets de toile, œufs et nappes (seul le temps de vol restant est interpolé)
   const p = (s1.p || []).map(b => { const a = p0.get(b.id); return a ? { ...b, x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) } : b; });
@@ -444,7 +445,7 @@ function etatAffiche(rt) {
   if (b && s0.b?.tn && b.tn) b.tn = b.tn.map((v, i) => (i < 3 ? lerp(s0.b.tn[i], v, k) : v));
   if (b && s0.b?.ce && b.ce) b.ce = { ...b.ce, h: lerp(s0.b.ce.h, b.ce.h, k), a: b.ce.a.map((v, i) => lerpA(s0.b.ce.a[i], v, k)) };
   if (b && s0.b?.ry && b.ry) b.ry = [lerpA(s0.b.ry[0], b.ry[0], k), b.ry[1]];
-  return { pu, ar: s1.ar, ca: s1.ca, j, m, b, f, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu, pg: s1.pg };
+  return { pu, ar: s1.ar, ca: s1.ca, j, m, b, f, di, z: s1.z, o, p, n, bb: s1.bb, ea, te, en, tr, an, nu: s1.nu, pg: s1.pg };
 }
 
 // ---------- HUD ----------
@@ -603,8 +604,9 @@ function majHud(E, s) {
     if (inv.dataset.cle !== cleI) {
       inv.dataset.cle = cleI; inv.innerHTML = '';
       P.inv.forEach(([id, utilise], i) => {
-        const d = document.createElement('div'); d.className = 'slot cons' + (utilise ? ' vide' : '');
-        d.innerHTML = '<kbd></kbd><span class="t"></span>'; d.querySelector('kbd').textContent = i + 1; d.querySelector('.t').textContent = texteObjet(id).nom;
+        // utilise : 1 déjà servi, 2 en place (miroir armé). La luciole n'a pas de touche : elle se déclenche seule
+        const auto = !!OBJETS[id].effet?.renaissance, d = document.createElement('div'); d.className = 'slot cons' + (utilise === 2 ? ' arme' : utilise ? ' vide' : auto ? ' auto' : '');
+        d.innerHTML = '<kbd></kbd><span class="t"></span>'; d.querySelector('kbd').textContent = utilise === 2 ? 'Prêt' : auto ? 'Auto' : i + 1; d.querySelector('.t').textContent = texteObjet(id).nom;
         d.title = texteObjet(id).description; inv.append(d);
       });
     }
@@ -625,7 +627,7 @@ function majHud(E, s) {
   if (al.children.length !== autres.length) { al.innerHTML = ''; for (const _ of autres) { const d = document.createElement('div'); d.className = 'allie'; d.innerHTML = '<span></span><div class="barre"><i></i></div>'; al.append(d); } }
   autres.forEach((j, i) => {
     const d = al.children[i]; d.className = 'allie ' + j.e + (j.bo ? ' protege' : ''); d.style.setProperty('--c', couleur(j.id));
-    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pr ? ' · agrippé' : s.pu?.t[3] === j.id ? ' · torche' : '');
+    d.querySelector('span').textContent = nomDe(j.id) + (inscrit(j.id)?.bot ? ' (bot)' : '') + (j.lu !== undefined ? ' · va renaître' : j.e === 'aterre' ? ` · à terre (${j.sg}s)` : j.e === 'mort' ? ' · mort' : j.co ? ' · dans un cocon' : j.tr ? ' · traîné' : j.ln ? ' · enchaîné' : j.pr ? ' · agrippé' : s.pu?.t[3] === j.id ? ' · torche' : '');
     d.querySelector('i').style.width = (j.hp / j.hm * 100) + '%';
   });
   // Bandeau de phase
@@ -648,13 +650,17 @@ function majHud(E, s) {
   majLecon(s.pt < 3.2 ? null : lecon(s, me));
   // Aide contextuelle : à terre, ou allié à relever
   let aide = '';
-  if (me && me.e === 'aterre') aide = `À terre ! Un allié peut te relever (${me.sg} s)`;
+  if (me && me.lu !== undefined) aide = `Ta luciole va te relever (${Math.max(1, Math.ceil(me.lu))} s)`;
+  else if (me && me.e === 'aterre') aide = `À terre ! Un allié peut te relever (${me.sg} s)`;
   else if (me && me.e === 'mort' && s.ph !== 'echec') aide = etat.avale ? 'Le trou noir t\'a avalé. Tu reviendras au prochain essai.' : 'Tu es tombé. Tu reviendras au prochain essai.';
   else if (me && me.e === 'ok') {
     const p = etat.pred || me;
-    const bless = autres.find(j => j.e === 'aterre' && Math.hypot(j.x - p.x, j.y - p.y) < 57);
+    const bless = autres.find(j => j.e === 'aterre' && j.lu === undefined && Math.hypot(j.x - p.x, j.y - p.y) < 57);
+    // Archer : un blessé trop loin pour le relever, mais à portée de sa flèche-grappin
+    const iG = P ? P.inv.findIndex(([id, utilise]) => !utilise && OBJETS[id].effet?.grappin) : -1, loin = iG >= 0 && autres.find(j => j.e === 'aterre' && j.lu === undefined && Math.hypot(j.x - p.x, j.y - p.y) < OBJETS[P.inv[iG][0]].effet.grappin.portee);
     const emballe = autres.find(j => j.e === 'ok' && j.co), agrippe = s.ar !== 'echafaud' && autres.find(j => j.e === 'ok' && j.pr), lie = autres.find(j => j.e === 'ok' && j.ln), servi = autres.find(j => j.e === 'ok' && j.pr && s.b?.fr?.some(f => f.se && f.hi === j.id)), couvert = s.b?.k === 'jumeaux' && s.b.st === 'combat' && s.b.fr.findIndex(f => f.cv);
     if (me.co) aide = autres.some(j => j.e === 'ok' && !j.co) ? 'Emballé dans un cocon ! Un allié doit le frapper pour te libérer.' : 'Emballé dans un cocon ! Martèle Espace pour te débattre.';
+    else if (me.et) aide = 'Étourdi ! L\'hydromel ne fait plus effet.';
     else if (me.ln) aide = !autres.some(j => j.e === 'ok') ? `Enchaîné au billot ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} ta chaîne avant que la lame tombe.` : 'Enchaîné au billot ! Frappe ta chaîne avec tes alliés, avant que la lame tombe.';
     else if (lie) aide = `Aide à briser la chaîne ${de(nomDe(lie.id))}, avant que la lame tombe !`;
     else if (me.fo) aide = 'Tombé dans une trappe ! Tu peux encore viser et attaquer.';
@@ -663,6 +669,7 @@ function majHud(E, s) {
       aide = f?.st === 'tient' ? autres.some(j => j.e === 'ok') ? 'Croc te tient sous la lame ! Tes alliés doivent le frapper pour qu\'il lâche.' : 'Croc te tient sous la lame !' : f?.se ? 'Harponné, et Couperet accourt ! Esquive juste avant d\'arriver sur Croc.' : 'Harponné ! Esquive au dernier moment, juste avant d\'arriver sur lui, pour te libérer.';
     } else if (servi) aide = `${nomDe(servi.id)} est harponné, Couperet va frapper ! ${PERSOS[me.p]?.attaque.type === 'melee' ? 'Frappe' : 'Tire sur'} Croc pour qu'il lâche.`;
     else if (bless) aide = `Maintiens ${etiquettes.KeyF} pour relever ${nomDe(bless.id)}`;
+    else if (loin) aide = `${nomDe(loin.id)} est à terre ! Vise-le et appuie sur ${iG + 1} pour le ramener avec ton grappin.`;
     else if (s.pu) aide = s.ph === 'entree' && s.ca !== 3 ? '' : aidePuits(s, { ...me, x: p.x, y: p.y }, autres);
     else if (me.tr) aide = autres.some(j => j.e === 'ok' && !j.pr) ? 'Pris au lasso ! Un allié doit couper la corde pour te libérer.' : 'Pris au lasso ! Martèle Espace pour te libérer.';
     else if (me.pr) aide = 'Agrippé ! Frappe ce qui te tient, ou martèle Espace pour te dégager.';

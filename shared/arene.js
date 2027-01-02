@@ -267,6 +267,9 @@ export function collision(e, ar = ARENES.arene_ep1) {
   e.x = q.x; e.y = q.y;
 }
 
+/** Comme collision, fosses comprises : là où un joueur peut se tenir */
+export function degager(e, ar) { collision(e, ar); if (ar.fosses) repousser(e, ar.fosses); }
+
 export function dansPilier(x, y, ar = ARENES.arene_ep1) {
   for (const q of ar.piliers) if (hyp(x - q.x, y - q.y) < q.r) return true;
   return false;
@@ -316,7 +319,7 @@ export function teleporter(p, dx, dy, distance, ar = ARENES.arene_ep1) {
 
 /** Lance la charge du barbare dans la direction visée (serveur et prédiction client). Faux si elle est impossible. */
 export function demarrerCharge(p, aim, duree, vitesse) {
-  if (p.roll > 0 || p.charge > 0 || p.imm > 0) return false;
+  if (p.roll > 0 || p.charge > 0 || p.imm > 0 || p.etourdi > 0) return false;
   p.charge = duree; p.chargeV = vitesse; p.rx = Math.cos(aim); p.ry = Math.sin(aim);
   return true;
 }
@@ -327,6 +330,7 @@ export function demarrerCharge(p, aim, duree, vitesse) {
  * p : {x,y,r,roll,rollCd,charge,chargeV,rx,ry,kx,ky,res,resD,lent,lentK,imm,eau,eauK}  e : {mx,my,aim,roll}  s : stats calculées du joueur
  * lent : temps de ralentissement restant (lentK : facteur de vitesse) ; imm : temps d'immobilisation restant
  * (englué dans une toile ou agrippé : ni marche ni roulade, mais on peut encore viser et tirer).
+ * etourdi : temps d'étourdissement restant (fin de l'hydromel enragé du barbare) : il ne peut plus rien faire.
  * eau : niveau de l'eau dans la crypte (eauK : facteur de vitesse dedans) ; elle ralentit la marche, pas l'esquive ni la charge.
  * s.teleport > 0 (mage) : la roulade est un saut instantané de cette distance ; p.roll compte alors le court instant
  * d'invincibilité à l'arrivée, pendant lequel il peut marcher.
@@ -334,7 +338,7 @@ export function demarrerCharge(p, aim, duree, vitesse) {
  * La charge au bouclier du paladin est une roulade comme une autre ici : seul le serveur décide de ce qu'elle pare.
  */
 export function bougerJoueur(p, e, dt, s, ar = ARENES.arene_ep1) {
-  const englue = p.imm > 0;
+  const englue = p.imm > 0 || p.etourdi > 0;
   let mx = englue ? 0 : e.mx || 0, my = englue ? 0 : e.my || 0;
   const l = hyp(mx, my);
   if (l > 0) { mx /= l; my /= l; }
@@ -363,8 +367,7 @@ export function bougerJoueur(p, e, dt, s, ar = ARENES.arene_ep1) {
   if (Math.abs(p.kx) < 1) p.kx = 0;
   if (Math.abs(p.ky) < 1) p.ky = 0;
   if (p.lien) { const dx = p.x - p.lien.x, dy = p.y - p.lien.y, d = hyp(dx, dy); if (d > p.lien.l) { p.x = p.lien.x + dx / d * p.lien.l; p.y = p.lien.y + dy / d * p.lien.l; } }
-  collision(p, ar);
-  if (ar.fosses) repousser(p, ar.fosses);
+  degager(p, ar);
   p.resD -= dt;
   // À l'arrêt (aucune touche de déplacement, pas de roulade), la ressource remonte plus vite
   const regen = s.regenRessource * (l === 0 && p.roll <= 0 ? s.regenImmobile || 1 : 1);

@@ -33,7 +33,8 @@ export const BOUCLES = { matriarche: {}, gardien: {}, pieuvre: { sous: 'pieuvre_
 // (« hache » : la double hache s'entend déjà à chaque passage de la lame)
 // (« shoot », « coup », « roll », « tp » : les gestes du joueur local s'entendent sans attendre le serveur, voir geste ; ceux des autres sont muets)
 // (« chut » : l'Archiviste le dit en entrant dans cet état, voir ETATS ; « efface » : une illusion s'en va avec lui, ou avec la page qu'on lui arrache)
-export const SILENCES = ['gueule', 'hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp', 'chut', 'efface'];
+// (consommables : l'usage d'un objet s'entend déjà, voir « conso » ; ce qui suit se voit à l'écran. Les coups du diablotin sont muets aussi : champ mu)
+export const SILENCES = ['gueule', 'hache', 'estoc', 'filet', 'rattrape', 'shoot', 'coup', 'roll', 'tp', 'chut', 'efface', 'sablier', 'grappin', 'diablotin', 'diablotinmort', 'tientbon', 'etourdi'];
 
 /**
  * Événements d'un personnage : on n'entend que ceux du sien, à la demande d'Eymeric. Valeur : les champs qui disent à qui il est.
@@ -400,7 +401,7 @@ export function creerSons({ reglages = {}, ecran = () => ({ x: innerWidth / 2 })
     serre: e => (dernierE?.te || []).some(T => T.k === 'etreinte' && hyp(T.x - e.x, T.y - e.y) < 60),      // tenu par un tentacule plutôt que par un noyé
   };
   function evenement(e, moi) {
-    if (!actif() || !EVENEMENTS[e.k]) return;
+    if (!actif() || !EVENEMENTS[e.k] || e.mu) return;
     S.mien = estMien(e, moi); S.ici = e;
     if (!S.mien && !PARTAGES.includes(e.k)) return;
     EVENEMENTS[e.k](e, S);

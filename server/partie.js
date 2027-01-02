@@ -29,6 +29,8 @@ import { creerRampant, stepRampant, partRampant, ressentir, annoncesRampant, ram
 import { debutAstres, astresVus, stepComete } from './astres.js';
 import { creerMangeur, stepMangeur, stepTirs, avaler, finirMangeur, partMangeur, retenir, liensMangeur, annoncesMangeur, mangeurVu } from './mangeur.js';
 import { penserBots } from './bots.js';
+import { inventaire, employer, allumerLuciole, renaitra, stepLuciole, memoriser, stepTracte, tenirBon, stepIvresse, abri, stepRenvoyes } from './consommables.js';
+import { stepFamiliers, familiersVus } from './diablotin.js';
 
 const r1 = v => Math.round(v * 10) / 10;
 const r2 = v => Math.round(v * 100) / 100;
@@ -67,6 +69,8 @@ export class Partie {
     this.nuages = [];   // sable soulevé par le centaure
     this.brisees = 0;   // colonnes que le centaure a renversées (un bit chacune) ; dans la bibliothèque, plan des rayonnages
     this.sorts = [];    // niveau 5 : zones que l'Archiviste prépare ou entretient au sol
+    this.familiers = [];    // diablotins des mages
+    this.renvoyes = [];     // projectiles renvoyés par un miroir de poche
     this.boss = null;
     this.ev = [];
     this.temps = 0;
@@ -103,6 +107,9 @@ export class Partie {
       rollCd: 0, charge: 0, chargeV: 0, chargeP: null, coup: 0, tourb: null, fracas: null,      // corps à corps (barbare)
       bouclier: null, aura: 0,      // protections reçues d'un paladin
       geste: null, noir: 0, mains: 0,      // puits sans lumière : torche qu'il prend ou pose { q, t, d }, temps passé dans le noir, saisi par des mains
+      // Consommables en cours : luciole qui va le relever { i, t, pv }, miroir armé { i, secondes }, hydromel { t, etourdi }, étourdissement, grappin qui le tire
+      // à terre { de, v, t }, positions et PV des dernières secondes (sablier), nombre de retours en arrière
+      luciole: null, miroir: null, increvable: null, etourdi: 0, tracte: null, memoire: [], sauts: 0,
       parade: null,      // esquive qui vient de partir : { t (temps restant pour qu'elle soit parfaite), x, y (point de départ), gain }
     };
     this.joueurs.set(id, j);
@@ -140,7 +147,8 @@ export class Partie {
   placer(j, i) {
     const departs = this.arene.departs, p = departs[i % departs.length];
     Object.assign(j, { x: p.x, y: p.y, aim: 0, hp: j.st.pvMax, res: j.st.ressourceMax, resD: 0, roll: 0, kx: 0, ky: 0, inv: 1, hurt: 0,
-      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, silence: 0, vole: null, salve: -9, rollCd: 0, bouclier: null, aura: 0, lien: null });
+      cd: 0, etat: 'ok', saigne: 0, relev: 0, lent: 0, imm: 0, repit: 0, poison: 0, vx: 0, vy: 0, boosts: {}, cocon: null, prise: null, encre: 0, silence: 0, vole: null, salve: -9, rollCd: 0, bouclier: null, aura: 0, lien: null,
+      luciole: null, miroir: null, increvable: null, etourdi: 0, tracte: null, memoire: [] });
     this.interrompre(j);
     j.cds = j.cds.map(() => 0);
     j.conso = new Set();
@@ -218,7 +226,7 @@ export class Partie {
     const n = Math.max(1, this.joueurs.size);
     let i = 0;
     for (const j of this.joueurs.values()) this.placer(j, i++);
-    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = []; this.sacs = {}; this.boss = null; this.brisees = 0;
+    this.mobs = []; this.fleches = []; this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = []; this.familiers = []; this.renvoyes = []; this.sacs = {}; this.boss = null; this.brisees = 0;
     debutMaree(this);
     this.pieges = null; for (const j of this.joueurs.values()) j.trou = null;
     debutPuits(this); debutAstres(this);
@@ -233,15 +241,15 @@ export class Partie {
   passerPhase(phase) {
     this.phase = phase;
     this.phaseT = 0;
-    if (phase === 'niveau') for (const j of this.joueurs.values()) { j.lv = null; this.genererNiveau(j); }
+    if (phase === 'niveau') { this.familiers = []; for (const j of this.joueurs.values()) { j.lv = null; this.genererNiveau(j); } }
     this.ev.push({ k: 'phase', phase });
   }
 
   // ---------- combat : utilitaires ----------
-  // Le groupe a perdu quand plus personne n'est debout, ou quand il ne reste que des bots et plus aucun joueur à relever
+  // Le groupe a perdu quand plus personne n'est debout ni sur le point de renaître (luciole), ou quand il ne reste que des bots et plus aucun joueur à relever
   perdu() {
     const humains = [...this.joueurs.values()].filter(j => !j.bot);
-    return this.joueurs.size > 0 && (this.joueursActifs().length === 0 || humains.length > 0 && humains.every(j => j.etat === 'mort'));
+    return this.joueurs.size > 0 && (![...this.joueurs.values()].some(j => j.etat === 'ok' || renaitra(j)) || humains.length > 0 && humains.every(j => j.etat === 'mort'));
   }
 
   joueursActifs() { return [...this.joueurs.values()].filter(j => j.etat === 'ok'); }
@@ -286,20 +294,23 @@ export class Partie {
   }
 
   tomber(j) {
+    if (tenirBon(this, j)) return;      // hydromel enragé
     j.hp = 0;
     j.etat = 'aterre';
     j.saigne = this.regles.saignement;
     j.relev = 0;
     j.roll = 0;
     j.lent = j.imm = j.poison = j.encre = j.silence = 0;
-    j.cocon = j.bouclier = j.prise = j.lien = j.trou = null;
+    j.cocon = j.bouclier = j.prise = j.lien = j.trou = j.increvable = j.tracte = null;
+    j.etourdi = 0; j.memoire = [];
     this.interrompre(j);
+    allumerLuciole(this, j);
     this.ev.push({ k: 'pdown', x: r1(j.x), y: r1(j.y), id: j.id });
   }
 
-  // Mort sur le coup : personne ne peut le relever
+  // Mort sur le coup : personne ne peut le relever, et ni la luciole ni l'hydromel n'y changent rien
   perir(j) {
-    this.tomber(j); this.ev.pop();
+    j.increvable = null; this.tomber(j); this.ev.pop();
     j.etat = 'mort'; j.saigne = 0;
     this.ev.push({ k: 'pdie', id: j.id, x: r1(j.x), y: r1(j.y), v: 1 });
   }
@@ -315,8 +326,8 @@ export class Partie {
   // La roulade et la téléportation rendent invincible, pas la charge au bouclier du paladin
   esquive(j) { return j.roll > 0 && !j.st.garde; }
 
-  // Part des dégâts qui passe l'armure, celle de l'aura d'un paladin comprise
-  armure(j) { return 100 / (100 + Math.max(0, j.st.armure + j.aura)); }
+  // Part des dégâts qui passe l'armure, celle de l'aura d'un paladin et la bannière sacrée comprises
+  armure(j) { return 100 / (100 + Math.max(0, j.st.armure + j.aura)) * abri(this, j); }
 
   // ---------- parade parfaite ----------
   /**
@@ -604,7 +615,7 @@ export class Partie {
   toucherBoss(b, d, x, y, feu, impact) {
     const part = b.k === 'rampant' ? partRampant(this, b) : b.k === 'mangeur' ? partMangeur(this, b) : b.frere === undefined ? 1 : partRecue(this, b, x, y);
     if (feu) b.feu = { ...feu, dps: feu.dps * part };
-    this.ev.push({ k: 'bhit', x: r1(impact.x), y: r1(impact.y), ang: r2(impact.ang), ...(b.k === 'rampant' || b.k === 'mangeur' ? { pr: part < 1 ? 1 : undefined } : b.frere === undefined ? undefined : { n: b.frere, fl: part >= 1 ? 1 : undefined, pr: part < 1 ? 1 : undefined }) });
+    this.ev.push({ k: 'bhit', x: r1(impact.x), y: r1(impact.y), ang: r2(impact.ang), mu: impact.mu, ...(b.k === 'rampant' || b.k === 'mangeur' ? { pr: part < 1 ? 1 : undefined } : b.frere === undefined ? undefined : { n: b.frere, fl: part >= 1 ? 1 : undefined, pr: part < 1 ? 1 : undefined }) });
     this.entamer(b, d, x, y);
   }
 
@@ -762,16 +773,19 @@ export class Partie {
     this.ev.push({ k: 'pouvoir', id: j.id, p: p.id, x: r1(j.x), y: r1(j.y), ang: r2(a) });
   }
 
-  utiliser(j, idx) {
-    const inv = (j.profil.choix || []).filter(id => this.d.objetsParId[id]?.type === 'consommable');
+  /** Consommable numéro idx de son inventaire. o : entrée du joueur (point visé par le curseur) */
+  utiliser(j, idx, o = {}) {
+    const inv = inventaire(this, j);
     if (idx < 0 || idx >= inv.length || j.conso.has(idx)) return;
     const e = this.d.objetsParId[inv[idx]].effet;
+    if (!employer(this, j, e, o, idx)) { this.ev.push({ k: 'rate', x: r1(j.x), y: r1(j.y), de: j.id }); return; }      // impossible pour l'instant : il le garde
     j.conso.add(idx);
     if (e.soin) j.hp = Math.min(j.st.pvMax, j.hp + j.st.pvMax * e.soin);
     if (e.ressource) j.res = j.st.ressourceMax;
     if (e.regenBoost) j.boosts.regen = { v: e.regenBoost, t: e.duree };
     if (e.degatsBoost) j.boosts.degats = { v: e.degatsBoost, t: e.duree };
     if (e.armureBoost) j.boosts.armure = { v: e.armureBoost, t: e.duree };
+    if (e.vitesseBoost) j.boosts.vitesse = { v: e.vitesseBoost, t: e.duree };
     this.recalculer(j);
     this.ev.push({ k: 'conso', id: j.id, o: inv[idx], x: r1(j.x), y: r1(j.y) });
   }
@@ -799,7 +813,9 @@ export class Partie {
     }
 
     this.stepJoueurs(dt);
+    stepFamiliers(this, dt);
     this.stepFleches(dt);
+    stepRenvoyes(this, dt);
     this.stepZones(dt);
     stepOeufs(this, dt);
     stepJets(this, dt);
@@ -842,6 +858,9 @@ export class Partie {
         j.file.length = 0;
         if (j.etat === 'aterre') {
           j.saigne -= dt;
+          stepTracte(this, j, dt);
+          stepLuciole(this, j, dt);
+          if (j.etat === 'ok') continue;
           // Relève : un allié debout tout proche maintient la touche d'interaction
           let vitesse = 0;
           for (const o of this.joueurs.values()) {
@@ -861,6 +880,7 @@ export class Partie {
         continue;
       }
 
+      stepIvresse(this, j, dt);
       // Emballé : immobilisé jusqu'à l'ouverture du cocon (qui finit par céder tout seul)
       if (j.cocon) { this.interrompre(j); j.imm = 0.5; j.cocon.t -= dt; if (j.cocon.t <= 0) ouvrirCocon(this, j); }
 
@@ -880,6 +900,7 @@ export class Partie {
         bougerJoueur(j, e, dt, j.st, ar);
         const appui = e.roll && !j.debat;
         j.debat = e.roll;
+        if (j.etourdi > 0) { j.relDemande = false; continue; }      // il ne peut plus rien faire
         if (j.cocon) { j.relDemande = false; if (appui) seDebattre(this, j); continue; }      // ni tir, ni pouvoir, ni objet
         if (j.prise && appui) { if (j.prise.par === 'croc') sArracher(this, j); else seDegager(this, j); }
         if (j.evRoll) {
@@ -888,7 +909,7 @@ export class Partie {
           if (j.st.teleport) { x0 += j.x - px; y0 += j.y - py; this.ev.push({ k: 'tp', id: j.id, x0: r1(px), y0: r1(py), x: r1(j.x), y: r1(j.y) }); }      // un saut n'est pas de la vitesse
           else this.ev.push({ k: 'roll', id: j.id, x: r1(j.x), y: r1(j.y) });
         }
-        if (manierTorche(this, j, e)) { if (e.use >= 0) this.utiliser(j, e.use); continue; }      // il porte la torche : ni attaque ni pouvoir
+        if (manierTorche(this, j, e)) { if (e.use >= 0) { const { sauts } = j, ax = j.x, ay = j.y; this.utiliser(j, e.use, e); if (j.sauts !== sauts) { x0 += j.x - ax; y0 += j.y - ay; } } continue; }      // il porte la torche : ni attaque ni pouvoir
         if (e.fire && j.cd <= 0 && j.roll <= 0 && j.charge <= 0 && !j.tourb && !j.fracas && j.res >= j.st.coutTir) {
           j.cd = j.st.cadence; j.res -= j.st.coutTir; j.resD = 0.45; j.tir = 0.2;
           const at = this.d.personnages[j.profil.perso || 'archer'].attaque;
@@ -902,8 +923,9 @@ export class Partie {
           }
         }
         e.pw.forEach((v, i) => v && this.lancerPouvoir(j, i, e));
-        if (e.use >= 0) this.utiliser(j, e.use);
+        if (e.use >= 0) { const { sauts } = j, ax = j.x, ay = j.y; this.utiliser(j, e.use, e); if (j.sauts !== sauts) { x0 += j.x - ax; y0 += j.y - ay; } }
       }
+      memoriser(this, j);
       this.stepMelee(j, dt);
       // Vitesse lissée : la Matriarche s'en sert pour anticiper ses tirs
       const k = Math.min(1, dt * 10);
@@ -918,12 +940,12 @@ export class Partie {
       const a = this.fleches[i];
       a.x += a.vx * dt; a.y += a.vy * dt; a.life -= dt; a.dist += hyp(a.vx, a.vy) * dt;
       let fin = a.life <= 0;
-      const R = a.r || 4, fe = a.feu ? 1 : undefined;      // rayon du projectile ; fe : étincelles de feu à l'écran
+      const R = a.r || 4, fe = a.feu ? 1 : undefined, mu = a.fam ? 1 : undefined;      // rayon du projectile ; fe : étincelles de feu à l'écran ; mu : coup d'un diablotin, sans bruit
       if (ar.ciel && horsMurs(a.x, a.y, ar, -ar.ciel)) fin = true;      // niveau 8 : pas de mur, il se perd dans le vide
       else if (!ar.ciel && horsMurs(a.x, a.y, ar)) { const q = borner(a.x, a.y, ar); fin = true; this.ev.push({ k: 'spark', x: r1(q.x), y: r1(q.y), fe, de: a.own }); }
       if (!fin && dansPilier(a.x, a.y, ar)) { fin = true; this.ev.push({ k: 'spark', x: r1(a.x), y: r1(a.y), fe, de: a.own }); }
       if (!fin && avaler(this, a.x, a.y, R)) { this.fleches.splice(i, 1); continue; }      // niveau 8 : avalé par le trou noir, sans exploser
-      if (!fin && this.parer(a, R)) { this.fleches.splice(i, 1); continue; }      // arrêté par le bouclier du paladin, sans exploser
+      if (!fin && !a.fam && this.parer(a, R)) { this.fleches.splice(i, 1); continue; }      // arrêté par le bouclier du paladin, sans exploser
       if (!fin) for (const m of this.mobs) {
         if (m.hp <= 0 || hyp(a.x - m.x, a.y - m.y) >= m.r + R || (a.perce && a.perce.has(m.id))) continue;
         if (a.boum) { fin = true; break; }
@@ -931,7 +953,7 @@ export class Partie {
         if (passe < 1) {
           m.hp -= this.degatsFleche(a) * passe; m.tueur = a.own; m.melee = null;
           this.toucheEnnemi(a);
-          this.ev.push({ k: 'bloque', x: r1(a.x), y: r1(a.y), id: m.id });
+          this.ev.push({ k: 'bloque', x: r1(a.x), y: r1(a.y), id: m.id, mu });
           fin = true; break;
         }
         if (a.feu) m.feu = { ...a.feu };
@@ -954,14 +976,14 @@ export class Partie {
         if (!touchable(T) || hyp(a.x - c.x, a.y - c.y) >= c.r + R || (a.perce && a.perce.has(cle))) continue;
         if (a.boum) { fin = true; break; }
         this.toucheEnnemi(a);
-        this.ev.push({ k: 'entaille', x: r1(a.x), y: r1(a.y) });
+        this.ev.push({ k: 'entaille', x: r1(a.x), y: r1(a.y), mu });
         if (blesserTentacule(this, T, this.degatsFleche(a))) return;      // le boss en est mort
         if (a.perce) a.perce.add(cle); else { fin = true; break; }
       }
       if (!fin && !a.soin) for (const co of this.liens(a.x, a.y, a.own)) {
         if (a.perce && a.perce.has(co.cle) || hyp(a.x - co.x, a.y - co.y) >= co.r + R) continue;
         if (a.boum) { fin = true; break; }
-        this.ev.push({ k: 'entaille', x: r1(a.x), y: r1(a.y), q: co.q }); co.couper(this.degatsFleche(a));
+        this.ev.push({ k: 'entaille', x: r1(a.x), y: r1(a.y), q: co.q, mu }); co.couper(this.degatsFleche(a));
         if (a.perce) a.perce.add(co.cle); else { fin = true; break; }
       }
       let garde;
@@ -970,17 +992,17 @@ export class Partie {
         if (a.boum) { fin = true; break; }
         this.toucheEnnemi(a);
         if (!a.perce && (garde = gardeDevant(this, a.x - a.vx, a.y - a.vy))) {
-          this.ev.push({ k: 'bloque', x: r1(a.x), y: r1(a.y), id: garde.m.id });
+          this.ev.push({ k: 'bloque', x: r1(a.x), y: r1(a.y), id: garde.m.id, mu });
           this.entamer(b, this.degatsFleche(a) * garde.recu);
           fin = true; break;
         }
         b.hurt = 0.1;
         if (a.lent) b.lent = a.lent * 0.5;
-        this.toucherBoss(b, this.degatsFleche(a), a.x - a.vx, a.y - a.vy, a.feu, { x: a.x, y: a.y, ang: a.ang });
+        this.toucherBoss(b, this.degatsFleche(a), a.x - a.vx, a.y - a.vy, a.feu, { x: a.x, y: a.y, ang: a.ang, mu });
         if (a.perce) a.perce.add(cle); else { fin = true; break; }
       }
-      // Tir ami : la flèche touche aussi les autres joueurs
-      if (!fin) for (const j of this.joueurs.values()) {
+      // Tir ami : la flèche touche aussi les autres joueurs (pas celles d'un diablotin, qu'aucun joueur ne dirige)
+      if (!fin && !a.fam) for (const j of this.joueurs.values()) {
         if (j.id === a.own || j.etat !== 'ok' || hyp(a.x - j.x, a.y - j.y) >= j.r + (j.cocon ? 8 : R - 1)) continue;
         if (a.boum) { if (!j.cocon && (this.esquive(j) || j.inv > 0)) continue; fin = true; break; }      // comme une flèche, elle traverse une esquive
         if (j.cocon) {      // la flèche d'un allié entame le cocon sans blesser celui qui est dedans
@@ -1014,6 +1036,7 @@ export class Partie {
         continue;
       }
       z.tm -= dt;
+      if (z.k === 'd') { if (z.tm <= 0) zones.splice(i, 1); continue; }      // bannière sacrée (consommables.js)
       if (z.k === 's') { this.stepSol(z, dt); if (z.tm <= 0) zones.splice(i, 1); continue; }
       const d = z.dps * dt;
       for (const m of this.mobs) if (hyp(m.x - z.x, m.y - z.y) < z.r + m.r) { m.hp -= d; m.hurt = 0.05; }
@@ -1022,7 +1045,7 @@ export class Partie {
       for (const [b] of this.corps()) if (hyp(b.x - z.x, b.y - z.y) < z.r + b.r) { b.hurt = 0.05; this.entamer(b, d, ...this.source(z.own)); }
       for (const j of this.joueurs.values()) {
         if (j.etat !== 'ok' || this.esquive(j) || hyp(j.x - z.x, j.y - z.y) >= z.r) continue;
-        if (j.cocon) frapperCocon(this, j, d); else if (!this.paix) j.hp = Math.max(1, j.hp - this.absorber(j, d * this.regles.tirAmi * 0.5));
+        if (j.cocon) frapperCocon(this, j, d); else if (!this.paix) j.hp = Math.max(1, j.hp - this.absorber(j, d * this.regles.tirAmi * 0.5 * abri(this, j)));
       }
       if (z.tm <= 0) zones.splice(i, 1);
     }
@@ -1138,7 +1161,7 @@ export class Partie {
     b.hp = 0; b.dead = 4; b.z = 0; toutLacher(this, b); finirMangeur(this, b);
     this.ev.push({ k: 'bossdie', x: r1(b.x), y: r1(b.y) });
     for (const m of this.mobs) m.hp = 0;
-    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = [];
+    this.zones = []; this.oeufs = []; this.jets = []; this.nappes = []; this.bombes = []; this.tentacules = []; this.encres = []; this.traits = []; this.nuages = []; this.sorts = []; this.renvoyes = [];
     this.phase = 'victoire'; this.phaseT = 0;
     this.ev.push({ k: 'phase', phase: 'victoire' });
     // Les joueurs à terre se relèvent pour la suite
@@ -1331,14 +1354,17 @@ export class Partie {
         p: j.profil.perso || 'archer', rt: j.rollCd > 0 ? r2(j.rollCd) : 0, ch: j.charge > 0 ? r2(j.charge) : 0, cv: j.chargeV, tb: j.tourb ? 1 : 0, cg: j.boosts.criDegats ? 1 : 0,
         // Paladin : bouclier sacré (dégâts encore absorbés), aura reçue, rayon de sa propre aura
         ...joueurVu(this, j),
+        // Consommables : luciole qui va le relever, étourdi, hydromel (temps restants), hâte, retours en arrière du sablier
+        lu: renaitra(j) ? r2(Math.max(0, j.luciole.t)) : undefined, et: j.etourdi > 0 ? r2(j.etourdi) : undefined, ic: j.increvable ? r2(j.increvable.t) : undefined, ha: j.boosts.vitesse ? 1 : undefined, sa: j.sauts || undefined,
         bo: j.bouclier ? Math.max(1, Math.ceil(j.bouclier.pv)) : 0, au: j.aura ? 1 : 0, ra: this.passif(j) === 'aura_sacree' ? this.d.pouvoirs.passifs.aura_sacree.rayon : 0,
       })),
       m: this.mobs.map(m => ({ id: m.id, k: m.k, x: r1(m.x), y: r1(m.y), f: r2(m.face), at: m.atk > 0 ? r2(m.atk) : 0, hu: m.hurt > 0 ? 1 : 0, hp: Math.ceil(m.hp), le: m.lent > 0 ? 1 : 0, fe: m.feu ? 1 : 0, sa: m.sacre > 0 ? 1 : 0, df: m.defi ? 1 : 0, hg: m.hargne ? 1 : undefined, ra: m.fige > 0 ? this.rythme(m) : undefined, ge: m.geste > 0 ? 1 : undefined, ti: m.tient ? 1 : undefined, ...gestesVus(this, m), ...illusionVue(m) })),      // ra : ralenti par une parade parfaite (rythme)
       b: b && { k: b.k, x: r1(b.x), y: r1(b.y), z: r1(b.z), f: r2(b.face), hp: Math.ceil(b.hp), hm: b.max, st: b.st, tm: r2(b.tm), td: b.td, tx: r1(b.tx), ty: r1(b.ty), ar: b.ar, vr: (b.st === 'cwind' || b.k === 'centaure') && b.vr ? 1 : undefined,      // vr : direction de la charge verrouillée
         vi: b.vise === undefined ? undefined : r2(b.vise), ha: b.lame === undefined ? undefined : r2(b.lame), v: b.v === undefined ? undefined : Math.round(b.v), vo: b.voile ? 1 : undefined, ru: b.ruade > 0 ? 1 : undefined, ga: b.garde && gardeVisible(this) ? b.garde : undefined, lx: b.corde ? { j: b.corde.j.id, p: r2(Math.max(0, b.corde.hp / b.corde.max)) } : undefined,      // centaure : direction visée, angle de la hache, vitesse, tir voilé par le sable, ruade, joueur au bout du lasso et solidité de la corde, mirmillon qui le couvre
         d: r2(b.dead), hu: b.hurt > 0 ? 1 : 0, le: b.lent > 0 ? 1 : 0, fu: b.furie ? 1 : 0, fe: b.feu ? 1 : 0, sa: b.sacre > 0 ? 1 : 0, df: b.defi ? 1 : 0, ra: b.fige > 0 ? this.rythme(b) : undefined, ...archivisteVu(b), ...jumeauxVus(this, b), ...rampantVu(b), ...mangeurVu(b) },
-      f: this.fleches.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k })),
-      z: [...this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })), ...sortsVus(this)],      // k 'm' : météore, 's' : sol consacré (t : temps restant) ; mal : copié par l'Archiviste
+      f: [...this.fleches, ...this.renvoyes].map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang), k: a.k || 'r' })),      // k 'd' : tir d'un diablotin, 'r' : renvoyé par un miroir
+      di: familiersVus(this),
+      z: [...this.zones.map(z => ({ id: z.id, k: z.k, x: r1(z.x), y: r1(z.y), r: Math.round(z.r), d: z.delai > 0 ? r2(z.delai) : 0, dt: z.delaiT, t: z.k === 's' || z.k === 'd' ? r2(Math.max(0, z.tm)) : undefined, de: z.own })), ...sortsVus(this)],      // k 'm' : météore, 's' : sol consacré, 'd' : bannière sacrée (t : temps restant) ; mal : copié par l'Archiviste
       // Niveau 4 : œufs (v : vol restant, t : temps avant éclosion), jets de toile, nappes de toile et de poison
       o: this.oeufs.map(o => ({ id: o.id, x: r1(o.x), y: r1(o.y), sx: r1(o.sx), sy: r1(o.sy), v: r2(Math.max(0, o.vol)), vt: o.volT, t: r2(o.t) })),
       p: this.jets.map(a => ({ id: a.id, x: r1(a.x), y: r1(a.y), a: r2(a.ang) })),
@@ -1359,10 +1385,10 @@ export class Partie {
   perso(id) {
     const j = this.joueurs.get(id);
     if (!j) return null;
-    const inv = (j.profil.choix || []).filter(o => this.d.objetsParId[o]?.type === 'consommable');
     return {
       ack: j.ack, cd: j.cds.map(r2), pv: j.pv.map(p => p.id), pvc: j.pv.map(p => r1(p.cooldown * j.st.cooldown)),
-      inv: inv.map((o, i) => [o, j.conso.has(i) ? 1 : 0]), lv: j.lv && !j.lv.fait ? { c: j.lv.choix, r: j.lv.relances } : null,
+      inv: inventaire(this, j).map((o, i) => [o, j.miroir?.i === i ? 2 : j.conso.has(i) ? 1 : 0]),      // 1 : déjà servi, 2 : miroir armé
+      lv: j.lv && !j.lv.fait ? { c: j.lv.choix, r: j.lv.relances } : null,
       st: { v: j.st.vitesse, rd: j.st.rouladeDuree, rv: j.st.rouladeVitesse, rc: j.st.rouladeCout, rm: j.st.ressourceMax, rr: j.st.regenRessource, ri: j.st.regenImmobile, ro: j.st.rouladeRecharge, tp: j.st.teleport, ca: j.st.cadence, ct: j.st.coutTir, po: j.st.portee },
       niv: j.profil.niveau || 1,
     };
