@@ -792,7 +792,7 @@ export class Partie {
     }
     stepMaree(this, dt);
     if (this.phase === 'victoire') {
-      if (this.phaseT > R.delaiVictoire) { this.episode++; this.eau = null; this.passerPhase('niveau'); }      // l'eau de la crypte n'existe pas dans l'épisode suivant
+      if (this.phaseT > R.delaiVictoire) { this.episode++; this.eau = this.puits = null; this.passerPhase('niveau'); }      // ni l'eau de la crypte ni le puits n'existent dans l'épisode suivant
     }
     if (this.phase === 'echec') {
       if (this.phaseT > R.delaiEchec) this.debutEpisode();

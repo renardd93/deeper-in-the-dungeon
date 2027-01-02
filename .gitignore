@@ -1,3 +1,4 @@
 node_modules/
 .sauvegardes/
+outils/simulation/resultats/
 *.log

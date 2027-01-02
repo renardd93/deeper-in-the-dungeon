@@ -394,6 +394,22 @@ node outils/essai-performances.mjs    # banc d'essai du rendu (squelettes + Gard
 node outils/charge-serveur.mjs       # coût de la simulation serveur selon le nombre de squelettes
 ```
 
+## Simuler des parties entières
+
+```bash
+npm run simulation                              # 60 parties à quatre, du niveau 1 à la fin du jeu (une à deux minutes)
+npm run simulation -- 200 "gardien plus lent"   # plus de parties, et un nom pour s'y retrouver
+npm run simulation -- --avec reference          # comparer à un lot précis plutôt qu'au dernier
+npm run simulation -- --vifs                    # bots aux réflexes plus rapides
+```
+
+Quatre bots, un de chaque personnage, enchaînent tous les épisodes en gardant leurs récompenses, comme dans une vraie partie ; un groupe vaincu recommence le même épisode. Pour chaque épisode : réussite du premier coup, morts, temps de jeu, PV perdus et leur origine, tir ami, soins, et ce que fait chaque personnage.
+Chaque lot laisse dans `outils/simulation/resultats` un rapport à ouvrir (`.html`) et ses données (`.json`). Le lot suivant s'y compare tout seul : il liste les réglages qui ont changé, et ne signale un écart que s'il est trop grand pour venir du hasard.
+Le serveur de jeu n'a pas besoin de tourner, et n'est pas dérangé s'il tourne. Ce sont des bots : ils mesurent bien l'effet d'une modification, moins bien la difficulté ressentie par de vrais joueurs.
+
+- `outils/simulation/mesure.mjs` joue une partie et note tout ; `causes.mjs` donne leur nom aux attaques (une attaque nouvelle s'affiche avec le nom de sa fonction tant qu'elle n'y est pas).
+- Un nouvel épisode est pris en compte tout seul, à condition que les bots sachent y jouer (`server/bots.js`).
+
 ## Déploiement Render
 
 Le fichier `render.yaml` décrit le service : sur Render, **New → Blueprint**, choisis ce dépôt.
